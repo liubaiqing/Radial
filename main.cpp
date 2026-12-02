@@ -1,4 +1,5 @@
-﻿#include <QtWidgets>
+﻿#include "workspace_style.h"
+#include <QtWidgets>
 #include <QtSvg/QSvgGenerator>
 #include <QPdfWriter>
 #include <cmath>
@@ -114,19 +115,50 @@ public:
         view->insert=[this](QString k,QPointF p){command({{"op","add"},{"type",k},{"x",p.x()},{"y",p.y()}});}; view->setRenderHint(QPainter::Antialiasing);
         view->setDragMode(QGraphicsView::RubberBandDrag); setCentralWidget(view);
         auto dock=new QDockWidget("组件",this); auto panel=new QWidget;
-        auto layout=new QVBoxLayout(panel); auto search=new QLineEdit;
-        search->setPlaceholderText("搜索组件"); library=new ComponentList;library->setDragEnabled(true); library->addItems(types);
+        dock->setFeatures(QDockWidget::NoDockWidgetFeatures);
+        dock->setTitleBarWidget(new QWidget(dock));
+        panel->setObjectName("catalog");
+        panel->setMinimumWidth(218);
+        auto layout=new QVBoxLayout(panel);
+        layout->setContentsMargins(12,12,8,10);
+        layout->setSpacing(10);
+        auto heading=new QLabel("组件库");
+        heading->setObjectName("heading");
+        layout->addWidget(heading); auto search=new QLineEdit;
+        search->setPlaceholderText("搜索组件"); library=new ComponentList;library->setDragEnabled(true); library->setViewMode(QListView::IconMode);
+        library->setMovement(QListView::Static);
+        library->setResizeMode(QListView::Adjust);
+        library->setIconSize(QSize(74,42));
+        library->setGridSize(QSize(90,76));
+        library->setSpacing(3);
+        search->setClearButtonEnabled(true);
+        for(const auto &type:types){
+            Shape sample(type);
+            QPixmap icon(148,84);icon.fill(Qt::transparent);
+            QPainter painter(&icon);painter.setRenderHint(QPainter::Antialiasing);
+            auto bounds=sample.path().boundingRect();
+            double factor=qMin(116/qMax(1.,bounds.width()),60/qMax(1.,bounds.height()));
+            painter.translate(74,42);painter.scale(factor,factor);painter.translate(-bounds.center());
+            painter.setPen(QPen(QColor("#395577"),2.8/factor));painter.setBrush(sample.brush());
+            painter.drawPath(sample.path());painter.end();icon.setDevicePixelRatio(2);
+            auto item=new QListWidgetItem(QIcon(icon),type,library);
+            item->setToolTip("拖入画布或双击插入"+type);
+        }
         layout->addWidget(search);layout->addWidget(library);dock->setWidget(panel);addDockWidget(Qt::LeftDockWidgetArea,dock);
         connect(search,&QLineEdit::textChanged,this,[this](QString s){for(int i=0;i<library->count();++i) library->item(i)->setHidden(!library->item(i)->text().contains(s));});
         connect(library,&QListWidget::itemDoubleClicked,this,[this](QListWidgetItem *i){view->insert(i->text(),view->mapToScene(view->viewport()->rect().center()));});
         auto bar=addToolBar("编辑");
+        bar->setMovable(false);
+        auto brand=new QLabel("SciSketch");brand->setObjectName("brand");bar->addWidget(brand);
+        bar->addSeparator();
         auto action=[&](QString label,QString hint,auto fn){auto a=bar->addAction(label);a->setToolTip(hint);connect(a,&QAction::triggered,this,fn);return a;};
         action("打开","打开工程",[this]{load();})->setShortcut(QKeySequence::Open);
         action("保存","保存可编辑工程",[this]{save();})->setShortcut(QKeySequence::Save);
+        bar->addSeparator();
         action("文字","点击画布输入文字",[this]{tool="text";});
         action("公式","点击画布输入 LaTeX",[this]{tool="formula";});
         startControl();
-        action("导出","导出当前图形",[this]{output();});
+        bar->addSeparator();
         action("＋","放大画布",[this]{view->scale(1.2,1.2);});
         action("－","缩小画布",[this]{view->scale(1/1.2,1/1.2);});
         action("删除","删除选中对象",[this]{for(auto i:scene.selectedItems())erase(i);})->setShortcut(QKeySequence::Delete);
@@ -145,7 +177,13 @@ public:
         edit("撤销","undo",QKeySequence::Undo);edit("重做","redo",QKeySequence::Redo);edit("复制","copy",QKeySequence::Copy);edit("粘贴","paste",QKeySequence::Paste);
         edit("组合","group");edit("取消组合","ungroup");edit("水平居中对齐","align");edit("水平等距分布","distribute");
         edit("存为个人组件","library.store");edit("插入个人组件","library.insert");edit("恢复草稿","recover");
-        setStyleSheet("QToolBar{spacing:6px;padding:5px;background:#f4f7f7;border:0} QDockWidget{font-weight:bold} QListWidget,QLineEdit{padding:6px;border:1px solid #d6dfdf} QListWidget::item{padding:8px}");
+        auto space=new QWidget;space->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
+        bar->addWidget(space);
+        auto exportAction=action("导出","导出当前图形为 SVG、PDF、PNG 或 JPG",[this]{output();});
+        bar->widgetForAction(exportAction)->setObjectName("primary");
+        prop->setEnabled(false);
+        connect(&scene,&QGraphicsScene::selectionChanged,this,[this,prop]{prop->setEnabled(!scene.selectedItems().isEmpty());});
+        setStyleSheet(QString::fromUtf8(workspaceStyle));
     }
     QGraphicsTextItem *addText(QString value){
         auto t=scene.addText(value); t->setFlags(QGraphicsItem::ItemIsMovable|QGraphicsItem::ItemIsSelectable|QGraphicsItem::ItemIsFocusable);
