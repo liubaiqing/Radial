@@ -24,7 +24,7 @@
                 QLineF rb=ray(b);if(!a||rb.isNull())continue;
                 if(line->kind=="交点"){QPointF pt;QLineF ra=ray(a);if(!ra.isNull()&&ra.intersects(rb,&pt)!=QLineF::NoIntersection&&pt!=line->pos())line->setPos(pt);}
                 else{auto pt=a->scenePos(),d=rb.p2()-rb.p1();auto foot=rb.p1()+d*(QPointF::dotProduct(pt-rb.p1(),d)/QPointF::dotProduct(d,d));QPolygonF pts{line->mapFromScene(pt),line->mapFromScene(foot)};if(pts!=line->nodes){line->nodes=pts;line->rebuild();}}continue;}
-            if((line->kind!="引线"&&line->kind!="通量箭头"&&line->kind!="光线")||line->nodes.size()<2)continue;
+            if((line->kind!="引线"&&line->kind!="通量箭头"&&line->kind!="光线"&&line->kind!="单向箭头"&&line->kind!="双向箭头")||line->nodes.size()<2)continue;
             auto pts=line->nodes;auto anchor=[&](QString key,QPointF a,QPointF &point){if(auto owner=lookup(key)){auto b=owner->boundingRect();point=line->mapFromScene(owner->mapToScene(b.topLeft()+QPointF(a.x()*b.width(),a.y()*b.height())));}};
             anchor(line->startId,line->startAnchor,pts.first());anchor(line->endId,line->endAnchor,pts.last());
             if(pts!=line->nodes){line->nodes=pts;line->rebuild();}

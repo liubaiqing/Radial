@@ -45,8 +45,8 @@ public:
             auto bounds=sample.path().boundingRect();
             double factor=qMin(116/qMax(1.,bounds.width()),60/qMax(1.,bounds.height()));
             painter.translate(74,42);painter.scale(factor,factor);painter.translate(-bounds.center());
-            painter.setPen(QPen(QColor("#395577"),2.8/factor));painter.setBrush(sample.brush());
-            painter.drawPath(sample.path());painter.end();icon.setDevicePixelRatio(2);
+            painter.setPen(QPen(sample.pen().color(),2.8/factor,sample.pen().style(),Qt::FlatCap,Qt::MiterJoin));painter.setBrush(sample.brush());
+            painter.drawPath(sample.path());painter.fillPath(sample.ink,sample.pen().color());painter.end();icon.setDevicePixelRatio(2);
             auto item=new QListWidgetItem(QIcon(icon),type,library);
             item->setToolTip("拖入画布或双击插入"+type);
         }
