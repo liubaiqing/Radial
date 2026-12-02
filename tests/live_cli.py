@@ -31,6 +31,13 @@ def main():
                     time.sleep(.05)
             cli=subprocess.run([ROOT/"release/node.exe",ROOT/"release/cli.cjs","help"],env=env,capture_output=True,timeout=5,check=True)
             assert json.loads(cli.stdout)["protocol"]==1
+            catalog=command("help")["categories"]
+            names=[name for group in catalog.values() for name in group]
+            assert len(names)==len(set(names)) and len(catalog["电路"])==6
+            command("batch",commands=[dict(op="add",type=name,x=(j%6)*190,y=(j//6)*140) for j,name in enumerate(names)])
+            command("export",path=str(base/"catalog.svg"))
+            assert len(command("list")["items"])==len(names)
+            print(f"Verified {len(names)} catalog entries across {len(catalog)} categories")
             sample = ROOT / "examples/药材水分迁移.sci"
             command("open", path=str(sample))
             items = command("list")["items"]

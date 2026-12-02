@@ -7,107 +7,13 @@
 #include "expression.h"
 #include "canvas.h"
 
-class Shape : public QGraphicsPathItem {
-public:
-    QVariant itemChange(GraphicsItemChange change,const QVariant &value)override{
-        if(change==ItemPositionChange && scene() && isSelected() && !data(1).toString().isEmpty() && QApplication::mouseButtons().testFlag(Qt::LeftButton)){
-            auto delta=value.toPointF()-pos();for(auto peer:scene()->items())if(peer!=this&&!peer->isSelected()&&peer->data(1)==data(1))peer->moveBy(delta.x(),delta.y());}
-        return QGraphicsPathItem::itemChange(change,value);}
-    QString kind;
-    double size = 1;
-    QPolygonF nodes;
-    QPointF startAnchor{.5,.5},endAnchor{.5,.5};
-    QString startId,endId,expression="sin(x)";
-    double xmin=-5,xmax=5,opening=32,height=100,cap=12;
-    bool adjusting=false;int activeNode=-1;
-    explicit Shape(QString type) : kind(type) {
-        setFlags(ItemIsSelectable | ItemIsMovable | ItemIsFocusable | ItemSendsGeometryChanges);
-        setPen(QPen(QColor("#23454b"), 1.7));
-        rebuild();
-    }
-    void rebuild() {
-        QPainterPath p;
-        const double w = size * 80;
-        if(kind=="函数曲线"){
-            bool joined=false;double prev=0;for(int k=0;k<=480;++k){double x=xmin+(xmax-xmin)*k/480,y=Expression(expression,x).value();if(!std::isfinite(y)||std::abs(y)>50){joined=false;continue;}QPointF pt(x*24,-y*24);if(joined&&std::abs(y-prev)<8)p.lineTo(pt);else p.moveTo(pt);prev=y;joined=true;}
-        }else if(kind=="点"||kind=="交点"){p.addEllipse(QPointF(),3,3);
-        }else if(kind=="坐标轴"){p.moveTo(-100,0);p.lineTo(100,0);p.lineTo(94,-3);p.moveTo(0,65);p.lineTo(0,-65);p.lineTo(-3,-59);
-        }else if(kind=="弯箭"){p.moveTo(0,0);p.cubicTo(5,-32,w-5,-32,w,0);p.lineTo(w-5,-6);p.moveTo(w,0);p.lineTo(w+3,-8);
-        }else if(kind=="双键"){p.moveTo(0,-3);p.lineTo(w,-3);p.moveTo(0,3);p.lineTo(w,3);
-        }else if(kind=="三键"){for(int j=-1;j<=1;++j){p.moveTo(0,j*5);p.lineTo(w,j*5);}
-        }else if(kind=="试管"){p.moveTo(-10,-40);p.lineTo(-10,25);p.arcTo(-10,15,20,20,180,180);p.lineTo(10,-40);
-        }else if(kind=="支架"){p.moveTo(-22,40);p.lineTo(22,40);p.moveTo(-12,40);p.lineTo(-12,-50);p.moveTo(-12,-20);p.lineTo(30,-20);
-        }else if(kind=="通量箭头"||kind=="光线"){
-            if(nodes.size()<2)nodes={QPointF(0,0),QPointF(w,0)};p.addPolygon(nodes);auto tip=nodes.last(),d=tip-nodes[nodes.size()-2];double len=std::hypot(d.x(),d.y());
-            if(len>0){d/=len;QPointF side(-d.y(),d.x());p.moveTo(tip-d*9+side*4);p.lineTo(tip);p.lineTo(tip-d*9-side*4);}
-        }else if(kind=="路径" || kind=="引线"||kind=="垂线"){
-            if(nodes.isEmpty())nodes << QPointF(0,0) << QPointF(60,0);
-            p.addPolygon(nodes);
-        } else if(kind=="截面"){p.addEllipse(0,0,w,24);
-        } else if(kind=="烧瓶"){p.moveTo(-8,-40);p.lineTo(-8,-10);p.cubicTo(-45,28,-32,42,0,42);p.cubicTo(32,42,45,28,8,-10);p.lineTo(8,-40);
-        } else if(kind=="冷凝管"){p.addRect(-35,-9,70,18);p.moveTo(-48,0);p.lineTo(48,0);p.moveTo(-22,-9);p.lineTo(-30,-22);p.moveTo(22,9);p.lineTo(30,22);
-        } else if(kind=="苯环"){for(int j=0;j<=6;++j){double a=j*3.141592653589793/3;QPointF v(w/2*std::cos(a),w/2*std::sin(a));if(j==0)p.moveTo(v);else p.lineTo(v);}p.addEllipse(QPointF(),w/4,w/4);
-        } else if(kind=="滑轮"){p.addEllipse(QPointF(),w/2,w/2);p.addEllipse(QPointF(),4,4);
-        } else if(kind=="斜面"){p.moveTo(0,0);p.lineTo(w,0);p.lineTo(w,-45);p.closeSubpath();
-        } else if (kind == "圆柱") {
-            p.moveTo(0,cap); p.arcTo(0,0,w,2*cap,180,-180);
-            p.lineTo(w,height); p.arcTo(0,height-cap,w,2*cap,0,-180); p.closeSubpath();
-            p.addEllipse(0,0,w,2*cap);
-        } else if (kind == "环形微元") {
-            double r = 80 + 18 * size;
-            p.arcMoveTo(-r,-r,2*r,2*r,-opening); p.arcTo(-r,-r,2*r,2*r,-opening,2*opening);
-            p.arcTo(-80,-80,160,160,opening,-2*opening); p.closeSubpath();
-        } else if (kind == "透镜") {
-            p.moveTo(0,-55); p.quadTo(w/2,0,0,55); p.quadTo(-w/2,0,0,-55);
-        } else if (kind == "弹簧") {
-            p.moveTo(0,0); p.lineTo(10,0);
-            for(int i=0;i<12;++i) p.lineTo(10+(i+1)*w/14,(i%2?1:-1)*8);
-            p.lineTo(w+12,0);
-        } else {
-            p.moveTo(0,0); p.lineTo(w,0); p.moveTo(w-10,-5); p.lineTo(w,0); p.lineTo(w-10,5);
-        }
-        setPath(p);
-        setBrush(kind=="圆柱" || kind=="环形微元" || kind=="透镜" ? QBrush(QColor("#dcebea")) : Qt::NoBrush);
-    }
-    QPolygonF handles()const{
-        if(kind=="圆柱")return {QPointF(80*size,height),QPointF(40*size,2*cap)};
-        if(kind=="环形微元"){double a=opening*3.141592653589793/180,r=80+18*size;return {QPointF(r,0),QPointF(r*std::cos(a),-r*std::sin(a))};}
-        return nodes;
-    }
-    void paint(QPainter *p,const QStyleOptionGraphicsItem *opt,QWidget *w)override{
-        QGraphicsPathItem::paint(p,opt,w);if(adjusting&&isSelected()){p->setBrush(Qt::white);p->setPen(QColor("#007e81"));for(auto pt:handles())p->drawEllipse(pt,3,3);}
-    }
-protected:
-    void mousePressEvent(QGraphicsSceneMouseEvent *e)override{
-        if(adjusting){auto pts=handles();for(int j=0;j<pts.size();++j)if(QLineF(e->pos(),pts[j]).length()<9){activeNode=j;e->accept();return;}}
-        QGraphicsPathItem::mousePressEvent(e);
-    }
-    void mouseMoveEvent(QGraphicsSceneMouseEvent *e)override{
-        if(activeNode<0){QGraphicsPathItem::mouseMoveEvent(e);return;}auto v=e->pos();
-        if(kind=="圆柱"){if(activeNode==0){size=qBound(.1,v.x()/80,9.);height=qBound(12.,v.y(),800.);}else cap=qBound(1.,v.y()/2,100.);}
-        else if(kind=="环形微元"){if(activeNode==0)size=qBound(.1,(v.x()-80)/18,9.);else opening=qBound(3.,std::abs(std::atan2(v.y(),v.x())*180/3.141592653589793),175.);}
-        else {nodes[activeNode]=v;if(activeNode==0)startId.clear();if(activeNode==nodes.size()-1)endId.clear();}rebuild();e->accept();
-    }
-    void mouseReleaseEvent(QGraphicsSceneMouseEvent *e)override{if(activeNode>=0){if(!nodes.isEmpty()&&(kind=="引线"||kind=="通量箭头"||kind=="光线")&&(activeNode==0||activeNode==nodes.size()-1)){
-            auto pt=mapToScene(nodes[activeNode]);auto nearby=scene()->items(QRectF(pt-QPointF(8,8),QSizeF(16,16)),Qt::IntersectsItemBoundingRect);
-            for(auto it:nearby){auto shape=dynamic_cast<Shape*>(it);if(!shape||shape==this||!shape->nodes.isEmpty())continue;
-                auto local=shape->mapFromScene(pt);auto b=shape->boundingRect();if(b.isEmpty())continue;QPointF anchor(qBound(0.,(local.x()-b.left())/b.width(),1.),qBound(0.,(local.y()-b.top())/b.height(),1.));
-                if(activeNode==0){startId=it->data(0).toString();startAnchor=anchor;}else{endId=it->data(0).toString();endAnchor=anchor;}break;}}
-            activeNode=-1;e->accept();return;}QGraphicsPathItem::mouseReleaseEvent(e);}
-    void mouseDoubleClickEvent(QGraphicsSceneMouseEvent *e) override {
-        if(kind=="函数曲线"){bool ok;auto v=QInputDialog::getText(nullptr,kind,"y(x) =",QLineEdit::Normal,expression,&ok);if(ok){expression=v;rebuild();}e->accept();return;}
-        if(!nodes.isEmpty()||kind=="圆柱"||kind=="环形微元"){adjusting=!adjusting;update();e->accept();return;}
-        bool ok;
-        double v=QInputDialog::getDouble(nullptr,kind,"形状参数",size,0.1,9,2,&ok);
-        if(ok){size=v;rebuild();} e->accept();
-    }
-};
+#include "components/shape.h"
 
 class Editor : public QMainWindow {
     QGraphicsScene scene;
     Canvas *view;
     QListWidget *library;
-    QStringList types={"圆柱","环形微元","通量箭头","透镜","弹簧","引线","路径","截面","烧瓶","冷凝管","苯环","滑轮","斜面","坐标轴","点","交点","垂线","函数曲线","光线","弯箭","双键","三键","试管","支架"};
+    QStringList types=componentNames();
 public:
     Editor() {
         setWindowTitle("SciSketch"); resize(1100,750);
@@ -144,8 +50,17 @@ public:
             auto item=new QListWidgetItem(QIcon(icon),type,library);
             item->setToolTip("拖入画布或双击插入"+type);
         }
-        layout->addWidget(search);layout->addWidget(library);dock->setWidget(panel);addDockWidget(Qt::LeftDockWidgetArea,dock);
-        connect(search,&QLineEdit::textChanged,this,[this](QString s){for(int i=0;i<library->count();++i) library->item(i)->setHidden(!library->item(i)->text().contains(s));});
+        auto category=new QComboBox;
+        category->addItem("全部学科");category->addItems(componentGroups().keys());
+        layout->addWidget(search);layout->addWidget(category);layout->addWidget(library);dock->setWidget(panel);addDockWidget(Qt::LeftDockWidgetArea,dock);
+        auto filter=[this,category,search]{
+            auto visibleTypes=componentGroups().value(category->currentText());
+            for(int row=0;row<library->count();++row){auto item=library->item(row);
+                item->setHidden(!item->text().contains(search->text(),Qt::CaseInsensitive)||
+                                (category->currentIndex()>0&&!visibleTypes.contains(item->text())));}
+        };
+        connect(category,&QComboBox::currentTextChanged,this,filter);
+        connect(search,&QLineEdit::textChanged,this,filter);
         connect(library,&QListWidget::itemDoubleClicked,this,[this](QListWidgetItem *i){view->insert(i->text(),view->mapToScene(view->viewport()->rect().center()));});
         auto bar=addToolBar("编辑");
         bar->setMovable(false);
@@ -162,13 +77,36 @@ public:
         action("＋","放大画布",[this]{view->scale(1.2,1.2);});
         action("－","缩小画布",[this]{view->scale(1/1.2,1/1.2);});
         action("删除","删除选中对象",[this]{for(auto i:scene.selectedItems())erase(i);})->setShortcut(QKeySequence::Delete);
-        auto prop=bar->addAction("属性");prop->setToolTip("编辑选中对象的尺寸、角度、颜色和字体");
-        connect(prop,&QAction::triggered,this,[this]{auto sel=scene.selectedItems();if(sel.isEmpty())return;auto i=sel.first();auto original=describe(i);
-            QDialog dialog(this);dialog.setWindowTitle("对象属性");QFormLayout layout(&dialog);QMap<QString,QLineEdit*> fields;
-            for(auto pair:QList<QPair<QString,QString>>{{"x","X"},{"y","Y"},{"scale","缩放"},{"rotation","角度"},{"size","形状参数"},{"color","颜色"},{"font","字体"},{"points","字号"}}){
-                auto value=original.value(pair.first);if(!value.isString()&&!value.isDouble())continue;auto field=new QLineEdit(value.toVariant().toString());fields[pair.first]=field;layout.addRow(pair.second,field);}
-            QDialogButtonBox buttons(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);layout.addRow(&buttons);connect(&buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
-            if(dialog.exec()==QDialog::Accepted){QJsonObject q{{"op","update"},{"id",id(i)}};for(auto it=fields.begin();it!=fields.end();++it){auto value=it.value()->text();q[it.key()]=original[it.key()].isDouble()?QJsonValue(value.toDouble()):QJsonValue(value);}command(q);}});
+        auto inspector=new QDockWidget("对象参数",this);
+        inspector->setMinimumWidth(205);
+        addDockWidget(Qt::RightDockWidgetArea,inspector);
+        auto refresh=[this,inspector]{
+            if(auto old=inspector->widget()){old->hide();old->deleteLater();}
+            auto panel=new QWidget;
+            inspector->setWidget(panel);
+            auto form=new QFormLayout(panel);
+            auto selection=scene.selectedItems();
+            if(selection.size()!=1){form->addRow(new QLabel(selection.isEmpty()?"未选择对象":"已选择多个对象"));return;}
+            auto data=describe(selection.first());auto key=data["id"].toString();
+            auto title=new QLabel(data["type"].toString());title->setObjectName("heading");form->addRow(title);
+            QMap<QString,QLineEdit*> fields;
+            for(auto pair:QList<QPair<QString,QString>>{{"x","X"},{"y","Y"},{"scale","缩放"},{"rotation","旋转 °"},{"size","形状参数"},{"height","高度"},{"cap","椭圆半高"},{"opening","半张角 °"},{"expression","函数"},{"xmin","定义域起点"},{"xmax","定义域终点"},{"color","颜色"},{"font","字体"},{"points","字号"}}){
+                auto value=data.value(pair.first);if(!value.isString()&&!value.isDouble())continue;
+                auto input=new QLineEdit(value.toVariant().toString());fields[pair.first]=input;form->addRow(pair.second,input);
+            }
+            auto apply=new QPushButton("应用修改");form->addRow(apply);
+            connect(apply,&QPushButton::clicked,panel,[this,fields,key,data]() mutable {
+                QJsonObject changes{{"op","update"},{"id",key}};
+                for(auto it=fields.begin();it!=fields.end();++it){
+                    auto value=it.value()->text();if(value==data[it.key()].toVariant().toString())continue;
+                    if(data[it.key()].isDouble()){bool ok;double v=value.toDouble(&ok);if(!ok){it.value()->setFocus();return;}changes[it.key()]=v;}
+                    else changes[it.key()]=value;
+                }
+                auto result=command(changes);if(result["ok"].toBool())data=result["item"].toObject();if(!result["ok"].toBool())statusBar()->showMessage(result["error"].toString(),4000);
+            });
+        };
+        connect(&scene,&QGraphicsScene::selectionChanged,this,refresh);refresh();
+        auto prop=inspector->toggleViewAction();prop->setText("参数");bar->addAction(prop);
         auto menu=menuBar()->addMenu("编辑");
         auto boardAction=menu->addAction("新建画板");connect(boardAction,&QAction::triggered,this,[this]{bool ok;double w=QInputDialog::getDouble(this,"新建画板","宽度 (mm)",100,1,3000,1,&ok);if(!ok)return;double h=QInputDialog::getDouble(this,"新建画板","高度 (mm)",70,1,3000,1,&ok);if(!ok)return;auto pt=view->mapToScene(view->viewport()->rect().center());command({{"op","artboard"},{"name",QString("画板 %1").arg(boards.size()+1)},{"rect",QJsonArray{pt.x(),pt.y(),w*96/25.4,h*96/25.4}}});});
         auto edit=[this,menu](QString title,QString op,QKeySequence key={}){auto a=menu->addAction(title);a->setShortcut(key);connect(a,&QAction::triggered,this,[this,op]{QJsonObject q{{"op",op}};
@@ -181,8 +119,6 @@ public:
         bar->addWidget(space);
         auto exportAction=action("导出","导出当前图形为 SVG、PDF、PNG 或 JPG",[this]{output();});
         bar->widgetForAction(exportAction)->setObjectName("primary");
-        prop->setEnabled(false);
-        connect(&scene,&QGraphicsScene::selectionChanged,this,[this,prop]{prop->setEnabled(!scene.selectedItems().isEmpty());});
         setStyleSheet(QString::fromUtf8(workspaceStyle));
     }
     QGraphicsTextItem *addText(QString value){

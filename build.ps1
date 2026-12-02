@@ -15,6 +15,7 @@ try {
     foreach($m in "Core","Widgets","Svg","Gui","Network"){Copy-Item "$QtRoot/bin/Qt6$m.dll" release -Force}
     foreach($m in "libstdc++-6.dll","libwinpthread-1.dll","libgcc_s_seh-1.dll"){Copy-Item "$bin/$m" release -Force}
     Copy-Item "$QtRoot/plugins/platforms","$QtRoot/plugins/imageformats" release -Recurse -Force
+    Copy-Item components/Schemdraw-LICENSE.txt release -Force
     Copy-Item examples release -Recurse -Force
     Copy-Item 开发文档.md,formula.cjs,cli.cjs,scisketch.cmd,scisketch_cli.py release -Force
     Copy-Item (Get-Command node.exe).Source release/node.exe -Force
