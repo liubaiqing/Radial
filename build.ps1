@@ -16,7 +16,7 @@ try {
     foreach($m in "libstdc++-6.dll","libwinpthread-1.dll","libgcc_s_seh-1.dll"){Copy-Item "$bin/$m" release -Force}
     Copy-Item "$QtRoot/plugins/platforms","$QtRoot/plugins/imageformats" release -Recurse -Force
     Copy-Item examples release -Recurse -Force
-    Copy-Item formula.cjs,cli.cjs,scisketch.cmd,scisketch_cli.py release -Force
+    Copy-Item 开发文档.md,formula.cjs,cli.cjs,scisketch.cmd,scisketch_cli.py release -Force
     Copy-Item (Get-Command node.exe).Source release/node.exe -Force
     if(!(Test-Path node_modules/mathjax-full)){npm ci --ignore-scripts; if($LASTEXITCODE){throw "npm ci failed"}}
     Copy-Item node_modules release -Recurse -Force
