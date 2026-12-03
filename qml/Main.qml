@@ -18,13 +18,48 @@ Window {
     property string activeRing: ""
     property bool snapOn: false
     property bool gridOn: true
+    property bool layersOn: false
+    property bool appearanceOn: false
     property bool hasSelection: editor.hasSelection
     property var pendingTextPoint: Qt.point(0, 0)
+    property point cursorPos: Qt.point(800, 500)
+    property bool boardBusy: false
+    property string showHint: ""
+
+    onActiveChanged: if (!active) ringHost.cancel()
+    onShowHintChanged: if (showHint !== "") hintTimer.restart()
+    Timer {
+        id: hintTimer
+        interval: 2600
+        onTriggered: window.showHint = ""
+    }
     property string documentName: "棱镜色散研究"
     property string documentTag: "插图 03"
     property string artboardLabel: "画板 1 / 1"
     property int boardWidth: 900
     property int boardHeight: 520
+
+    // 离屏截图与自动化测试用：直接在指针处展开某个环
+    function openDemoRing(name, x, y) {
+        ringHost.demoFrozen = true;
+        ringHost.ringName = name;
+        ringHost.objectsSelected = true;
+        ringHost.cursor = Qt.point(x === undefined ? window.width * 0.42 : x,
+                                   y === undefined ? window.height * 0.56 : y);
+        ringHost.opened = true;
+        ringHost.hot = -1;
+        ringHost.shift = 0;
+        ringHost.shiftTo = 0;
+    }
+    function demoSetaSubject(subject) {
+        ringHost.pickSubject(subject);
+    }
+    function demoWheel(delta) {
+        ringHost.wheel(delta);
+    }
+    function demoHot(index) {
+        ringHost.digit(index);
+    }
 
     readonly property real fitScale: Math.min((root.width - 92 - 218) / boardWidth,
                                               (root.height - 76 - 132) / boardHeight,
@@ -38,6 +73,53 @@ Window {
         clip: true
         border.width: 1
         border.color: "#DCD8E8"
+        focus: true
+        Component.onCompleted: forceActiveFocus()
+
+        Keys.onPressed: function (event) {
+            if (event.isAutoRepeat)
+                return;
+            if (event.key === Qt.Key_R && !(event.modifiers & Qt.ShiftModifier)) {
+                ringHost.moveTo(window.cursorPos);
+                ringHost.beginPress();
+                event.accepted = true;
+                return;
+            }
+            if (event.key === Qt.Key_Escape) {
+                ringHost.cancel();
+                boardItem.cancelPending();
+                window.currentTool = "select";
+                boardItem.pendingSymbol = "";
+                event.accepted = true;
+                return;
+            }
+            if (ringHost.opened && event.key >= Qt.Key_1 && event.key <= Qt.Key_8) {
+                ringHost.digit(event.key - Qt.Key_1);
+                event.accepted = true;
+                return;
+            }
+            if (ringHost.opened && event.key === Qt.Key_Tab) {
+                ringHost.cycleSubject((event.modifiers & Qt.ShiftModifier) !== 0);
+                event.accepted = true;
+                return;
+            }
+            if (event.key === Qt.Key_Z && (event.modifiers & Qt.ControlModifier)) {
+                editor.undo();
+                event.accepted = true;
+            }
+        }
+        Keys.onReleased: function (event) {
+            if (event.isAutoRepeat)
+                return;
+            if (event.key === Qt.Key_R) {
+                ringHost.endPress();
+                event.accepted = true;
+            }
+        }
+
+        HoverHandler {
+            onPointChanged: window.cursorPos = point.position
+        }
 
         DotBackground {
             anchors.fill: parent
@@ -128,6 +210,14 @@ Window {
                         onTextRequested: function (point) {
                             window.pendingTextPoint = point
                         }
+                        onPlacementRequested: function (point) {
+                            if (boardItem.pendingSymbol === "")
+                                return;
+                            editor.command({ op: "add", type: boardItem.pendingSymbol,
+                                             x: point.x, y: point.y });
+                            boardItem.pendingSymbol = "";
+                            window.currentTool = "select";
+                        }
                     }
                 }
 
@@ -171,6 +261,10 @@ Window {
             anchors.verticalCenterOffset: -7
             snapOn: window.snapOn
             gridOn: window.gridOn
+            layersOn: window.layersOn
+            appearanceOn: window.appearanceOn
+            onLayersToggled: window.layersOn = !window.layersOn
+            onAppearanceToggled: window.appearanceOn = !window.appearanceOn
             onSnapToggled: window.snapOn = !window.snapOn
             onGridToggled: window.gridOn = !window.gridOn
         }
@@ -180,7 +274,49 @@ Window {
             anchors.rightMargin: 44
             anchors.verticalCenter: parent.verticalCenter
             anchors.verticalCenterOffset: -7
-            activeRing: window.activeRing
+            activeRing: ringHost.activeRing
+        }
+
+        RingHost {
+            id: ringHost
+            backend: editor
+            objectsSelected: editor.hasSelection
+            busy: window.boardBusy
+            onToolPicked: function (tool) { window.currentTool = tool }
+            onComponentRequested: function (symbol) {
+                boardItem.pendingSymbol = symbol;
+                window.currentTool = "place";
+            }
+            onObjectRequested: function (action) {
+                if (action === "left" || action === "center")
+                    editor.command({ op: "align", axis: action });
+                else if (action === "copy")
+                    editor.command({ op: "copy", dx: 16, dy: 16 });
+                else if (action === "flip")
+                    editor.command({ op: "flip" });
+                else
+                    editor.command({ op: "layer", mode: action });
+            }
+            onObjectRejected: window.showHint = "请先选中图形：Shift 点击可多选"
+        }
+
+        Rectangle {
+            visible: window.showHint !== ""
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 132
+            width: hintText.implicitWidth + 24
+            height: 32
+            radius: 16
+            color: "#F1EEF9"
+            Text {
+                id: hintText
+                anchors.centerIn: parent
+                text: window.showHint
+                font.family: Theme.sans
+                font.pixelSize: 12
+                color: "#514A64"
+            }
         }
 
         ToolDock {

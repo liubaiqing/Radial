@@ -40,6 +40,15 @@ void BoardItem::setTool(const QString &tool)
     update();
 }
 
+void BoardItem::setPendingSymbol(const QString &symbol)
+{
+    if (m_pendingSymbol == symbol)
+        return;
+    m_pendingSymbol = symbol;
+    emit pendingSymbolChanged();
+    update();
+}
+
 void BoardItem::cancelPending()
 {
     m_pending.clear();
@@ -93,6 +102,21 @@ void BoardItem::paint(QPainter *painter)
         }
     }
 
+    // 元件放置的半透明预览
+    if (m_tool == QLatin1String("place") && !m_pendingSymbol.isEmpty()) {
+        Item ghost;
+        ghost.kind = Kind::Symbol;
+        ghost.symbol = m_pendingSymbol;
+        ghost.pos = m_cursor;
+        ghost.size = 1.6;
+        ghost.stroke = QColor(QStringLiteral("#344763"));
+        ghost.width = 1.4;
+        painter->save();
+        painter->setOpacity(0.5);
+        document.paintItem(painter, ghost);
+        painter->restore();
+    }
+
     // 折线 / 曲线已落点
     if (!m_pending.isEmpty()) {
         QPen pen(QColor(QStringLiteral("#8A68CD")), 2);
@@ -111,7 +135,6 @@ void BoardItem::mousePressEvent(QMouseEvent *event)
         QQuickPaintedItem::mousePressEvent(event);
         return;
     }
-    forceActiveFocus();
     m_press = toScene(event->position());
     m_cursor = m_press;
     m_moved = false;
@@ -139,6 +162,12 @@ void BoardItem::mousePressEvent(QMouseEvent *event)
         return;
     }
 
+    if (m_tool == QLatin1String("place")) {
+        emit placementRequested(m_press);
+        event->accept();
+        return;
+    }
+
     if (m_tool == QLatin1String("text") || m_tool == QLatin1String("formula")) {
         emit textRequested(m_press);
         event->accept();
@@ -160,6 +189,7 @@ void BoardItem::mouseMoveEvent(QMouseEvent *event)
         update();
         return;
     }
+    Q_UNUSED(event)
     if (!m_moved && QLineF(m_press, m_cursor).length() > 2)
         m_moved = true;
 

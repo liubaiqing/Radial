@@ -46,7 +46,10 @@ qt_add_qml_module(trace
         qml/ToolDock.qml
         qml/PageTag.qml
         qml/HelpChip.qml
-        qml/AttrBar.qml)
+        qml/AttrBar.qml
+        qml/Ring.qml
+        qml/SubjectBar.qml
+        qml/RingHost.qml)
 
 set_target_properties(trace PROPERTIES
     OUTPUT_NAME "Trace"

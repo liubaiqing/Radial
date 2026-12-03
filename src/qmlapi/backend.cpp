@@ -11,6 +11,8 @@
 #include <QSvgGenerator>
 #include <QtMath>
 
+#include <QPainterPath>
+
 #include "geometry/session_symbols.h"
 #include "geometry/textbook.h"
 
@@ -266,7 +268,12 @@ QVariantMap Backend::command(const QVariantMap &request)
     }
     if (op == QLatin1String("layer")) {
         const QString mode = request.value(QStringLiteral("mode")).toString();
-        const QStringList ids = request.value(QStringLiteral("ids")).toStringList();
+        QStringList ids = request.value(QStringLiteral("ids")).toStringList();
+        if (ids.isEmpty()) {
+            for (const Item &item : m_document.items)
+                if (item.selected)
+                    ids.append(item.id);
+        }
         m_document.snapshot();
         if (mode == QLatin1String("front"))
             m_document.moveToTop(ids);
@@ -385,6 +392,7 @@ QVariantList Backend::searchComponents(const QString &query) const
     QVariantList result;
     const QMap<QString, QStringList> groups = componentGroups();
     const QString needle = query.trimmed();
+    Q_UNUSED(groups)
     for (const QString &name : sessionSymbolNames()) {
         if (needle.isEmpty() || name.contains(needle, Qt::CaseInsensitive)
             || QStringLiteral("常用").contains(needle))
@@ -400,6 +408,113 @@ QVariantList Backend::searchComponents(const QString &query) const
         }
     }
     return result;
+}
+
+QStringList Backend::commonComponents() const
+{
+    // 「常用」页按设计稿固定八项，顺序即环上 1..8
+    return {QStringLiteral("三棱镜"), QStringLiteral("凸透镜"), QStringLiteral("平面镜"),
+            QStringLiteral("单摆"), QStringLiteral("坐标轴"), QStringLiteral("正弦曲线"),
+            QStringLiteral("苯环"), QStringLiteral("球棍模型")};
+}
+
+QStringList Backend::subjectOrder() const
+{
+    // 学科栏固定顺序（规范 §6 的四个学科在前，其余按数据分类补齐）
+    const QStringList preferred{QStringLiteral("物理"), QStringLiteral("数学"), QStringLiteral("化学"),
+                                QStringLiteral("平面几何"), QStringLiteral("立体几何"),
+                                QStringLiteral("电路"), QStringLiteral("信号与电路"),
+                                QStringLiteral("工程力学"), QStringLiteral("连接与箭头"),
+                                QStringLiteral("流程与标注"), QStringLiteral("通用")};
+    const QMap<QString, QStringList> groups = componentGroups();
+    QStringList result;
+    for (const QString &name : preferred)
+        if (groups.contains(name))
+            result.append(name);
+    for (auto it = groups.begin(); it != groups.end(); ++it)
+        if (!result.contains(it.key()))
+            result.append(it.key());
+    return result;
+}
+
+namespace {
+
+QString number(double value)
+{
+    return QString::number(value, 'f', 2);
+}
+
+QString pathToString(const QPainterPath &path, const QPointF &offset, const QPointF &scale)
+{
+    QString d;
+    const auto map = [&](const QPainterPath::Element &element) {
+        return QPointF((element.x + offset.x()) * scale.x(), (element.y + offset.y()) * scale.y());
+    };
+    for (int i = 0; i < path.elementCount(); ++i) {
+        const QPainterPath::Element element = path.elementAt(i);
+        const QPointF point = map(element);
+        switch (element.type) {
+        case QPainterPath::MoveToElement:
+            d += QStringLiteral("M%1 %2 ").arg(number(point.x()), number(point.y()));
+            break;
+        case QPainterPath::LineToElement:
+            d += QStringLiteral("L%1 %2 ").arg(number(point.x()), number(point.y()));
+            break;
+        case QPainterPath::CurveToElement: {
+            if (i + 2 >= path.elementCount())
+                break;
+            const QPointF c2 = map(path.elementAt(i + 1));
+            const QPointF end = map(path.elementAt(i + 2));
+            d += QStringLiteral("C%1 %2 %3 %4 %5 %6 ")
+                     .arg(number(point.x()), number(point.y()), number(c2.x()), number(c2.y()),
+                          number(end.x()), number(end.y()));
+            i += 2;
+            break;
+        }
+        default:
+            break;
+        }
+    }
+    return d;
+}
+
+} // namespace
+
+QVariantMap Backend::componentPreview(const QString &name) const
+{
+    // 元件环里画的是元件实体轮廓，不是占位图标
+    if (isSessionSymbol(name)) {
+        const QJsonObject entry = sessionSymbols().value(name).toObject();
+        QString d;
+        for (const QJsonValue &value : entry.value(QStringLiteral("parts")).toArray()) {
+            const QString part = value.toObject().value(QStringLiteral("d")).toString();
+            if (!part.isEmpty())
+                d += part + QLatin1Char(' ');
+        }
+        return QVariantMap{{QStringLiteral("d"), d},
+                           {QStringLiteral("w"), entry.value(QStringLiteral("w")).toDouble(60)},
+                           {QStringLiteral("h"), entry.value(QStringLiteral("h")).toDouble(55)}};
+    }
+
+    if (!masters().contains(name))
+        return QVariantMap{};
+
+    QPainterPath outline;
+    QPainterPath ink;
+    const QJsonArray parts = masters().value(name).toObject().value(QStringLiteral("parts")).toArray();
+    readMasters(parts, 1.0, outline, ink);
+    QPainterPath merged = outline;
+    merged.addPath(ink);
+    const QRectF box = merged.boundingRect();
+    if (box.isEmpty() || box.width() <= 0 || box.height() <= 0)
+        return QVariantMap{{QStringLiteral("d"), QString()},
+                           {QStringLiteral("w"), 60}, {QStringLiteral("h"), 55}};
+
+    // 归一化到原点，长边缩放到 60，保证所有母版在同一视觉尺度
+    const double scale = 60.0 / qMax(box.width(), box.height());
+    return QVariantMap{{QStringLiteral("d"), pathToString(merged, -box.topLeft(), QPointF(scale, scale))},
+                       {QStringLiteral("w"), box.width() * scale},
+                       {QStringLiteral("h"), box.height() * scale}};
 }
 
 QVariantMap Backend::componentCatalog() const

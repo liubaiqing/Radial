@@ -35,6 +35,9 @@ public:
     Q_INVOKABLE QVariantMap command(const QVariantMap &request);
     Q_INVOKABLE QVariantList searchComponents(const QString &query) const;
     Q_INVOKABLE QVariantMap componentCatalog() const;
+    Q_INVOKABLE QStringList commonComponents() const;
+    Q_INVOKABLE QStringList subjectOrder() const;
+    Q_INVOKABLE QVariantMap componentPreview(const QString &name) const;
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     Q_INVOKABLE void seedDemo();
