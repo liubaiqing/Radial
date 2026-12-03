@@ -1,0 +1,293 @@
+{
+  "version": 2,
+  "board": {
+    "w": 900,
+    "h": 520
+  },
+  "artboards": [],
+  "items": [
+    {
+      "type": "text",
+      "x": 44,
+      "y": 40,
+      "text": "FIG. 03     ────     GEOMETRICAL OPTICS",
+      "size": 12,
+      "font": "mono",
+      "stroke": "#233454"
+    },
+    {
+      "type": "text",
+      "x": 42,
+      "y": 101,
+      "text": "Dispersion of light",
+      "size": 54,
+      "font": "serif",
+      "stroke": "#233454"
+    },
+    {
+      "type": "text",
+      "x": 728,
+      "y": 39,
+      "text": "PRISM  /  01",
+      "size": 13,
+      "font": "mono",
+      "stroke": "#233454"
+    },
+    {
+      "type": "rect",
+      "x": 85,
+      "y": 265,
+      "w": 325,
+      "h": 8,
+      "fill": "#F1F9FF",
+      "stroke": "#8EA7BB",
+      "width": 1
+    },
+    {
+      "type": "三棱镜",
+      "x": 335,
+      "y": 150,
+      "size": 4.5,
+      "stroke": "#344763",
+      "fill": "#D9EFF6",
+      "width": 1.7
+    },
+    {
+      "type": "arrow",
+      "x": 500,
+      "y": 262,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          300,
+          27
+        ]
+      ],
+      "stroke": "#8250CE",
+      "width": 6
+    },
+    {
+      "type": "arrow",
+      "x": 500,
+      "y": 284,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          300,
+          49
+        ]
+      ],
+      "stroke": "#2696E3",
+      "width": 6
+    },
+    {
+      "type": "arrow",
+      "x": 500,
+      "y": 306,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          300,
+          71
+        ]
+      ],
+      "stroke": "#23BE8A",
+      "width": 6
+    },
+    {
+      "type": "arrow",
+      "x": 500,
+      "y": 328,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          300,
+          93
+        ]
+      ],
+      "stroke": "#F4CC22",
+      "width": 6
+    },
+    {
+      "type": "arrow",
+      "x": 500,
+      "y": 350,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          300,
+          115
+        ]
+      ],
+      "stroke": "#FF8F25",
+      "width": 6
+    },
+    {
+      "type": "arrow",
+      "x": 500,
+      "y": 372,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          300,
+          137
+        ]
+      ],
+      "stroke": "#F24454",
+      "width": 6
+    },
+    {
+      "type": "text",
+      "x": 86,
+      "y": 244,
+      "text": "White light",
+      "size": 20,
+      "font": "serif",
+      "stroke": "#233454",
+      "italic": true
+    },
+    {
+      "type": "text",
+      "x": 385,
+      "y": 415,
+      "text": "Glass prism",
+      "size": 19,
+      "font": "serif",
+      "stroke": "#233454",
+      "italic": true
+    },
+    {
+      "type": "text",
+      "x": 760,
+      "y": 285,
+      "text": "Red",
+      "size": 16,
+      "font": "sans",
+      "stroke": "#F24454"
+    },
+    {
+      "type": "text",
+      "x": 752,
+      "y": 445,
+      "text": "Violet",
+      "size": 16,
+      "font": "sans",
+      "stroke": "#8250CE"
+    },
+    {
+      "type": "rect",
+      "x": 43,
+      "y": 456,
+      "w": 814,
+      "h": 1,
+      "fill": "#CBD2DC",
+      "stroke": "#CBD2DC",
+      "width": 0
+    },
+    {
+      "type": "text",
+      "x": 43,
+      "y": 480,
+      "text": "VISIBLE SPECTRUM",
+      "size": 12,
+      "font": "mono",
+      "stroke": "#233454"
+    },
+    {
+      "type": "text",
+      "x": 500,
+      "y": 480,
+      "text": "400 nm",
+      "size": 12,
+      "font": "mono",
+      "stroke": "#233454"
+    },
+    {
+      "type": "text",
+      "x": 790,
+      "y": 480,
+      "text": "700 nm",
+      "size": 12,
+      "font": "mono",
+      "stroke": "#233454"
+    },
+    {
+      "type": "rect",
+      "x": 560,
+      "y": 470,
+      "w": 36,
+      "h": 8,
+      "fill": "#F24454",
+      "stroke": "#F24454",
+      "width": 0
+    },
+    {
+      "type": "rect",
+      "x": 596,
+      "y": 470,
+      "w": 36,
+      "h": 8,
+      "fill": "#FF8F25",
+      "stroke": "#FF8F25",
+      "width": 0
+    },
+    {
+      "type": "rect",
+      "x": 632,
+      "y": 470,
+      "w": 36,
+      "h": 8,
+      "fill": "#F4CC22",
+      "stroke": "#F4CC22",
+      "width": 0
+    },
+    {
+      "type": "rect",
+      "x": 668,
+      "y": 470,
+      "w": 36,
+      "h": 8,
+      "fill": "#23BE8A",
+      "stroke": "#23BE8A",
+      "width": 0
+    },
+    {
+      "type": "rect",
+      "x": 704,
+      "y": 470,
+      "w": 36,
+      "h": 8,
+      "fill": "#2696E3",
+      "stroke": "#2696E3",
+      "width": 0
+    },
+    {
+      "type": "rect",
+      "x": 740,
+      "y": 470,
+      "w": 36,
+      "h": 8,
+      "fill": "#8250CE",
+      "stroke": "#8250CE",
+      "width": 0
+    }
+  ]
+}

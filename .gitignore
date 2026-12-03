@@ -5,3 +5,5 @@ __pycache__/
 *.user
 .qtc_clangd/
 CMakeUserPresets.json
+aquantinstall.log
+trace.log

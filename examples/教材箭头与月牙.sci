@@ -1,1 +1,0 @@
-{"version": 1, "items": [{"id": "月牙", "type": "月牙", "x": 10, "y": 15, "size": 1}, {"id": "单向箭头", "type": "单向箭头", "x": 115, "y": 80, "size": 1, "rotation": -45}, {"id": "双向箭头", "type": "双向箭头", "x": 170, "y": 90, "size": 1, "rotation": -45}, {"id": "坐标轴", "type": "坐标轴", "x": 320, "y": 60, "size": 1, "scale": 0.57}], "artboards": []}

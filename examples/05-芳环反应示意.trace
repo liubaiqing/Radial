@@ -1,0 +1,55 @@
+{
+  "version": 2,
+  "board": {
+    "w": 900,
+    "h": 520
+  },
+  "artboards": [],
+  "items": [
+    {
+      "type": "text",
+      "x": 48,
+      "y": 46,
+      "text": "CHEMISTRY  /  AROMATIC",
+      "size": 12,
+      "font": "mono",
+      "stroke": "#233454"
+    },
+    {
+      "type": "text",
+      "x": 46,
+      "y": 100,
+      "text": "Electrophilic substitution",
+      "size": 32,
+      "font": "serif",
+      "stroke": "#233454"
+    },
+    {
+      "type": "苯环",
+      "x": 250,
+      "y": 200,
+      "size": 4.2,
+      "stroke": "#34435E",
+      "fill": "#00000000",
+      "width": 1.8
+    },
+    {
+      "type": "弯箭",
+      "x": 430,
+      "y": 240,
+      "size": 2.6,
+      "stroke": "#8660CE",
+      "fill": "#00000000",
+      "width": 2
+    },
+    {
+      "type": "text",
+      "x": 250,
+      "y": 430,
+      "text": "C6H6",
+      "size": 20,
+      "font": "mono",
+      "stroke": "#233454"
+    }
+  ]
+}

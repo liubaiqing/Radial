@@ -1,0 +1,118 @@
+{
+  "version": 2,
+  "board": {
+    "w": 900,
+    "h": 520
+  },
+  "artboards": [],
+  "items": [
+    {
+      "type": "text",
+      "x": 48,
+      "y": 46,
+      "text": "MECHANICS  /  FREE BODY",
+      "size": 12,
+      "font": "mono",
+      "stroke": "#233454"
+    },
+    {
+      "type": "text",
+      "x": 46,
+      "y": 100,
+      "text": "Block on an incline",
+      "size": 36,
+      "font": "serif",
+      "stroke": "#233454"
+    },
+    {
+      "type": "斜面",
+      "x": 260,
+      "y": 180,
+      "size": 4.0,
+      "stroke": "#34435E",
+      "fill": "#00000000",
+      "width": 2
+    },
+    {
+      "type": "arrow",
+      "x": 430,
+      "y": 300,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          160,
+          0
+        ]
+      ],
+      "stroke": "#CE425D",
+      "width": 2.4
+    },
+    {
+      "type": "arrow",
+      "x": 430,
+      "y": 300,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          150
+        ]
+      ],
+      "stroke": "#2F7FBF",
+      "width": 2.4
+    },
+    {
+      "type": "arrow",
+      "x": 430,
+      "y": 300,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -110,
+          110
+        ]
+      ],
+      "stroke": "#3E9E72",
+      "width": 2.4
+    },
+    {
+      "type": "text",
+      "x": 600,
+      "y": 292,
+      "text": "N",
+      "size": 18,
+      "font": "serif",
+      "stroke": "#2F7FBF",
+      "italic": true
+    },
+    {
+      "type": "text",
+      "x": 438,
+      "y": 470,
+      "text": "G",
+      "size": 18,
+      "font": "serif",
+      "stroke": "#CE425D",
+      "italic": true
+    },
+    {
+      "type": "text",
+      "x": 300,
+      "y": 430,
+      "text": "f",
+      "size": 18,
+      "font": "serif",
+      "stroke": "#3E9E72",
+      "italic": true
+    }
+  ]
+}

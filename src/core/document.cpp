@@ -6,6 +6,7 @@
 #include <QSvgRenderer>
 
 #include "geometry/session_symbols.h"
+#include "services/formula.h"
 #include <QTransform>
 #include <algorithm>
 
@@ -300,13 +301,20 @@ void Document::paintItem(QPainter *painter, const Item &item) const
     }
 
     if (item.kind == Kind::Formula) {
-        // 公式对象在 P5 接入 MathJax 后改走 SVG 渲染；此处先按等宽文本占位
-        QFont font(QStringLiteral("IBM Plex Mono"));
-        font.setPixelSize(qMax(1.0, item.fontSize * 0.8));
-        painter->setFont(font);
-        painter->setPen(QPen(item.stroke));
-        const QFontMetricsF metrics(font);
-        painter->drawText(QPointF(0, metrics.ascent()), item.text);
+        QSvgRenderer *renderer = FormulaService::instance().renderer(item.text, item.stroke, item.fontSize);
+        if (renderer && renderer->isValid()) {
+            const QSizeF box = renderer->viewBoxF().size().scaled(QSizeF(4000, item.fontSize * 1.55),
+                                                                  Qt::KeepAspectRatio);
+            renderer->render(painter, QRectF(QPointF(0, -box.height()), box));
+        } else {
+            // 尚未渲染完成：占位虚线框，便于定位
+            QFont font(QStringLiteral("IBM Plex Mono"));
+            font.setPixelSize(qMax(1.0, item.fontSize * 0.8));
+            painter->setFont(font);
+            painter->setPen(QPen(item.stroke));
+            const QFontMetricsF metrics(font);
+            painter->drawText(QPointF(0, metrics.ascent()), item.text);
+        }
         painter->restore();
         return;
     }
@@ -385,18 +393,37 @@ void Document::resetHistory()
 {
     m_history.clear();
     m_cursor = -1;
-    snapshot();
+    pushState();
 }
 
-void Document::snapshot()
+QJsonObject Document::state() const
 {
-    const QJsonObject state{{QStringLiteral("items"), toJson(true).value(QStringLiteral("items"))},
-                            {QStringLiteral("selection"), selectionJson()}};
-    if (m_cursor >= 0 && m_history.at(m_cursor) == state)
-        return;
+    return QJsonObject{{QStringLiteral("items"), toJson(true).value(QStringLiteral("items"))},
+                       {QStringLiteral("selection"), selectionJson()}};
+}
+
+void Document::load(const QJsonObject &state)
+{
+    fromJson(QJsonObject{{QStringLiteral("items"), state.value(QStringLiteral("items"))}});
+    QVector<QString> ids;
+    for (const QJsonValue &value : state.value(QStringLiteral("selection")).toArray())
+        ids.append(value.toString());
+    setSelection(ids);
+}
+
+void Document::pushState()
+{
+    const QJsonObject current = state();
+    if (m_cursor >= 0 && m_cursor < m_history.size()) {
+        // 只有选择变化时不产生新步骤，只刷新当前状态里的选择集
+        if (m_history.at(m_cursor).value(QStringLiteral("items")) == current.value(QStringLiteral("items"))) {
+            m_history[m_cursor] = current;
+            return;
+        }
+    }
     while (m_history.size() > m_cursor + 1)
         m_history.removeLast();
-    m_history.append(state);
+    m_history.append(current);
     if (m_history.size() > kHistoryLimit)
         m_history.removeFirst();
     m_cursor = m_history.size() - 1;
@@ -407,12 +434,7 @@ bool Document::undo()
     if (m_cursor <= 0)
         return false;
     --m_cursor;
-    const QJsonObject state = m_history.at(m_cursor);
-    fromJson(QJsonObject{{QStringLiteral("items"), state.value(QStringLiteral("items"))}});
-    QVector<QString> ids;
-    for (const QJsonValue &value : state.value(QStringLiteral("selection")).toArray())
-        ids.append(value.toString());
-    setSelection(ids);
+    load(m_history.at(m_cursor));
     return true;
 }
 
@@ -421,12 +443,7 @@ bool Document::redo()
     if (m_cursor + 1 >= m_history.size())
         return false;
     ++m_cursor;
-    const QJsonObject state = m_history.at(m_cursor);
-    fromJson(QJsonObject{{QStringLiteral("items"), state.value(QStringLiteral("items"))}});
-    QVector<QString> ids;
-    for (const QJsonValue &value : state.value(QStringLiteral("selection")).toArray())
-        ids.append(value.toString());
-    setSelection(ids);
+    load(m_history.at(m_cursor));
     return true;
 }
 

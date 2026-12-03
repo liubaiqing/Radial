@@ -2,6 +2,8 @@
 
 #include <QJsonObject>
 #include <QObject>
+#include <QTimer>
+#include <QUrl>
 #include <QVariantMap>
 
 #include "core/document.h"
@@ -40,6 +42,18 @@ public:
     Q_INVOKABLE QVariantMap componentPreview(const QString &name) const;
     Q_INVOKABLE QVariantList layerList() const;
     Q_INVOKABLE QVariantMap selectionInfo() const;
+
+    // 文件与草稿（QML 用 FileDialog 拿 URL，这里负责落盘）
+    Q_INVOKABLE bool openFile(const QUrl &url);
+    Q_INVOKABLE bool saveFile(const QUrl &url);
+    Q_INVOKABLE bool exportFile(const QUrl &url, const QString &scope, int dpi);
+    Q_INVOKABLE void newDocument();
+    Q_INVOKABLE QUrl draftUrl() const;
+    Q_INVOKABLE bool restoreDraft();
+    Q_INVOKABLE QStringList examples() const;
+    Q_INVOKABLE bool openExample(const QString &name);
+    Q_INVOKABLE void scheduleDraftSave();
+    QString draftPath() const;
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     Q_INVOKABLE void seedDemo();
@@ -76,6 +90,7 @@ private:
     QVariantMap finishOk(const QString &hint);
 
     Document m_document;
+    QTimer *m_draftTimer = nullptr;
     QString m_documentName = QStringLiteral("未命名研究");
     QString m_documentTag = QStringLiteral("插图 01");
     QString m_hint;

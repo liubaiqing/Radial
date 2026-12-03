@@ -1,0 +1,89 @@
+{
+  "version": 2,
+  "board": {
+    "w": 900,
+    "h": 520
+  },
+  "artboards": [],
+  "items": [
+    {
+      "type": "text",
+      "x": 48,
+      "y": 46,
+      "text": "MATH  /  FUNCTION",
+      "size": 12,
+      "font": "mono",
+      "stroke": "#233454"
+    },
+    {
+      "type": "text",
+      "x": 46,
+      "y": 100,
+      "text": "Tangent and foot",
+      "size": 34,
+      "font": "serif",
+      "stroke": "#233454"
+    },
+    {
+      "type": "坐标轴",
+      "x": 250,
+      "y": 170,
+      "size": 4.0,
+      "stroke": "#34435E",
+      "fill": "#00000000",
+      "width": 2
+    },
+    {
+      "type": "path",
+      "x": 300,
+      "y": 380,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          70,
+          -60
+        ],
+        [
+          150,
+          -120
+        ],
+        [
+          220,
+          -60
+        ]
+      ],
+      "stroke": "#8660CE",
+      "width": 2.4
+    },
+    {
+      "type": "path",
+      "x": 300,
+      "y": 380,
+      "points": [
+        [
+          120,
+          -100
+        ],
+        [
+          120,
+          0
+        ]
+      ],
+      "stroke": "#8A809A",
+      "width": 1.2
+    },
+    {
+      "type": "text",
+      "x": 420,
+      "y": 470,
+      "text": "y = f(x)",
+      "size": 18,
+      "font": "serif",
+      "stroke": "#233454",
+      "italic": true
+    }
+  ]
+}

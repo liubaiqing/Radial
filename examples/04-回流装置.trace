@@ -1,0 +1,85 @@
+{
+  "version": 2,
+  "board": {
+    "w": 900,
+    "h": 520
+  },
+  "artboards": [],
+  "items": [
+    {
+      "type": "text",
+      "x": 48,
+      "y": 46,
+      "text": "CHEMISTRY  /  APPARATUS",
+      "size": 12,
+      "font": "mono",
+      "stroke": "#233454"
+    },
+    {
+      "type": "text",
+      "x": 46,
+      "y": 100,
+      "text": "Reflux setup",
+      "size": 36,
+      "font": "serif",
+      "stroke": "#233454"
+    },
+    {
+      "type": "烧瓶",
+      "x": 250,
+      "y": 230,
+      "size": 3.6,
+      "stroke": "#34435E",
+      "fill": "#00000000",
+      "width": 1.8
+    },
+    {
+      "type": "冷凝管",
+      "x": 470,
+      "y": 150,
+      "size": 3.0,
+      "stroke": "#34435E",
+      "fill": "#00000000",
+      "width": 1.8
+    },
+    {
+      "type": "path",
+      "x": 340,
+      "y": 250,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          90,
+          -60
+        ],
+        [
+          130,
+          -120
+        ]
+      ],
+      "stroke": "#8A809A",
+      "width": 1.6
+    },
+    {
+      "type": "text",
+      "x": 240,
+      "y": 470,
+      "text": "round-bottom flask",
+      "size": 13,
+      "font": "mono",
+      "stroke": "#233454"
+    },
+    {
+      "type": "text",
+      "x": 470,
+      "y": 470,
+      "text": "condenser",
+      "size": 13,
+      "font": "mono",
+      "stroke": "#233454"
+    }
+  ]
+}

@@ -11,7 +11,11 @@
 #include <QSvgGenerator>
 #include <QtMath>
 
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <QLineF>
+#include <QStandardPaths>
 #include <QPainterPath>
 #include <QPolygonF>
 
@@ -129,6 +133,82 @@ Backend::Backend(QObject *parent)
     : QObject(parent)
 {
     m_document.resetHistory();
+    m_draftTimer = new QTimer(this);
+    m_draftTimer->setSingleShot(true);
+    m_draftTimer->setInterval(600);
+    connect(m_draftTimer, &QTimer::timeout, this, [this] { saveTo(draftPath()); });
+    connect(this, &Backend::changed, this, &Backend::scheduleDraftSave);
+}
+
+QString Backend::draftPath() const
+{
+    const QString override = qEnvironmentVariable("SCISKETCH_DATA_DIR");
+    const QString dir = override.isEmpty()
+                            ? QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
+                            : override;
+    QDir().mkpath(dir);
+    return dir + QStringLiteral("/draft.trace");
+}
+
+QUrl Backend::draftUrl() const
+{
+    return QUrl::fromLocalFile(draftPath());
+}
+
+void Backend::scheduleDraftSave()
+{
+    if (m_draftTimer)
+        m_draftTimer->start();
+}
+
+bool Backend::openFile(const QUrl &url)
+{
+    return openFrom(url.toLocalFile());
+}
+
+bool Backend::saveFile(const QUrl &url)
+{
+    return saveTo(url.toLocalFile());
+}
+
+bool Backend::exportFile(const QUrl &url, const QString &scope, int dpi)
+{
+    return exportTo(url.toLocalFile(), scope, dpi, false);
+}
+
+void Backend::newDocument()
+{
+    command(QVariantMap{{QStringLiteral("op"), QStringLiteral("new")}});
+}
+
+bool Backend::restoreDraft()
+{
+    if (!QFileInfo::exists(draftPath()))
+        return false;
+    return openFrom(draftPath());
+}
+
+QStringList Backend::examples() const
+{
+    const QString deployed = QCoreApplication::applicationDirPath() + QStringLiteral("/examples");
+    const QString source = QStringLiteral(TRACE_SOURCE_DIR) + QStringLiteral("/examples");
+    const QString dir = QFileInfo::exists(deployed) ? deployed : source;
+    QStringList names;
+    for (const QFileInfo &info : QDir(dir).entryInfoList({QStringLiteral("*.trace")}, QDir::Files, QDir::Name))
+        names.append(info.completeBaseName());
+    return names;
+}
+
+bool Backend::openExample(const QString &name)
+{
+    const QString deployed = QCoreApplication::applicationDirPath() + QStringLiteral("/examples/");
+    const QString source = QStringLiteral(TRACE_SOURCE_DIR) + QStringLiteral("/examples/");
+    for (const QString &prefix : {deployed, source}) {
+        const QString path = prefix + name + QStringLiteral(".trace");
+        if (QFileInfo::exists(path))
+            return openFrom(path);
+    }
+    return false;
 }
 
 void Backend::setHint(const QString &hint)
@@ -181,6 +261,7 @@ QVariantMap Backend::finishOk(const QString &hint)
     if (!hint.isEmpty())
         setHint(hint);
     m_document.refreshZ();
+    m_document.pushState();
     emit changed();
     return QVariantMap{{QStringLiteral("ok"), true}};
 }
@@ -213,8 +294,7 @@ QVariantMap Backend::applyAdd(const QVariantMap &request, bool takeSnapshot)
         item.fill = QColor(QStringLiteral("#E8DEF9"));
 
     applyFields(item, request);
-    if (takeSnapshot)
-        m_document.snapshot();
+    Q_UNUSED(takeSnapshot)
     Item &created = m_document.add(item);
     m_document.setSelection({created.id});
     return QVariantMap{{QStringLiteral("ok"), true},
@@ -228,7 +308,6 @@ QVariantMap Backend::applyUpdate(const QVariantMap &request)
     if (!item)
         return QVariantMap{{QStringLiteral("ok"), false},
                            {QStringLiteral("error"), QStringLiteral("未知对象 ID：%1").arg(id)}};
-    m_document.snapshot();
     applyFields(*item, request);
     return QVariantMap{{QStringLiteral("ok"), true}};
 }
@@ -242,14 +321,15 @@ QVariantMap Backend::command(const QVariantMap &request)
         if (commands.isEmpty())
             return QVariantMap{{QStringLiteral("ok"), false},
                                {QStringLiteral("error"), QStringLiteral("缺少批量命令")}};
-        m_document.snapshot();
+        const QJsonObject before = m_document.state();
         QVariantList results;
         int index = 0;
         for (const QJsonValue &value : commands) {
             const QVariantMap sub = value.toObject().toVariantMap();
             const QVariantMap result = command(sub);
             if (!result.value(QStringLiteral("ok")).toBool()) {
-                m_document.undo();
+                m_document.load(before);
+                m_document.pushState();
                 QVariantMap failure = result;
                 failure[QStringLiteral("index")] = index;
                 emit changed();
@@ -265,7 +345,12 @@ QVariantMap Backend::command(const QVariantMap &request)
         const QVariantMap result = applyAdd(request, true);
         if (!result.value(QStringLiteral("ok")).toBool())
             return result;
-        return finishOk(QStringLiteral("已添加 %1").arg(result.value(QStringLiteral("id")).toString()));
+        const QString id = result.value(QStringLiteral("id")).toString();
+        QVariantMap reply = finishOk(QStringLiteral("已添加 %1").arg(id));
+        reply[QStringLiteral("id")] = id;
+        if (const Item *item = m_document.find(id))
+            reply[QStringLiteral("item")] = item->toJson(true).toVariantMap();
+        return reply;
     }
     if (op == QLatin1String("select")) {
         const QStringList ids = request.value(QStringLiteral("ids")).toStringList();
@@ -285,7 +370,6 @@ QVariantMap Backend::command(const QVariantMap &request)
         return finishOk(QStringLiteral("已修改"));
     }
     if (op == QLatin1String("remove")) {
-        m_document.snapshot();
         for (const QString &id : request.value(QStringLiteral("ids")).toStringList())
             m_document.remove(id);
         if (request.contains(QStringLiteral("id")))
@@ -314,7 +398,6 @@ QVariantMap Backend::command(const QVariantMap &request)
                 if (item.selected)
                     ids.append(item.id);
         }
-        m_document.snapshot();
         if (mode == QLatin1String("front"))
             m_document.moveToTop(ids);
         else if (mode == QLatin1String("back"))
@@ -329,7 +412,6 @@ QVariantMap Backend::command(const QVariantMap &request)
         const QString axis = request.value(QStringLiteral("axis"), QStringLiteral("left")).toString();
         const bool center = axis == QLatin1String("center");
         const QRectF box = m_document.selectionBounds();
-        m_document.snapshot();
         for (Item &item : m_document.items) {
             if (!item.selected)
                 continue;
@@ -356,7 +438,6 @@ QVariantMap Backend::command(const QVariantMap &request)
         }
         if (copies.isEmpty())
             return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("没有选中对象")}};
-        m_document.snapshot();
         QVector<QString> ids;
         for (const Item &copy : copies)
             ids.append(m_document.add(copy).id);
@@ -365,7 +446,6 @@ QVariantMap Backend::command(const QVariantMap &request)
     }
     if (op == QLatin1String("flip")) {
         const QRectF box = m_document.selectionBounds();
-        m_document.snapshot();
         for (Item &item : m_document.items) {
             if (!item.selected)
                 continue;
@@ -421,7 +501,6 @@ QVariantMap Backend::command(const QVariantMap &request)
             return QVariantMap{{QStringLiteral("ok"), false},
                                {QStringLiteral("error"), QStringLiteral("切割线没有穿过所选图形")}};
 
-        m_document.snapshot();
         for (const QString &id : removed)
             m_document.remove(id);
         QVector<QString> ids;
@@ -471,6 +550,36 @@ QVariantMap Backend::command(const QVariantMap &request)
         m_documentName = QStringLiteral("未命名研究");
         emit documentMetaChanged();
         return finishOk(QStringLiteral("已新建"));
+    }
+    if (op == QLatin1String("help")) {
+        QVariantMap categories;
+        const QMap<QString, QStringList> groups = componentGroups();
+        for (auto it = groups.begin(); it != groups.end(); ++it)
+            categories.insert(it.key(), it.value());
+        return QVariantMap{
+            {QStringLiteral("ok"), true},
+            {QStringLiteral("protocol"), 2},
+            {QStringLiteral("application"), QStringLiteral("迹线 Trace")},
+            {QStringLiteral("operations"), QStringLiteral(
+                 "help list info get add update select remove batch undo redo layer align copy flip cut "
+                 "save open export new")},
+            {QStringLiteral("types"), QStringLiteral("path curve rect ellipse arrow text formula symbol")},
+            {QStringLiteral("fields"), QStringLiteral(
+                 "id type x y w h points quad text size font italic spacing stroke fill width flip z group "
+                 "clip symbol startId endId startAnchor endAnchor mode")},
+            {QStringLiteral("categories"), categories},
+            {QStringLiteral("common"), commonComponents()},
+            {QStringLiteral("board"), QVariantMap{{QStringLiteral("w"), boardWidth()}, {QStringLiteral("h"), boardHeight()}}},
+            {QStringLiteral("export"), QStringLiteral("scope=all|selection|content, dpi, format by suffix")}};
+    }
+    if (op == QLatin1String("get")) {
+        const QString id = request.value(QStringLiteral("id")).toString();
+        const Item *item = m_document.find(id);
+        if (!item)
+            return QVariantMap{{QStringLiteral("ok"), false},
+                               {QStringLiteral("error"), QStringLiteral("未知对象 ID：%1").arg(id)}};
+        return QVariantMap{{QStringLiteral("ok"), true},
+                           {QStringLiteral("item"), item->toJson(true).toVariantMap()}};
     }
     if (op == QLatin1String("info")) {
         return QVariantMap{{QStringLiteral("ok"), true},
@@ -757,7 +866,6 @@ bool Backend::exportTo(const QString &path, const QString &scope, int dpi, bool 
 void Backend::seedDemo()
 {
     m_document = Document();
-    m_document.snapshot();
 
     Item title;
     title.kind = Kind::Text;

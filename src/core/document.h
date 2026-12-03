@@ -52,8 +52,10 @@ public:
     void fromJson(const QJsonObject &object);
     QJsonArray selectionJson() const;
 
-    // ---- 历史 ----
-    void snapshot();
+    // ---- 历史：栈里存的是「变更后」的完整状态 ----
+    QJsonObject state() const;
+    void load(const QJsonObject &state);
+    void pushState();          // 每次改动完成后调用
     bool undo();
     bool redo();
     bool canUndo() const { return m_cursor > 0; }

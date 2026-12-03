@@ -111,6 +111,13 @@ Window {
                 boardItem.cancelPending();
                 window.currentTool = "select";
                 boardItem.pendingSymbol = "";
+                window.openPanel = "";
+                event.accepted = true;
+                return;
+            }
+            if (event.key === Qt.Key_K && (event.modifiers & Qt.ControlModifier)) {
+                searchPanel.refresh("");
+                window.openPanel = "search";
                 event.accepted = true;
                 return;
             }
@@ -177,6 +184,7 @@ Window {
             canRedo: editor.canRedo
             onUndoClicked: editor.undo()
             onRedoClicked: editor.redo()
+            onMenuClicked: window.openPanel = (window.openPanel === "file" ? "" : "file")
         }
 
         // ---- 视图与导出 ----
@@ -191,6 +199,7 @@ Window {
             onZoomInClicked: window.zoomPercent = Math.min(140, window.zoomPercent + 10)
             onZoomResetClicked: window.zoomPercent = 100
             onFitClicked: window.zoomPercent = 100
+            onExportClicked: window.openPanel = (window.openPanel === "export" ? "" : "export")
         }
 
         WindowButtons {
@@ -357,6 +366,45 @@ Window {
             anchors.topMargin: 120
             onClosed: window.openPanel = ""
             Component.onCompleted: refresh()
+        }
+
+        FileMenu {
+            id: fileMenu
+            backend: editor
+            examples: editor.examples()
+            visible: window.openPanel === "file"
+            anchors.left: parent.left
+            anchors.leftMargin: 22
+            anchors.top: parent.top
+            anchors.topMargin: 86
+            onClosed: window.openPanel = ""
+        }
+
+        ExportMenu {
+            id: exportMenu
+            backend: editor
+            visible: window.openPanel === "export"
+            anchors.right: windowButtons.left
+            anchors.rightMargin: 27
+            anchors.top: parent.top
+            anchors.topMargin: 86
+            onClosed: window.openPanel = ""
+        }
+
+        SearchPanel {
+            id: searchPanel
+            backend: editor
+            visible: window.openPanel === "search"
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.top
+            anchors.topMargin: 120
+            onPicked: function (name) {
+                boardItem.pendingSymbol = name;
+                window.currentTool = "place";
+                window.openPanel = "";
+                window.showHint = "已取用「" + name + "」，在画板单击放置。Esc 取消。";
+            }
+            onClosed: window.openPanel = ""
         }
 
         TextPanel {

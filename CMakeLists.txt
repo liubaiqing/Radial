@@ -13,7 +13,9 @@ qt_add_executable(trace WIN32
     src/core/item.cpp
     src/core/document.cpp
     src/qmlapi/backend.cpp
-    src/qmlapi/boarditem.cpp)
+    src/qmlapi/boarditem.cpp
+    src/cli/server.cpp
+    src/services/formula.cpp)
 
 target_include_directories(trace PRIVATE src)
 target_compile_definitions(trace PRIVATE TRACE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
@@ -52,7 +54,10 @@ qt_add_qml_module(trace
         qml/RingHost.qml
         qml/TextPanel.qml
         qml/LayersPanel.qml
-        qml/StylePanel.qml)
+        qml/StylePanel.qml
+        qml/FileMenu.qml
+        qml/ExportMenu.qml
+        qml/SearchPanel.qml)
 
 set_target_properties(trace PROPERTIES
     OUTPUT_NAME "Trace"

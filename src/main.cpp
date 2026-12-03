@@ -14,6 +14,7 @@
 #include <QMetaObject>
 #include <QVariant>
 
+#include "cli/server.h"
 #include "qmlapi/backend.h"
 #include "qmlapi/boarditem.h"
 
@@ -112,6 +113,17 @@ int main(int argc, char *argv[])
     trace::Backend backend;
     if (demo)
         backend.seedDemo();
+    else if (!demoRing.isEmpty())
+        backend.seedDemo();
+    else
+        backend.restoreDraft();
+
+    const QString pipeName = qEnvironmentVariable("SCISKETCH_PIPE", QStringLiteral("Trace.Editor"));
+    trace::CliServer cliServer(&backend);
+    if (cliServer.listen(pipeName))
+        qInfo("命令行管道就绪：%s", qPrintable(pipeName));
+    else
+        qWarning("命令行管道启动失败：%s", qPrintable(cliServer.errorString()));
 
     qmlRegisterType<trace::BoardItem>("Trace", 1, 0, "Board");
 

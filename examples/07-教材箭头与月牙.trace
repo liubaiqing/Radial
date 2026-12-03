@@ -1,0 +1,64 @@
+{
+  "version": 2,
+  "board": {
+    "w": 900,
+    "h": 520
+  },
+  "artboards": [],
+  "items": [
+    {
+      "type": "text",
+      "x": 48,
+      "y": 46,
+      "text": "GEOMETRY  /  PLATE",
+      "size": 12,
+      "font": "mono",
+      "stroke": "#233454"
+    },
+    {
+      "type": "text",
+      "x": 46,
+      "y": 100,
+      "text": "Arrows and crescent",
+      "size": 34,
+      "font": "serif",
+      "stroke": "#233454"
+    },
+    {
+      "type": "月牙",
+      "x": 120,
+      "y": 200,
+      "size": 4.0,
+      "stroke": "#34435E",
+      "fill": "#00000000",
+      "width": 1.8
+    },
+    {
+      "type": "单向箭头",
+      "x": 330,
+      "y": 250,
+      "size": 3.0,
+      "stroke": "#34435E",
+      "fill": "#00000000",
+      "width": 1.8
+    },
+    {
+      "type": "双向箭头",
+      "x": 520,
+      "y": 250,
+      "size": 3.0,
+      "stroke": "#34435E",
+      "fill": "#00000000",
+      "width": 1.8
+    },
+    {
+      "type": "虚线",
+      "x": 330,
+      "y": 420,
+      "size": 3.0,
+      "stroke": "#8A809A",
+      "fill": "#00000000",
+      "width": 1.4
+    }
+  ]
+}

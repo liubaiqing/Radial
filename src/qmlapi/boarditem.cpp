@@ -6,6 +6,7 @@
 #include <QtMath>
 
 #include "qmlapi/backend.h"
+#include "services/formula.h"
 
 namespace trace {
 
@@ -26,6 +27,7 @@ void BoardItem::setBackend(Backend *backend)
     m_backend = backend;
     if (m_backend)
         connect(m_backend, &Backend::changed, this, [this] { update(); });
+    connect(&FormulaService::instance(), &FormulaService::rendered, this, [this] { update(); });
     emit backendChanged();
     update();
 }
@@ -236,10 +238,7 @@ void BoardItem::mouseMoveEvent(QMouseEvent *event)
 
     if (m_tool == QLatin1String("select") && m_moved) {
         Document &document = m_backend->document();
-        if (!m_dragSnapshotTaken) {
-            document.snapshot();
-            m_dragSnapshotTaken = true;
-        }
+        m_dragSnapshotTaken = true;
         const QPointF delta = m_cursor - m_press;
         m_press = m_cursor;
         for (Item &item : document.items) {
@@ -261,7 +260,10 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
     const QPointF end = toScene(event->position());
     const bool wasDragging = m_dragging;
     m_dragging = false;
-    m_dragSnapshotTaken = false;
+    if (m_dragSnapshotTaken && m_backend) {
+        m_backend->document().pushState();
+        m_dragSnapshotTaken = false;
+    }
 
     if (m_tool == QLatin1String("select") || m_tool == QLatin1String("pen") || m_tool == QLatin1String("curve")) {
         m_moved = false;

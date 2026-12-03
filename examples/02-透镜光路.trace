@@ -1,0 +1,169 @@
+{
+  "version": 2,
+  "board": {
+    "w": 900,
+    "h": 520
+  },
+  "artboards": [],
+  "items": [
+    {
+      "type": "text",
+      "x": 48,
+      "y": 46,
+      "text": "LENS  /  RAY TRACING",
+      "size": 12,
+      "font": "mono",
+      "stroke": "#233454"
+    },
+    {
+      "type": "text",
+      "x": 46,
+      "y": 100,
+      "text": "Converging lens",
+      "size": 40,
+      "font": "serif",
+      "stroke": "#233454"
+    },
+    {
+      "type": "凸透镜",
+      "x": 400,
+      "y": 200,
+      "size": 3.6,
+      "stroke": "#334562",
+      "fill": "#CDEAF4",
+      "width": 2
+    },
+    {
+      "type": "text",
+      "x": 120,
+      "y": 452,
+      "text": "f",
+      "size": 22,
+      "font": "serif",
+      "stroke": "#233454",
+      "italic": true
+    },
+    {
+      "type": "text",
+      "x": 760,
+      "y": 452,
+      "text": "f",
+      "size": 22,
+      "font": "serif",
+      "stroke": "#233454",
+      "italic": true
+    },
+    {
+      "type": "arrow",
+      "x": 150,
+      "y": 312.0,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          200,
+          -18.0
+        ]
+      ],
+      "stroke": "#8A809A",
+      "width": 1.6
+    },
+    {
+      "type": "arrow",
+      "x": 150,
+      "y": 321.0,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          200,
+          -9.0
+        ]
+      ],
+      "stroke": "#8A809A",
+      "width": 1.6
+    },
+    {
+      "type": "arrow",
+      "x": 150,
+      "y": 330.0,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          200,
+          0.0
+        ]
+      ],
+      "stroke": "#8A809A",
+      "width": 1.6
+    },
+    {
+      "type": "arrow",
+      "x": 590,
+      "y": 300,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          180,
+          -60
+        ]
+      ],
+      "stroke": "#233454",
+      "width": 2
+    },
+    {
+      "type": "arrow",
+      "x": 590,
+      "y": 300,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          180,
+          0
+        ]
+      ],
+      "stroke": "#233454",
+      "width": 2
+    },
+    {
+      "type": "arrow",
+      "x": 590,
+      "y": 300,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          180,
+          60
+        ]
+      ],
+      "stroke": "#233454",
+      "width": 2
+    },
+    {
+      "type": "rect",
+      "x": 150,
+      "y": 448,
+      "w": 600,
+      "h": 1,
+      "fill": "#CBD2DC",
+      "stroke": "#CBD2DC",
+      "width": 0
+    }
+  ]
+}

@@ -1,11 +1,13 @@
 #include "core/item.h"
 
 #include <QFontMetricsF>
+#include <QSvgRenderer>
 #include <QJsonDocument>
 #include <QTransform>
 #include <cmath>
 
 #include "geometry/session_symbols.h"
+#include "services/formula.h"
 #include "geometry/textbook.h"
 
 namespace trace {
@@ -174,6 +176,14 @@ static QRectF expandForStroke(const QRectF &rect, double width)
 
 QRectF Item::localBounds() const
 {
+    if (kind == Kind::Formula) {
+        QSvgRenderer *renderer = FormulaService::instance().renderer(text, stroke, fontSize);
+        if (renderer && renderer->isValid()) {
+            const QSizeF box = renderer->viewBoxF().size().scaled(QSizeF(4000, fontSize * 1.55),
+                                                                  Qt::KeepAspectRatio);
+            return QRectF(0, -box.height(), box.width(), box.height());
+        }
+    }
     if (kind == Kind::Text || kind == Kind::Formula) {
         const QFontMetricsF metrics(resolvedFont());
         const QRectF rect = metrics.boundingRect(QRectF(0, 0, 100000, 100000), Qt::AlignLeft | Qt::AlignTop, text.isEmpty() ? QStringLiteral(" ") : text);
