@@ -14,11 +14,14 @@
 #include <QJsonObject>
 #include <QDebug>
 #include <QFile>
+#include <QEventLoop>
+#include <QKeyEvent>
 #include <QMetaObject>
 #include <QVariant>
 
 #include "cli/server.h"
 #include "qmlapi/backend.h"
+#include "rkeyfilter.h"
 #include "qmlapi/boarditem.h"
 
 namespace {
@@ -133,8 +136,12 @@ int main(int argc, char *argv[])
 
     qmlRegisterType<trace::BoardItem>("Trace", 1, 0, "Board");
 
+    trace::RKeyFilter rkey;
+    app.installEventFilter(&rkey);
+
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("editor"), &backend);
+    engine.rootContext()->setContextProperty(QStringLiteral("rkey"), &rkey);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("Trace", "Main");
@@ -173,7 +180,20 @@ int main(int argc, char *argv[])
     if (!selfTestPath.isEmpty()) {
         QObject *root = engine.rootObjects().constFirst();
         QMetaObject::invokeMethod(root, "startSelfTest");
-        const QVariantList results = root->property("selfTestResults").toList();
+        QVariantList results = root->property("selfTestResults").toList();
+
+        // 真实按键通路：经应用级事件过滤器注入 R 长按
+        auto *press = new QKeyEvent(QEvent::KeyPress, Qt::Key_R, Qt::NoModifier, QStringLiteral("r"));
+        QCoreApplication::postEvent(&app, press);
+        QEventLoop loop;
+        QTimer::singleShot(420, &loop, &QEventLoop::quit);
+        loop.exec();
+        const bool opened = root->property("ringOpenedProbe").toBool();
+        QCoreApplication::sendEvent(&app, new QKeyEvent(QEvent::KeyRelease, Qt::Key_R, Qt::NoModifier, QStringLiteral("r")));
+        results.append(QVariantMap{{QStringLiteral("name"), QStringLiteral("R 键长按经事件过滤器开环")},
+                                   {QStringLiteral("ok"), opened},
+                                   {QStringLiteral("detail"), QStringLiteral("POST 模拟按键")}});
+        QMetaObject::invokeMethod(root, "cancelRingProbe");
         int failures = 0;
         for (const QVariant &entry : results) {
             const QVariantMap row = entry.toMap();

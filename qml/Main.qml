@@ -27,6 +27,7 @@ Window {
     property string showHint: ""
     property string openPanel: ""
     property var selfTestResults: []
+    property bool ringOpenedProbe: ringHost.opened
 
     onActiveChanged: if (!active) ringHost.cancel()
     onShowHintChanged: if (showHint !== "") hintTimer.restart()
@@ -63,6 +64,7 @@ Window {
         ringHost.digit(index);
     }
     function startSelfTest() { selfTestResults = runSelfTest(); }
+    function cancelRingProbe() { ringHost.cancel(); }
 
     // 自检：覆盖三环状态机、扇区执行、转鼓、切割、编组。--selftest 时调用
     function runSelfTest() {
@@ -190,12 +192,7 @@ Window {
         Keys.onPressed: function (event) {
             if (event.isAutoRepeat)
                 return;
-            if (event.key === Qt.Key_R && !(event.modifiers & Qt.ShiftModifier)) {
-                ringHost.moveTo(window.cursorPos);
-                ringHost.beginPress();
-                event.accepted = true;
-                return;
-            }
+            // R 键由 C++ 的应用级事件过滤器转发（见 Connections rkey），此处不再处理
             if (event.key === Qt.Key_Escape) {
                 ringHost.cancel();
                 boardItem.cancelPending();
@@ -245,6 +242,17 @@ Window {
 
         HoverHandler {
             onPointChanged: window.cursorPos = point.position
+        }
+
+        Connections {
+            target: rkey
+            function onPressed() {
+                ringHost.moveTo(window.cursorPos);
+                ringHost.beginPress();
+            }
+            function onReleased() {
+                ringHost.endPress();
+            }
         }
 
         DotBackground {

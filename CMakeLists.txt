@@ -15,6 +15,7 @@ qt_add_executable(trace WIN32
     src/qmlapi/backend.cpp
     src/qmlapi/boarditem.cpp
     src/cli/server.cpp
+    src/rkeyfilter.cpp
     src/services/formula.cpp)
 
 target_include_directories(trace PRIVATE src)
