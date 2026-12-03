@@ -1,10 +1,11 @@
 import QtQuick
+import QtQuick.Layouts
 
-// 视图与导出胶囊
+// 视图与导出胶囊：323 × 54（规范 §2），无分隔线
 Card {
     id: root
-    height: Theme.pillHeight
-    width: row.implicitWidth + 14
+    width: 323
+    height: 54
     radius: height / 2
     stroke: "#DBD8E6"
 
@@ -15,57 +16,45 @@ Card {
     signal fitClicked()
     signal exportClicked()
 
-    Row {
-        id: row
-        anchors.centerIn: parent
+    RowLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 7
+        anchors.rightMargin: 7
         spacing: 6
 
-        IconButton {
-            icon: "minus"
-            enabled: root.zoomPercent > 60
-            onClicked: root.zoomOutClicked()
+        IconButton { Layout.alignment: Qt.AlignVCenter; icon: "minus"; enabled: root.zoomPercent > 60; onClicked: root.zoomOutClicked() }
+        Item {
+            Layout.alignment: Qt.AlignVCenter
+            Layout.preferredWidth: 46
+            Layout.preferredHeight: 20
+            Text {
+                anchors.centerIn: parent
+                text: root.zoomPercent + "%"
+                font.family: Theme.mono
+                font.pixelSize: 13
+                color: Theme.ink
+            }
+            TapHandler { onTapped: root.zoomResetClicked() }
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
         }
-        Text {
-            width: 46
-            horizontalAlignment: Text.AlignHCenter
-            text: root.zoomPercent + "%"
-            font.family: Theme.mono
-            font.pixelSize: 13
-            color: Theme.ink
-            anchors.verticalCenter: parent.verticalCenter
-        }
-        IconButton {
-            icon: "plus"
-            enabled: root.zoomPercent < 140
-            onClicked: root.zoomInClicked()
-        }
-        IconButton {
-            icon: "maximize"
-            onClicked: root.fitClicked()
-        }
-        Rectangle { width: 1; height: 20; color: Theme.divider }
+        IconButton { Layout.alignment: Qt.AlignVCenter; icon: "plus"; enabled: root.zoomPercent < 140; onClicked: root.zoomInClicked() }
+        IconButton { Layout.alignment: Qt.AlignVCenter; icon: "fullscreen"; onClicked: root.fitClicked() }
+
+        Item { Layout.fillWidth: true; Layout.preferredHeight: 1 }
 
         Rectangle {
             id: exportButton
-            width: exportRow.implicitWidth + 34
-            height: 40
+            Layout.alignment: Qt.AlignVCenter
+            Layout.preferredWidth: 104
+            Layout.preferredHeight: 40
             radius: 20
             color: hover.hovered ? "#1C1730" : Theme.ink
-            anchors.verticalCenter: parent.verticalCenter
 
-            Row {
-                id: exportRow
+            RowLayout {
                 anchors.centerIn: parent
                 spacing: 8
-                Icon { width: 16; height: 16; name: "arrow-up-right"; color: "#FFFFFF"; weight: 2; anchors.verticalCenter: parent.verticalCenter }
-                Text {
-                    text: "导出"
-                    font.family: Theme.sans
-                    font.pixelSize: 14
-                    font.weight: Font.DemiBold
-                    color: "#FFFFFF"
-                    anchors.verticalCenter: parent.verticalCenter
-                }
+                Icon { Layout.alignment: Qt.AlignVCenter; Layout.preferredWidth: 16; Layout.preferredHeight: 16; name: "arrow-up-right"; color: "#FFFFFF"; weight: 2 }
+                Text { Layout.alignment: Qt.AlignVCenter; text: "导出"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: "#FFFFFF" }
             }
             HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: root.exportClicked() }

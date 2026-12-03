@@ -1,10 +1,11 @@
 import QtQuick
+import QtQuick.Layouts
 
-// 左侧辅助栏：图层 · 外观 · 吸附 · 点阵
+// 左侧辅助栏：54 × 199（规范 §2），四枚 40 图标
 Card {
     id: root
     width: 54
-    height: column.implicitHeight + 12
+    height: 199
     radius: 27
     stroke: "#E4E1EF"
 
@@ -16,21 +17,12 @@ Card {
     signal snapToggled()
     signal gridToggled()
 
-    Column {
-        id: column
+    ColumnLayout {
         anchors.centerIn: parent
-        spacing: 4
-        IconButton { icon: "layers"; onClicked: root.layersClicked() }
-        IconButton { icon: "palette"; onClicked: root.appearanceClicked() }
-        IconButton {
-            icon: "magnet"
-            selected: root.snapOn
-            onClicked: root.snapToggled()
-        }
-        IconButton {
-            icon: "grid-2x2"
-            selected: !root.gridOn
-            onClicked: root.gridToggled()
-        }
+        spacing: 13
+        IconButton { Layout.alignment: Qt.AlignHCenter; size: 40; iconSize: 20; icon: "layers"; onClicked: root.layersClicked() }
+        IconButton { Layout.alignment: Qt.AlignHCenter; size: 40; iconSize: 20; icon: "palette"; onClicked: root.appearanceClicked() }
+        IconButton { Layout.alignment: Qt.AlignHCenter; size: 40; iconSize: 20; icon: "magnet"; selected: root.snapOn; onClicked: root.snapToggled() }
+        IconButton { Layout.alignment: Qt.AlignHCenter; size: 40; iconSize: 20; icon: "grid-2x2"; selected: !root.gridOn; onClicked: root.gridToggled() }
     }
 }

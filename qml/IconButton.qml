@@ -9,10 +9,11 @@ Item {
     property bool selected: false
     property string tip: ""
     property real iconSize: 19
+    property real size: 34
     signal clicked()
 
-    implicitWidth: 34
-    implicitHeight: 34
+    implicitWidth: size
+    implicitHeight: size
     opacity: enabled ? 1 : 0.4
 
     Rectangle {

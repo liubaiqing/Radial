@@ -1,18 +1,18 @@
 import QtQuick
+import QtQuick.Layouts
 
-// 底部工具坞：深紫胶囊，八枚等间距图标
+// 底部工具坞：520 × 72（规范 §2），八枚 40 图标，中心间距 64
 Rectangle {
     id: root
-    height: Theme.dockHeight
-    width: row.implicitWidth + 22
+    width: 520
+    height: 72
     radius: height / 2
     color: "#302940"
 
     property string currentTool: "select"
     signal toolSelected(string tool)
 
-    Row {
-        id: row
+    RowLayout {
         anchors.centerIn: parent
         spacing: 24
         Repeater {
@@ -27,6 +27,7 @@ Rectangle {
                 { tool: "cut", icon: "scissors", tip: "切割" }
             ]
             delegate: DockButton {
+                Layout.alignment: Qt.AlignVCenter
                 icon: modelData.icon
                 on: root.currentTool === modelData.tool
                 tip: modelData.tip

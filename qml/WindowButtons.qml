@@ -3,7 +3,7 @@ import QtQuick
 // 右上角自绘窗口按钮
 Row {
     id: root
-    spacing: 6
+    spacing: 8
     signal minimizeClicked()
     signal maximizeClicked()
     signal closeClicked()

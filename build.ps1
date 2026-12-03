@@ -5,7 +5,7 @@ param(
     [string]$Config = "Release"
 )
 $ErrorActionPreference = "Stop"
-Push-Location (Split-Path $PSScriptRoot -Parent)
+Push-Location $PSScriptRoot
 try {
     $QtRoot = (Resolve-Path $QtRoot).Path
     $MingwBin = Join-Path (Split-Path $QtRoot -Parent) "..\Tools\mingw1310_64\bin"

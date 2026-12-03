@@ -68,7 +68,7 @@ Window {
         ViewPill {
             id: viewPill
             anchors.right: windowButtons.left
-            anchors.rightMargin: 18
+            anchors.rightMargin: 27
             anchors.top: parent.top
             anchors.topMargin: 22
             zoomPercent: window.zoomPercent
@@ -81,9 +81,9 @@ Window {
         WindowButtons {
             id: windowButtons
             anchors.right: parent.right
-            anchors.rightMargin: 14
+            anchors.rightMargin: 40
             anchors.top: parent.top
-            anchors.topMargin: 32
+            anchors.topMargin: 30
             onMinimizeClicked: window.showMinimized()
             onMaximizeClicked: window.visibility === Window.Maximized
                                  ? window.showNormal() : window.showMaximized()
@@ -168,6 +168,7 @@ Window {
             anchors.left: parent.left
             anchors.leftMargin: 23
             anchors.verticalCenter: parent.verticalCenter
+            anchors.verticalCenterOffset: -7
             snapOn: window.snapOn
             gridOn: window.gridOn
             onSnapToggled: window.snapOn = !window.snapOn
@@ -178,6 +179,7 @@ Window {
             anchors.right: parent.right
             anchors.rightMargin: 44
             anchors.verticalCenter: parent.verticalCenter
+            anchors.verticalCenterOffset: -7
             activeRing: window.activeRing
         }
 

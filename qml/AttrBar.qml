@@ -1,10 +1,11 @@
 import QtQuick
+import QtQuick.Layouts
 
-// 选区属性条：编组 · 名称 · 尺寸 · 填充 · 描边 · 复制 · 属性设置
+// 选区属性条：638 × 50（规范 §2）
 Card {
     id: root
+    width: 638
     height: 50
-    width: row.implicitWidth + 26
     radius: 25
     stroke: "#E0DCEA"
 
@@ -19,42 +20,38 @@ Card {
     signal copyClicked()
     signal styleClicked()
 
-    Row {
-        id: row
-        anchors.centerIn: parent
+    RowLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 14
+        anchors.rightMargin: 10
         spacing: 11
-        Icon { width: 16; height: 16; name: "group"; color: "#6A6080"; anchors.verticalCenter: parent.verticalCenter }
+
+        Icon { Layout.alignment: Qt.AlignVCenter; Layout.preferredWidth: 16; Layout.preferredHeight: 16; name: "group"; color: "#6A6080" }
         Text {
+            Layout.alignment: Qt.AlignVCenter
             text: root.multi ? root.selectionCount + " 个图形" : root.objectName
             font.family: Theme.sans
             font.pixelSize: 13
             font.weight: Font.DemiBold
             color: Theme.ink
-            anchors.verticalCenter: parent.verticalCenter
         }
-        Rectangle { width: 1; height: 18; color: Theme.divider }
-        Text {
-            text: root.objectSize
-            font.family: Theme.mono
-            font.pixelSize: 12
-            color: "#635D7E"
-            anchors.verticalCenter: parent.verticalCenter
-        }
-        Rectangle { width: 1; height: 18; color: Theme.divider }
-        Row {
+        Sep { Layout.alignment: Qt.AlignVCenter }
+        Text { Layout.alignment: Qt.AlignVCenter; text: root.objectSize; font.family: Theme.mono; font.pixelSize: 12; color: "#635D7E" }
+        Item { Layout.fillWidth: true; Layout.preferredHeight: 1 }
+        RowLayout {
+            Layout.alignment: Qt.AlignVCenter
             spacing: 6
-            anchors.verticalCenter: parent.verticalCenter
-            Rectangle { width: 15; height: 15; radius: 8; color: root.fillColor; border.width: 1; border.color: "#C4BED2"; anchors.verticalCenter: parent.verticalCenter }
-            Text { text: "混合"; font.family: Theme.sans; font.pixelSize: 12; color: "#493B61"; anchors.verticalCenter: parent.verticalCenter }
+            Rectangle { Layout.alignment: Qt.AlignVCenter; Layout.preferredWidth: 15; Layout.preferredHeight: 15; radius: 8; color: root.fillColor; border.width: 1; border.color: "#C4BED2" }
+            Text { Layout.alignment: Qt.AlignVCenter; text: "混合"; font.family: Theme.sans; font.pixelSize: 12; color: "#493B61" }
         }
-        Row {
+        RowLayout {
+            Layout.alignment: Qt.AlignVCenter
             spacing: 6
-            anchors.verticalCenter: parent.verticalCenter
-            Rectangle { width: 15; height: 15; radius: 8; color: Theme.artInk; anchors.verticalCenter: parent.verticalCenter }
-            Text { text: root.strokeWidth + " px"; font.family: Theme.sans; font.pixelSize: 12; color: "#493B61"; anchors.verticalCenter: parent.verticalCenter }
+            Rectangle { Layout.alignment: Qt.AlignVCenter; Layout.preferredWidth: 15; Layout.preferredHeight: 15; radius: 8; color: Theme.artInk }
+            Text { Layout.alignment: Qt.AlignVCenter; text: root.strokeWidth + " px"; font.family: Theme.sans; font.pixelSize: 12; color: "#493B61" }
         }
-        Rectangle { width: 1; height: 18; color: Theme.divider }
-        IconButton { icon: "copy"; iconSize: 16; onClicked: root.copyClicked() }
-        IconButton { icon: "sliders-horizontal"; iconSize: 16; onClicked: root.styleClicked() }
+        Sep { Layout.alignment: Qt.AlignVCenter }
+        IconButton { Layout.alignment: Qt.AlignVCenter; icon: "copy"; iconSize: 16; onClicked: root.copyClicked() }
+        IconButton { Layout.alignment: Qt.AlignVCenter; icon: "sliders-horizontal"; iconSize: 16; onClicked: root.styleClicked() }
     }
 }

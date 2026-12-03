@@ -56,6 +56,7 @@ EXTRA = {
     "share": "M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M12 3v12M7 8l5-5 5 5",
     "rotate-ccw": "M3 12a9 9 0 1 0 3-6.7M3 4v5h5",
     "check": "M20 6 9 17 5 12",
+    "fullscreen": "M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3",
 }
 
 CONVERTERS = {
