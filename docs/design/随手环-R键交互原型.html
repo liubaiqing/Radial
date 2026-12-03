@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>随手环 · R 键交互原型</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{font:14px "Segoe UI","Microsoft YaHei",sans-serif;color:#28253a;background:#eeedf5;overflow:hidden}button,input{font:inherit}button{cursor:pointer;color:inherit;border:0;background:transparent}button:focus-visible,input:focus-visible{outline:3px solid #966ef2;outline-offset:3px}button:disabled{opacity:.4;cursor:default}svg.ic{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}.defs{position:absolute;width:0;height:0;overflow:hidden}#desk{position:absolute;inset:0;background-image:radial-gradient(#cdcbdc 1px,transparent 1px);background-size:22px 22px;user-select:none;touch-action:none}.floater{background:#fff;border:1px solid #dbd8e6;box-shadow:0 4px 16px #231b4410}.header{position:absolute;top:18px;left:20px;right:20px;display:flex;justify-content:space-between;align-items:center;pointer-events:none}.pill{display:flex;align-items:center;gap:12px;border-radius:32px;padding:7px 15px 7px 7px;pointer-events:auto}.brand{display:grid;place-items:center;width:36px;height:36px;background:#6544ce;color:white;border-radius:50%}.brand .ic{width:20px}.word{font-size:18px;font-weight:650;letter-spacing:-.7px}.sep{height:20px;width:1px;background:#dedce7}.filename{font-size:13px;color:#645e75}.iconbtn{width:34px;height:34px;border-radius:50%}.iconbtn:hover{background:#eee9fa}#help{height:33px;padding:0 12px;border-radius:18px;background:#ece6fc;color:#51359b;font-weight:600}#work{position:absolute;inset:90px 27px 144px;display:grid;place-items:center;pointer-events:none}.sheet{position:relative;width:min(940px,calc(100% - 20px),calc((100vh - 247px) * 1.73));min-width:280px}.sheetHead{position:absolute;bottom:calc(100% + 8px);left:0;right:0;display:flex;justify-content:space-between;font-size:11px;color:#625d76;letter-spacing:.06em}#board{display:block;width:100%;aspect-ratio:900/520;background:white;box-shadow:0 9px 35px #31284926;pointer-events:auto;touch-action:none}.chip{font-family:Consolas,monospace;font-size:11px}.bottom{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap}.dock{border-radius:36px;background:#302940;color:white;display:inline-flex;gap:5px;align-items:center;padding:7px;box-shadow:0 6px 20px #32264b33}.dock button{border-radius:25px;color:#efeaf9;display:flex;align-items:center;gap:8px;padding:10px 14px;font-size:13px}.dock button:hover,.dock button.active{background:#58466f}.dock button:first-child{background:#d9c9ff;color:#342346}.dock kbd{background:#ffffff18;color:inherit}.dock button:first-child kbd{background:#fff8}kbd{font:11px Consolas,monospace;border-radius:4px;background:#f0edf7;padding:2px 5px;color:#665879}#hint{margin:0 auto 11px;color:#514a64;font-size:13px;border-radius:14px;padding:4px 10px;width:fit-content;background:#eeedf5e8}.foot{position:absolute;bottom:8px;left:20px;font-size:11px;color:#686078}.foot b{color:#58478a}.panel{position:absolute;z-index:4;top:80px;right:20px;width:min(335px,calc(100vw - 32px));background:#fff;border:1px solid #dcd8e7;border-radius:17px;box-shadow:0 10px 32px #28203922;padding:19px}.panel h2{font-size:18px;margin:0 0 14px}.panel header{display:flex;justify-content:space-between;align-items:center}.panel header button{font-size:20px}.panel p{line-height:1.65;color:#625b71;margin:8px 0}.panel label{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0}.panel input[type=text]{padding:8px;width:100%;border:1px solid #c6bfd6;border-radius:6px}.panel input[type=number]{width:60px}.go{background:#6242bf;color:white;border-radius:8px;padding:8px 15px}.muted{color:#766c87;font-size:12px}#wheel{position:fixed;z-index:8;width:330px;height:330px;touch-action:none;user-select:none;filter:drop-shadow(0 10px 19px #31274640)}#wheel[hidden],[hidden]{display:none!important}#wheel svg{overflow:visible;display:block;width:100%;height:100%}.sector{stroke:#fff;stroke-width:3;fill:#f6f3fc}.sector.hot{fill:#ccbbff}.sector.off{fill:#f1eff2}.nodeLabel{font:600 12px "Microsoft YaHei",sans-serif;fill:#302641;pointer-events:none}.nodeHint{font:10px Consolas,monospace;fill:#726188;pointer-events:none}.offText{opacity:.33}#wheel .glyph{stroke:#503a74;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}#wheel .ghost{pointer-events:none}#wheel .sym{pointer-events:none}.centerName{fill:#fff;font:bold 15px "Microsoft YaHei",sans-serif}.centerHint{fill:#d3bedf;font:11px "Microsoft YaHei",sans-serif}.bLabel{font:italic 19px Georgia,serif;fill:#293550}
+@media(max-width:760px){.filename,.foot,.dock .ic{display:none}.dock button{padding:9px}.header{left:10px;right:10px}.sheet{min-width:0}.bottom{bottom:18px}#hint{white-space:normal;max-width:90vw}.dock{gap:1px}}
+
+body{--paper:#eeedf6;--ink:#302641;--wheel:min(28.4vw,440px,49vh);--rack-right:4.6vw}#desk{background-color:var(--paper)}#desk.noGrid{background-image:none}.header{top:2.5vh;left:1.55vw;right:1.55vw}.pill{gap:9px;padding:6px 9px}.filename{font-weight:600;padding:0 10px;color:#3d3554}.filename em{color:#a99ebd;font-style:normal;margin:0 9px}.exportBtn{display:flex;align-items:center;gap:9px;padding:8px 18px;border-radius:22px;background:#302641;color:#fff;font-weight:600}#zoomFit{font:13px Consolas,monospace}#work{inset:15.5vh 35vw 15vh 6.5vw;overflow:visible}.sheet{width:min(100%,calc((100vh - 260px)*1.73));min-width:0}#board{transform:scale(var(--zoom,1));transform-origin:center}.sheetHead{color:#4b425c;font-weight:600}#attrs{position:absolute;right:0;bottom:calc(100% + 32px);display:flex;gap:12px;align-items:center;padding:7px 13px;border-radius:27px;color:#493b61;font-size:12px;pointer-events:auto}#attrs i,.dock i{width:1px;height:20px;background:#cfc9da}#attrs button{display:flex;align-items:center;gap:6px;padding:4px}#attrs .ic{width:16px;height:16px}#objSize{font-family:Consolas,monospace}#fillChip{width:15px;height:15px;border:1px solid #c4bed2;border-radius:50%}.rail{position:absolute;top:48%;left:1.3vw;transform:translateY(-50%);border-radius:27px;padding:6px;display:grid;gap:4px}.iconbtn[aria-pressed=true]{color:#6949bc;background:#f1edfa}.dock{padding:8px 11px;gap:5px;align-items:center}.dock button,.dock button:first-child{display:grid;place-content:center;min-width:40px;height:40px;padding:8px;background:transparent;color:#f5f1fa}.dock button.on{background:#5b4d73}.dock i{background:#71667f;margin:0 8px}.dock kbd{color:#3f3054;background:#f1eaff}.bottom{bottom:3.7vh}#hint{font-size:12px}.pageTag,.keyHelp{position:absolute;bottom:4.6vh;border-radius:30px}.pageTag{left:1.6vw;font-size:12px;display:flex;align-items:center;gap:11px;padding:11px 15px}.pageTag .ic{width:15px;height:15px}.keyHelp#help{right:1.6vw;color:#4a3e5b;background:white;padding:9px 16px;height:40px}.panel{z-index:10;max-height:72vh;overflow:auto}.layerChoice{display:block;border-radius:6px;width:100%;padding:7px 10px;text-align:left}.layerChoice:hover,.layerChoice.current{background:#efeafa}button:disabled{pointer-events:none}
+@media(max-height:630px) and (min-width:761px){#work{inset:22vh 35vw 16vh 7vw}.sheet{width:min(100%,calc(60vh * 1.73))}#attrs{bottom:calc(100% + 12px)}.sheetHead{display:none}.bottom{bottom:6px}}
+@media(max-width:760px){#work{inset:22vh 7vw 18vh 10vw}.sheet{width:100%}.rail{left:2px;padding:2px;gap:1px}.rail .iconbtn{width:26px;height:29px}.dock .ic{display:inline-block}.dock button{min-width:26px;height:32px}.dock{gap:2px;padding:5px}.dock i{margin:0 2px}.pageTag{display:none}.keyHelp#help{bottom:auto;top:66px}.header{left:8px;right:8px}.header .pill{gap:1px}.filename{display:none}#attrs{font-size:10px;gap:6px;padding:4px 8px}#hint{max-width:92vw}.bottom{bottom:12px}.panel{top:75px}.header .iconbtn{width:27px}}
+#subjects{display:flex;justify-content:center;gap:3px;width:83%;margin:-8px auto 12px;padding:3px;border-radius:22px}#subjects button{flex:1;padding:4px 3px;border-radius:17px;font-size:11px;color:#615770}#subjects button[aria-pressed=true]{background:#ece6f6;color:#463360;font-weight:600}.sym.offText{opacity:.2}.searchResults{display:grid;grid-template-columns:1fr 1fr;gap:5px}.searchResults button{text-align:left;border-radius:8px;background:#f5f1fa;padding:9px}.searchResults button:focus-visible{outline:2px solid #9875c7}@media(max-width:760px){#subjects{margin:1px auto 5px}}
+#work{right:218px;left:92px}.sheet{width:min(100%,calc((100vh - 305px)*1.73))}
+#attrs{z-index:1}#hint:empty{display:none}.keys{position:absolute;right:20px;top:49%;transform:translateY(-50%);width:172px;padding:0 14px;border-radius:19px}
+.keys div{color:#675d7e;font-size:12px;line-height:1.6;padding:16px 0}.keys div+div{border-top:1px solid #e5e0ef}.keys b{display:flex;align-items:center;gap:9px;font-size:15px;color:#312648;margin-bottom:5px}.keys .ic{color:#7251c4;width:17px}.keys .current b{color:#7040c9}
+#subjects{position:fixed;z-index:9;margin:0;height:40px}#subjects button{font-size:13px}#subjects button[aria-pressed=true]{background:#392a58;color:white}
+@media(max-width:760px){#work{left:40px;right:118px}.keys{right:4px;width:106px;padding:0 9px}.keys b{font-size:13px}.keys div{padding:10px 0}#attrs{right:auto;left:0;white-space:nowrap}}
+@media(max-height:600px){.sheet{width:min(100%,55vh * 1.73)}}
+</style>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg"><defs id="lib"><metadata id="icon-license">ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot; AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</metadata><symbol id="i-bring-to-front" viewBox="0 0 24 24">
+  <rect x="8" y="8" width="8" height="8" rx="2" />
+  <path d="M4 10a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2" />
+  <path d="M14 20a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2" />
+</symbol><symbol id="i-mouse-pointer-2" viewBox="0 0 24 24">
+  <path d="M13.97 15.76a3 3 0 0 1 1.8-1.8l5.71-2.08a1 1 0 0 0-.1-1.8l-17-7a1 1 0 0 0-1.3 1.3l7 17a1 1 0 0 0 1.86-.04z" />
+</symbol><symbol id="i-download" viewBox="0 0 24 24">
+  <path d="M12 15V3" />
+  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+  <path d="m7 10 5 5 5-5" />
+</symbol><symbol id="i-component" viewBox="0 0 24 24">
+  <path d="M15.536 11.293a1 1 0 0 0 0 1.414l2.376 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414l-2.377-2.377a1 1 0 0 0-1.414 0z" />
+  <path d="M2.297 11.293a1 1 0 0 0 0 1.414l2.377 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414L6.088 8.916a1 1 0 0 0-1.414 0z" />
+  <path d="M8.916 17.912a1 1 0 0 0 0 1.415l2.377 2.376a1 1 0 0 0 1.414 0l2.377-2.376a1 1 0 0 0 0-1.415l-2.377-2.376a1 1 0 0 0-1.414 0z" />
+  <path d="M8.916 4.674a1 1 0 0 0 0 1.414l2.377 2.376a1 1 0 0 0 1.414 0l2.377-2.376a1 1 0 0 0 0-1.414l-2.377-2.377a1 1 0 0 0-1.414 0z" />
+</symbol><symbol id="i-copy" viewBox="0 0 24 24">
+  <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+</symbol><symbol id="i-layers" viewBox="0 0 24 24">
+  <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
+  <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
+  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
+</symbol><symbol id="i-arrow-right" viewBox="0 0 24 24">
+  <path d="M5 12h14" />
+  <path d="m12 5 7 7-7 7" />
+</symbol><symbol id="i-pen-tool" viewBox="0 0 24 24">
+  <path d="m18 13-.654-4.736a4 4 0 0 0-2.756-3.266l-9.163-2.9a2 2 0 0 0-2.017.493l-.82.819a2 2 0 0 0-.492 2.017l2.9 9.163a4 4 0 0 0 3.266 2.756L13 18" />
+  <path d="M18.648 12.352a1.205 1.205 0 0 1 1.704 0l1.296 1.296a1.205 1.205 0 0 1 0 1.704l-6.296 6.296a1.205 1.205 0 0 1-1.704 0l-1.296-1.296a1.205 1.205 0 0 1 0-1.704z" />
+  <path d="m3 3 6.586 6.586" />
+  <circle cx="11" cy="11" r="2" />
+</symbol><symbol id="i-undo-2" viewBox="0 0 24 24">
+  <path d="M9 14 4 9l5-5" />
+  <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />
+</symbol><symbol id="i-move-up-right" viewBox="0 0 24 24">
+  <path d="M13 5h6v6" />
+  <path d="M19 5 5 19" />
+</symbol><symbol id="i-send-to-back" viewBox="0 0 24 24">
+  <rect x="14" y="14" width="8" height="8" rx="2" />
+  <rect x="2" y="2" width="8" height="8" rx="2" />
+  <path d="M7 14v1a2 2 0 0 0 2 2h1" />
+  <path d="M14 7h1a2 2 0 0 1 2 2v1" />
+</symbol><symbol id="i-type" viewBox="0 0 24 24">
+  <path d="M12 4v16" />
+  <path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2" />
+  <path d="M9 20h6" />
+</symbol><symbol id="i-layers-2" viewBox="0 0 24 24">
+  <path d="M13 13.74a2 2 0 0 1-2 0L2.5 8.87a1 1 0 0 1 0-1.74L11 2.26a2 2 0 0 1 2 0l8.5 4.87a1 1 0 0 1 0 1.74z" />
+  <path d="m20 14.285 1.5.845a1 1 0 0 1 0 1.74L13 21.74a2 2 0 0 1-2 0l-8.5-4.87a1 1 0 0 1 0-1.74l1.5-.845" />
+</symbol><symbol id="i-sliders-horizontal" viewBox="0 0 24 24">
+  <path d="M10 5H3" />
+  <path d="M12 19H3" />
+  <path d="M14 3v4" />
+  <path d="M16 17v4" />
+  <path d="M21 12h-9" />
+  <path d="M21 19h-5" />
+  <path d="M21 5h-7" />
+  <path d="M8 10v4" />
+  <path d="M8 12H3" />
+</symbol><symbol id="i-square" viewBox="0 0 24 24">
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+</symbol><symbol id="i-flip-horizontal-2" viewBox="0 0 24 24">
+  <path d="M10 12H8" />
+  <path d="M16 12h-2" />
+  <path d="M22 12h-2" />
+  <path d="M4 12H2" />
+  <path d="M7.298 20.288A1 1 0 0 0 8 22h8a1 1 0 0 0 .703-1.712l-3.991-3.99a1 1 0 0 0-1.424-.001z" />
+  <path d="M7.298 3.712A1 1 0 0 1 8 2h8a1 1 0 0 1 .703 1.712l-3.991 3.99a1 1 0 0 1-1.424.001z" />
+</symbol><symbol id="i-align-center-vertical" viewBox="0 0 24 24">
+  <path d="M12 2v20" />
+  <path d="M8 10H4a2 2 0 0 1-2-2V6c0-1.1.9-2 2-2h4" />
+  <path d="M16 10h4a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-4" />
+  <path d="M8 20H7a2 2 0 0 1-2-2v-2c0-1.1.9-2 2-2h1" />
+  <path d="M16 14h1a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-1" />
+</symbol><symbol id="i-spline" viewBox="0 0 24 24">
+  <circle cx="19" cy="5" r="2" />
+  <circle cx="5" cy="19" r="2" />
+  <path d="M5 17A12 12 0 0 1 17 5" />
+</symbol>
+<symbol id="i-redo-2" viewBox="0 0 24 24">
+  <path d="m15 14 5-5-5-5" />
+  <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13" />
+</symbol><symbol id="i-minus" viewBox="0 0 24 24">
+  <path d="M5 12h14" />
+</symbol><symbol id="i-plus" viewBox="0 0 24 24">
+  <path d="M5 12h14" />
+  <path d="M12 5v14" />
+</symbol><symbol id="i-arrow-up-right" viewBox="0 0 24 24">
+  <path d="M7 7h10v10" />
+  <path d="M7 17 17 7" />
+</symbol><symbol id="i-palette" viewBox="0 0 24 24">
+  <path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z" />
+  <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
+  <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
+  <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
+  <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
+</symbol><symbol id="i-magnet" viewBox="0 0 24 24">
+  <path d="m12 15 4 4" />
+  <path d="M2.352 10.648a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.029-6.029a1 1 0 1 1 3 3l-6.029 6.029a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.365-6.367A1 1 0 0 0 8.716 4.282z" />
+  <path d="m5 8 4 4" />
+</symbol><symbol id="i-grid-2x2" viewBox="0 0 24 24">
+  <path d="M12 3v18" />
+  <path d="M3 12h18" />
+  <rect x="3" y="3" width="18" height="18" rx="2" />
+</symbol><symbol id="i-keyboard" viewBox="0 0 24 24">
+  <path d="M10 8h.01" />
+  <path d="M12 12h.01" />
+  <path d="M14 8h.01" />
+  <path d="M16 12h.01" />
+  <path d="M18 8h.01" />
+  <path d="M6 8h.01" />
+  <path d="M7 16h10" />
+  <path d="M8 12h.01" />
+  <rect width="20" height="16" x="2" y="4" rx="2" />
+</symbol><symbol id="i-panels-top-left" viewBox="0 0 24 24">
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+  <path d="M9 21V9" />
+</symbol><symbol id="i-group" viewBox="0 0 24 24">
+  <path d="M3 7V5c0-1.1.9-2 2-2h2" />
+  <path d="M17 3h2c1.1 0 2 .9 2 2v2" />
+  <path d="M21 17v2c0 1.1-.9 2-2 2h-2" />
+  <path d="M7 21H5c-1.1 0-2-.9-2-2v-2" />
+  <rect width="7" height="5" x="7" y="7" rx="1" />
+  <rect width="7" height="5" x="10" y="12" rx="1" />
+</symbol><symbol id="i-circle" viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="10" />
+</symbol><g id="sym-circle" transform="translate(3 3) scale(2.25)" stroke="#344665" stroke-width="1.2" fill="none">
+  <circle cx="12" cy="12" r="10" />
+</g><symbol id="i-triangle" viewBox="0 0 24 24">
+  <path d="M13.73 4a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+</symbol><g id="sym-triangle" transform="translate(3 3) scale(2.25)" stroke="#344665" stroke-width="1.2" fill="none">
+  <path d="M13.73 4a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+</g><symbol id="i-test-tube" viewBox="0 0 24 24">
+  <path d="M14.5 2v17.5c0 1.4-1.1 2.5-2.5 2.5s-2.5-1.1-2.5-2.5V2" />
+  <path d="M8.5 2h7" />
+  <path d="M14.5 16h-5" />
+</symbol><g id="sym-test-tube" transform="translate(3 3) scale(2.25)" stroke="#344665" stroke-width="1.2" fill="none">
+  <path d="M14.5 2v17.5c0 1.4-1.1 2.5-2.5 2.5s-2.5-1.1-2.5-2.5V2" />
+  <path d="M8.5 2h7" />
+  <path d="M14.5 16h-5" />
+</g><symbol id="i-flask-conical" viewBox="0 0 24 24">
+  <path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2" />
+  <path d="M6.453 15h11.094" />
+  <path d="M8.5 2h7" />
+</symbol><g id="sym-flask-conical" transform="translate(3 3) scale(2.25)" stroke="#344665" stroke-width="1.2" fill="none">
+  <path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2" />
+  <path d="M6.453 15h11.094" />
+  <path d="M8.5 2h7" />
+</g><symbol id="i-scissors" viewBox="0 0 24 24">
+  <circle cx="6" cy="6" r="3" />
+  <path d="M8.12 8.12 12 12" />
+  <path d="M20 4 8.12 15.88" />
+  <circle cx="6" cy="18" r="3" />
+  <path d="M14.8 14.8 20 20" />
+</symbol><symbol id="i-align-start-vertical" viewBox="0 0 24 24">
+  <rect width="9" height="6" x="6" y="14" rx="2" />
+  <rect width="16" height="6" x="6" y="4" rx="2" />
+  <path d="M2 2v20" />
+</symbol><g id="sym-prism"><path d="m8 44 23-37 22 36-7 5-38 0Z M31 7l-2 33 17 8 M8 44l21-4 24 3" fill="#d9eff6" stroke="#354664" stroke-width="1.7" stroke-linejoin="round"/></g>
+<g id="sym-lens"><path d="M30 5Q10 30 30 55Q50 30 30 5Z" fill="#cdeaf4" stroke="#334562" stroke-width="2"/><path d="M2 30h56" stroke="#58698a" stroke-dasharray="4 3"/></g>
+<g id="sym-mirror" stroke="#34435e" stroke-width="2"><path d="M22 4v51"/><path d="m22 10 10-7m-10 15 10-7m-10 15 10-7m-10 15 10-7m-10 15 10-7m-10 15 10-7"/></g>
+<g id="sym-pendulum" fill="none" stroke="#34435e" stroke-width="2"><path d="M11 6h31m-8 0L17 43" /><path d="M34 8v39M18 45q8 5 17 4" stroke="#8a809a" stroke-width="1.2" stroke-dasharray="3 2"/><circle cx="16" cy="44" r="6" fill="#d2eaf5"/></g>
+<g id="sym-axis" stroke="#34435e" stroke-width="2" fill="none"><path d="M28 36V5m0 31 26 9m-26-9L5 50M24 12l4-7 4 7m15 28 7 5-8 2M8 43l-3 7 9-1"/></g>
+<g id="sym-sine" stroke="#34435e" stroke-width="1.8" fill="none"><path d="M7 8v43M3 30h54"/><path d="M7 30Q19-6 30 30T54 30" stroke="#8660ce" stroke-width="2.4"/></g>
+<g id="sym-ring" stroke="#34435e" stroke-width="2" fill="none"><path d="m30 6 20 12v24L30 54 10 42V18Z M30 12l15 9m0 16-15 10m-14-9V22"/></g>
+<g id="sym-molecule" stroke="#34435e" stroke-width="2"><path d="m10 44 17-15 20 11m-20-11 9-19" fill="none"/><circle cx="10" cy="44" r="7" fill="#d7eaf5"/><circle cx="47" cy="40" r="7" fill="#d7eaf5"/><circle cx="36" cy="10" r="6" fill="#d97964"/><circle cx="27" cy="29" r="9" fill="#c2dfec"/></g>
+</defs></svg>
+<div id="desk"><div id="work"><div class="sheet"><div id="attrs" class="floater"><span data-i="group"></span><b id="objName">三棱镜</b><i></i><span id="objSize"></span><i></i><button data-cmd="style" title="调整外观"><span id="fillChip"></span><span id="objPaint"></span></button><i></i><button data-cmd="copy" aria-label="复制选区" title="复制" data-i="copy"></button><button data-cmd="style" aria-label="编辑属性" title="编辑属性" data-i="sliders-horizontal"></button></div><div class="sheetHead"><span>画板 01　/　光学示意图</span><span class="chip">900 × 520 px</span></div><svg id="board" viewBox="0 0 900 520" aria-label="可编辑矢量画板"><g id="objects"></g><g id="overlay" pointer-events="none"></g></svg></div></div></div>
+<header class="header"><div class="pill floater"><span class="brand" data-i="spline"></span><span class="filename">棱镜色散研究 <em>/</em> 插图 03</span><span class="sep"></span><button id="undo" class="iconbtn" title="撤销" aria-label="撤销" data-i="undo-2"></button><button id="redo" class="iconbtn" title="重做" aria-label="重做" data-i="redo-2"></button></div><div class="pill floater"><button id="zoomOut" class="iconbtn" aria-label="缩小" data-i="minus"></button><button id="zoomFit" title="恢复适配比例">100%</button><button id="zoomIn" class="iconbtn" aria-label="放大" data-i="plus"></button><span class="sep"></span><button id="export" class="exportBtn"><span data-i="arrow-up-right"></span> 导出 SVG</button></div></header>
+<nav class="rail floater" aria-label="辅助工具"><button id="layersBtn" class="iconbtn" title="图层" aria-label="图层" data-i="layers"></button><button data-cmd="style" class="iconbtn" title="对象外观" aria-label="对象外观" data-i="palette"></button><button id="snapBtn" class="iconbtn" aria-pressed="false" title="吸附至 8 px 网格" aria-label="网格吸附" data-i="magnet"></button><button id="gridBtn" class="iconbtn" aria-pressed="true" title="画布点阵" aria-label="画布点阵" data-i="grid-2x2"></button></nav>
+<aside class="keys floater" aria-label="R 键手势">
+<div data-ring="main"><b><span data-i="mouse-pointer-2"></span>操作环</b>长按 R</div>
+<div data-ring="library"><b><span data-i="component"></span>元件环</b>轻点 R 一次，再长按 R</div>
+<div data-ring="object"><b><span data-i="layers"></span>对象环</b>快点 R 两次，再长按 R</div></aside>
+<nav hidden id="subjects" class="floater" aria-label="按学科筛选元件"><button data-subject="常用">常用</button><button data-subject="物理">物理</button><button data-subject="数学">数学</button><button data-subject="化学">化学</button></nav><div class="bottom"><div id="hint" role="status" aria-live="polite"></div><nav class="dock" aria-label="绘图工具"><button data-cmd="select" title="选择" aria-label="选择" data-i="mouse-pointer-2"></button><button data-cmd="pen" title="折线路径" aria-label="折线路径" data-i="pen-tool"></button><button data-cmd="arrow" title="箭头" aria-label="箭头" data-i="move-up-right"></button><button data-cmd="rect" title="矩形" aria-label="矩形" data-i="square"></button><button data-cmd="text" title="文字" aria-label="文字" data-i="type"></button><button data-cmd="ellipse" data-i="circle" title="椭圆" aria-label="椭圆"></button><button data-cmd="curve" data-i="spline" title="曲线" aria-label="曲线"></button><button data-cmd="cut" data-i="scissors" title="切割" aria-label="切割"></button></nav></div>
+<div class="pageTag floater"><span data-i="panels-top-left"></span>画板 1 / 1 <span class="sep"></span><b id="toolTag">选择</b></div><button class="floater keyHelp" id="help" aria-label="按键说明" title="按键说明" data-i="keyboard"></button><span id="count" hidden></span>
+<div hidden id="wheel" role="menu" aria-label="环形命令菜单"></div>
+<section id="guide" class="panel" hidden><header><h2>R 键怎么用</h2><button data-close aria-label="关闭">×</button></header><p><b>操作环</b>　长按 R，朝某个方向移动，松 R 选择。回到起点的中央区松开即可取消。</p><p><b>元件环</b>　轻点一次 R 并松开，第二次按住 R。选中元件后，到画板单击放置。</p><p><b>对象环</b>　连续轻点、松开 R 两次，第三次按住 R。编排与变换作用于已选对象，方向固定。</p><p>环展开时也可按 1–8 选可用扇区，再松 R。Esc 取消。保持按住 R，点击上方学科或按 Tab 切换元件。Shift 点击可多选。单个图形相对画板对齐，多个图形相对选区对齐。</p><label>长按触发 <span><input id="holdMs" type="number" min="160" max="600" step="10" value="240"> ms</span></label><div class="muted">连续轻点的最大间隔为 320 ms。一次轻点无命令。</div></section>
+<section id="editor" class="panel" hidden></section>
+<script>'use strict';
+const $=id=>document.getElementById(id), NS='http://www.w3.org/2000/svg',el=(t,a={},p)=>{const n=document.createElementNS(NS,t);for(const [k,v] of Object.entries(a))n.setAttribute(k,v);if(p)p.append(n);return n};
+const icon=k=>'<svg class="ic" aria-hidden="true"><use href="#i-'+k+'"/></svg>';document.querySelectorAll('[data-i]').forEach(n=>n.innerHTML=icon(n.dataset.i));
+const col='#273752',blue='#d6ebf4', spectrum=['#ec4d64','#f68c37','#f4c940','#27ad91','#359bd6','#784ec1'];
+const txt=(x,y,text,size=14,extra={})=>({kind:'text',x,y,text,size,stroke:col,...extra});
+const path=(x,y,d,stroke=col,width=1.7,fill='none')=>({kind:'path',x,y,d,stroke,width,fill});
+let next=1,items=[],sel=[],mode='select',pending=null,drag=null,points=[],draft=null,snapshots=[],placePos=null,openEpoch=0;
+function put(o){o.id=next++;items.push(o);return o}function selected(){return items.find(o=>sel.includes(o.id))}const redos=[];function save(){redos.length=0;snapshots.push(JSON.stringify({items,sel}));if(snapshots.length>60)snapshots.shift()}
+function initial(){put(txt(44,40,'FIG. 03     ────     GEOMETRICAL OPTICS',12,{font:'Consolas,monospace',spacing:1.2}));put(txt(42,101,'Dispersion of light',55,{font:'Georgia,serif'}));put(txt(728,39,'PRISM  /  01',13,{font:'Consolas,monospace'}));put(path(85,269,'M0 -4h325v8H0Z','#8ea7bb',1,'#f1f9ff'));put(path(85,257,'M0 0v24',col,4));spectrum.forEach((c,i)=>{let end=27+i*22;put(path(502,269,'M0 0L300 '+end+'v6Z',c,1,c))});let obj=put({kind:'prism',x:335,y:125,stroke:'#344763',width:2,fill:blue});sel=[obj.id];put(txt(86,244,'White light',20,{font:'Georgia,serif',italic:true}));put(txt(385,415,'Glass prism',19,{font:'Georgia,serif',italic:true}));put(txt(765,285,'Red',16,{stroke:spectrum[0]}));put(txt(756,430,'Violet',16,{stroke:spectrum[5]}));put(path(43,456,'M0 0h814','#cbd2dc',1));put(txt(43,486,'VISIBLE SPECTRUM',12,{font:'Consolas,monospace',spacing:1.4}));spectrum.slice().reverse().forEach((c,i)=>put({kind:'rect',x:564+36*i,y:475,w:36,h:8,fill:c,stroke:c,width:0}));put(txt(507,486,'400 nm',12));put(txt(792,486,'700 nm',12))}
+function hint(s){$('hint').textContent=s}const b=$('board'),og=$('objects'),ov=$('overlay');function pt(e){let p=new DOMPoint(e.clientX,e.clientY).matrixTransform(b.getScreenCTM().inverse());const step=gridSnap?8:1;return {x:Math.round(p.x/step)*step,y:Math.round(p.y/step)*step}}function drawObj(o,parent){
+const g=el('g',{'data-id':o.id,transform:'translate('+o.x+' '+o.y+') scale('+(o.flip?-1:1)+' 1)'},parent);let style={stroke:o.stroke||col,'stroke-width':o.width??1.7,fill:o.fill||'none','stroke-linejoin':'round','stroke-linecap':'round'};
+if(o.kind==='text'){el('text',{x:0,y:0,fill:o.stroke||col,'font-family':o.font||'Segoe UI,Microsoft YaHei,sans-serif','font-size':o.size||19,'font-style':o.italic?'italic':'normal','letter-spacing':o.spacing||0},g).textContent=o.text}
+if(o.kind==='path'){el('path',{d:o.d,...style},g);if(style.fill==='none')el('path',{d:o.d,fill:'none',stroke:'transparent','stroke-width':Math.max(11,style['stroke-width']),'data-hit':'true'},g)}
+if(o.clip){const id='clip-'+o.id,cut=el('clipPath',{id},el('defs',{},g));el('polygon',{points:o.clip.map(p=>p.join(',')).join(' ')},cut);g.setAttribute('clip-path','url(#'+id+')')}
+if(o.kind==='ellipse')el('ellipse',{cx:o.w/2,cy:o.h/2,rx:o.w/2,ry:o.h/2,...style},g);
+if(o.kind==='rect')el('rect',{width:o.w,height:o.h,...style},g);
+if(o.kind==='prism'){el('path',{d:'M0 253 100 0 220 235 200 253Z',...style,'fill-opacity':.72},g);el('path',{d:'M0 253 92 205 100 0M92 205l108 48M92 205l128 30M100 0l100 253',...style,fill:'none','stroke-width':(o.width||1)*.65},g)}
+if(o.kind==='symbol')el('use',{href:'#sym-'+o.sym,transform:'scale(1.55)'},g);return g}
+function render(){og.replaceChildren();ov.replaceChildren();items.forEach(o=>drawObj(o,og));for(const o of chosen()){let {x,y,width:w,height:h}=bounds(o);el('rect',{x:x-3,y:y-3,width:w+6,height:h+6,fill:'none',stroke:'#825ed5','stroke-width':1,'stroke-dasharray':'4 3'},ov);for(let cx of [x-3,x+w+3])for(let cy of [y-3,y+h+3])el('rect',{x:cx-3,y:cy-3,width:6,height:6,fill:'#fff',stroke:'#7653c5'},ov)}
+if(points.length)el('polyline',{points:points.map(p=>p.x+','+p.y).join(' '),stroke:'#8a68cd','stroke-width':2,fill:'none'},ov);
+if(draft)drawObj({...draft,id:'preview'},ov).setAttribute('opacity','.65');if(pending&&placePos)drawObj({kind:'symbol',id:'preview',sym:pending,x:placePos.x-46,y:placePos.y-46},ov).setAttribute('opacity','.5');
+$('count').textContent=items.length+' 个图形';$('toolTag').textContent=modeNames[mode]||'选择';$('undo').disabled=!snapshots.length;b.style.cursor=mode==='select'?'default':'crosshair';updateTools()}
+const modeNames={ellipse:'椭圆',curve:'曲线',cut:'切割',select:'选择',pen:'折线路径',rect:'矩形',arrow:'箭头',text:'文字',place:'放置元件'};
+
+const symbols=['prism','lens','mirror','pendulum','axis','sine','ring','molecule','circle','triangle','flask-conical','test-tube'];
+const symNames=['三棱镜','凸透镜','平面镜','单摆','坐标轴','正弦曲线','苯环','球棍模型','圆','三角形','锥形瓶','试管'];
+const sets={'常用':[0,1,2,3,4,5,6,7],'物理':[0,1,2,3],'数学':[4,5,8,9],'化学':[6,7,10,11]};
+let subject='常用';
+const subjectMap=symbols.map((_,i)=>Object.keys(sets).slice(1).find(s=>sets[s].includes(i)));
+const ringNames={main:'操作环',library:'元件环',object:'对象环'};
+const defs={
+ main:[['选择','mouse-pointer-2','select'],['曲线','spline','curve'],['矩形','square','rect'],['箭头','move-up-right','arrow'],['文字','type','text'],['切割','scissors','cut'],['椭圆','circle','ellipse'],['折线','pen-tool','pen']],
+ get library(){return sets[subject].map(i=>[symNames[i],symbols[i],'add:'+symbols[i]])},
+ object:[['置于顶层','bring-to-front','front'],['上移一层','layers-2','up'],['左对齐','align-start-vertical','left'],['水平居中','align-center-vertical','center'],['置于底层','send-to-back','back'],['下移一层','layers','down'],['复制','copy','copy'],['水平翻转','flip-horizontal-2','flip']]
+};
+function chosen(){return items.filter(o=>sel.includes(o.id))}
+function bounds(o){
+ const raw=og.querySelector('[data-id="'+o.id+'"]').getBBox();
+ const xs=o.clip?.map(p=>p[0])??[raw.x,raw.x+raw.width];
+ const ys=o.clip?.map(p=>p[1])??[raw.y,raw.y+raw.height];
+ const left=Math.min(...xs),right=Math.max(...xs);
+ return {x:o.x+(o.flip?-right:left),y:o.y+Math.min(...ys),width:right-left,height:Math.max(...ys)-Math.min(...ys)}
+}
+function union(list){
+ const boxes=list.map(bounds), x=Math.min(...boxes.map(a=>a.x)),y=Math.min(...boxes.map(a=>a.y));
+ return {x,y,width:Math.max(...boxes.map(a=>a.x+a.width))-x,height:Math.max(...boxes.map(a=>a.y+a.height))-y}
+}
+function enabled(id){
+ if(id==='style')return sel.length===1 && selected().kind!=='symbol';
+ return !defs.object.some(entry=>entry[2]===id)||sel.length>0;
+}
+function arrange(id){
+ const group=chosen(),box=union(group),has=o=>sel.includes(o.id);
+ save();
+ if(id==='copy')sel=group.map(o=>put({...o,x:o.x+16,y:o.y+16}).id);
+ if(id==='front'||id==='back'){
+   const rest=items.filter(o=>!has(o));items=id==='front'?rest.concat(group):group.concat(rest)
+ }
+ if(id==='up'||id==='down'){
+   const step=id==='up'?1:-1;
+   for(const o of step===1?group.slice().reverse():group){
+     const i=items.indexOf(o),j=i+step;if(items[j]&&!has(items[j]))[items[i],items[j]]=[items[j],items[i]]
+   }
+ }
+ if(['center','left','flip'].includes(id))for(const o of group){
+   const b=bounds(o);
+   if(id==='center')o.x+=(group.length===1?450:box.x+box.width/2)-b.x-b.width/2;
+   if(id==='left')o.x+=(group.length===1?0:box.x)-b.x;
+   if(id==='flip'){o.x=box.x*2+box.width-o.x;o.flip=!o.flip}
+ }
+ hint('已执行「'+defs.object.find(e=>e[2]===id)[0]+'」。');
+}
+// Split the visible polygon of each selection into two independently movable SVG clips.
+function cutSelection(a,b){
+ const output=[],parts=[];
+ for(const o of items){
+   if(!sel.includes(o.id)){output.push(o);continue}
+   const box=bounds(o), pad=o.width/2||.5;
+   const local=([x,y])=>[(x-o.x)*(o.flip?-1:1),y-o.y];
+   const {x,y,width:w,height:h}=box;
+   const poly=o.clip||[[x-pad,y-pad],[x+w+pad,y-pad],[x+w+pad,y+h+pad],[x-pad,y+h+pad]].map(local);
+   const [ax,ay]=local([a.x,a.y]),[bx,by]=local([b.x,b.y]);
+   const side=([x,y])=>(bx-ax)*(y-ay)-(by-ay)*(x-ax);
+   if(!poly.some(p=>side(p)>0)||!poly.some(p=>side(p)<0)){output.push(o);continue}
+   for(const sign of [1,-1]){
+     const clip=[];
+     poly.forEach((p,i)=>{
+       const q=poly[(i+1)%poly.length],u=sign*side(p),v=sign*side(q);
+       if(u>=0)clip.push(p);
+       if(u*v<0)clip.push(p.map((n,k)=>n+(q[k]-n)*u/(u-v)));
+     });
+     const half={...o,id:next++,clip};output.push(half);parts.push(half.id);
+   }
+ }
+ if(!parts.length){hint('请让切割线穿过所选图形。');return}
+ save();items=output;sel=[parts[0]];neutral();hint('已沿直线切割，两侧可分别移动。');
+}
+
+function neutral(){mode='select';points=[];pending=null;placePos=null;draft=null;drag=null}
+function undo(){if(!snapshots.length)return;redos.push(JSON.stringify({items,sel}));let s=JSON.parse(snapshots.pop());items=s.items;sel=s.sel;neutral();render();hint('已撤销上一步。')}
+function clearPanels(){$('editor').hidden=true;$('guide').hidden=true}
+function showStyle(){let o=selected();if(!o)return;let p=$('editor');p.innerHTML='<header><h2>对象外观</h2><button data-close aria-label="关闭">×</button></header><label>线条或文字颜色<input type="color" id="sc"></label>'+(o.kind==='text'?'<label>字号<input type="number" min="7" max="144" id="sz"></label>':'<label>线宽 / px<input type="number" min="0" max="20" step=".5" id="sw"></label>')+((o.fill&&o.fill!=='none')?'<label>填充<input type="color" id="fc"></label>':'');p.hidden=false;
+for(let [id,k] of [['sc','stroke'],['sz','size'],['sw','width'],['fc','fill']]){let e=$(id);if(e){e.value=o[k]??1.7;e.onchange=()=>{let value=e.type==='number'?Number(e.value):e.value;if(e.type==='number'&&(!e.checkValidity()||!e.value))return;save();o[k]=value;render()}}}}
+function commit(id){if(!enabled(id))return;clearPanels();neutral();let o=selected();if(id==='undo'){undo();return}
+if(id.startsWith('add:')){pending=id.slice(4);mode='place';hint('已取用「'+symNames[symbols.indexOf(pending)]+'」，在画板单击放置。Esc 取消。')}
+else if(['select','pen','rect','arrow','text','ellipse','curve','cut'].includes(id)){mode=id;hint(({cut:'拖出直线，沿其延长线切开选区。未选图形时先单击选取。',curve:'依次点击起点、控制点、终点绘制曲线。',ellipse:'拖动绘制椭圆。',select:'点击选择对象，拖动可移动。',pen:'逐点点击绘制折线路径，Enter 完成，Esc 取消。',rect:'在画板内按住鼠标并拖出矩形。',arrow:'从起点向终点拖出箭头。',text:'点击画板，输入标注文字。'})[id])}
+else if(id==='style')showStyle();
+else arrange(id);
+render()}
+function addText(pos){let p=$('editor');p.innerHTML='<header><h2>插入文字</h2><button data-close aria-label="关闭">×</button></header><form><label><input id="labelText" type="text" placeholder="输入图注，例如折射光" maxlength="140" autocomplete="off"></label><button class="go">放到画板</button></form>';p.hidden=false;$('labelText').focus();p.querySelector('form').onsubmit=e=>{e.preventDefault();let val=$('labelText').value.trim();if(!val)return;save();sel=[put(txt(pos.x,pos.y,val,20)).id];p.hidden=true;neutral();render();hint('已添加图注。')}}
+function shape(a,z){let dx=z.x-a.x,dy=z.y-a.y;if(mode==='rect'||mode==='ellipse')return {kind:mode,x:Math.min(a.x,z.x),y:Math.min(a.y,z.y),w:Math.abs(dx),h:Math.abs(dy),fill:'#e8def9',stroke:'#66509a',width:2};let q=Math.atan2(dy,dx),w=Math.min(13,Math.hypot(dx,dy)*.32),arm=k=>[dx-w*Math.cos(q+k),dy-w*Math.sin(q+k)].join(' ');return path(a.x,a.y,'M0 0L'+dx+' '+dy+'M'+arm(.45)+'L'+dx+' '+dy+' '+arm(-.45),col,2)}
+let cursor={x:innerWidth/2,y:innerHeight/2},gesture=null,wheel=null,taps=0,lastTap=0,rDown=false;
+const hold=()=>Math.max(160,Math.min(600,Number($('holdMs').value)||240));
+const menu=$('wheel'),tabs=$('subjects');
+function clearTap(){taps=0;lastTap=0}
+function stopRing(){
+ clearTimeout(gesture?.timer);gesture=null;wheel=null;menu.hidden=tabs.hidden=true;
+ document.querySelectorAll('[data-ring]').forEach(n=>n.classList.remove('current'))
+}
+function cancelAll(msg){
+ if(drag?.moved){const before=JSON.parse(snapshots.pop());items=before.items;sel=before.sel}
+ stopRing();clearTap();rDown=false;neutral();clearPanels();render();hint(msg||'')
+}
+document.addEventListener('pointermove',e=>{
+ cursor={x:e.clientX,y:e.clientY};
+ if(!wheel)return;
+ const {at,start,size,name}=wheel,dx=cursor.x-at.x,dy=cursor.y-at.y;
+ const n=defs[name].length;
+ const still=Math.hypot(cursor.x-start.x,cursor.y-start.y)<8;
+ const r=Math.hypot(dx,dy)/size;
+ setHot(still||r<.17||r>.5?-1:(Math.round((Math.atan2(dy,dx)+Math.PI/2)*n/(2*Math.PI))+n)%n);
+});
+function setHot(i){
+ if(!wheel)return;
+ wheel.hot=i;
+ menu.querySelectorAll('.sector').forEach((n,k)=>n.classList.toggle('hot',i===k));
+ $('wheelCenter').textContent=defs[wheel.name][i]?.[0]||ringNames[wheel.name];
+ $('wheelSub').textContent=i<0?'松开取消':'松 R 确认';
+}
+function textsvg(p,x,y,cl,v){
+ const text=el('text',{x,y,class:cl,'text-anchor':'middle','dominant-baseline':'middle'},p);
+ text.textContent=v;return text
+}
+function paintRing(name){
+ menu.replaceChildren();menu.setAttribute('aria-label',ringNames[name]);
+ const s=el('svg',{viewBox:'0 0 330 330'},menu);
+ const entries=defs[name],angle=2*Math.PI/entries.length;
+ const pos=(i,r)=>[165+Math.sin(i*angle)*r,165-Math.cos(i*angle)*r];
+ el('circle',{cx:165,cy:165,r:164,fill:'#fff'},s);
+ entries.forEach(([label,ic],i)=>{
+   const g=el('g',{'data-slot':i,role:'menuitem','aria-label':label},s);
+   const a=pos(i-.5,159),b=pos(i+.5,159),d=pos(i+.5,57),e=pos(i-.5,57);
+   el('path',{d:'M'+a+'A159 159 0 0 1 '+b+'L'+d+'A57 57 0 0 0 '+e+'Z',class:'sector'},g);
+   const [x,y]=pos(i,113);
+   if(name==='library')el('use',{href:'#sym-'+ic,transform:'translate('+(x-16)+' '+(y-23)+') scale(.55)'},g);
+   else {const icon=el('svg',{x:x-11,y:y-20,width:22,height:22,viewBox:'0 0 24 24',class:'glyph'},g);el('use',{href:'#i-'+ic},icon)}
+   textsvg(g,x,y+19,'nodeLabel',label);textsvg(g,...pos(i,73),'nodeHint',i+1);
+ });
+ el('circle',{cx:165,cy:165,r:54,fill:'#30263f'},s);
+ textsvg(s,165,158,'centerName','').id='wheelCenter';textsvg(s,165,181,'centerHint','').id='wheelSub';
+ tabs.querySelectorAll('button').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.subject===subject)));
+ setHot(-1)
+}
+tabs.onpointerdown=e=>e.preventDefault();
+tabs.onclick=e=>{const field=e.target.closest('button')?.dataset.subject;if(field&&wheel?.name==='library'){subject=field;paintRing('library')}};
+function openRing(name,kind,start){
+ if(name==='object'&&!sel.length){hint('请先选中图形。按住 Shift 点击可多选。');return}
+ clearPanels();const top=name==='library'?58:8;
+ const size=Math.min(360,innerWidth-16,innerHeight-top-8),half=size/2;
+ const at={x:Math.max(half+8,Math.min(innerWidth-half-8,start.x)),y:Math.max(half+top,Math.min(innerHeight-half-8,start.y))};
+ wheel={name,kind,start:{...start},at,size,hot:-1};menu.hidden=false;tabs.hidden=name!=='library';
+ const left=at.x-half,y=at.y-half;
+ Object.assign(menu.style,{width:size+'px',height:size+'px',left:left+'px',top:y+'px'});
+ Object.assign(tabs.style,{width:size+'px',left:left+'px',top:(y-48)+'px'});
+ document.querySelector('[data-ring="'+name+'"]').classList.add('current');
+ paintRing(name);hint(name==='library'?'保持按住 R，点击上方学科或按 Tab 切换，再移向元件。':'移向目标后松键，回到环心可取消。')
+}
+
+const inputActive=t=>t?.matches?.('input,textarea,select,[contenteditable=true]')||t?.isContentEditable;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(e.isComposing)return;e.preventDefault();cancelAll('已取消。');return}if(inputActive(e.target)||e.isComposing)return;
+if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'&&!wheel){e.preventDefault();openSearch();return}
+if(wheel?.name==='library'&&e.key==='Tab'){
+  e.preventDefault();const list=Object.keys(sets);subject=list[(list.indexOf(subject)+(e.shiftKey?3:1))%4];paintRing('library');return
+}
+if(wheel&&/^[1-8]$/.test(e.key)){
+ e.preventDefault();const i=Number(e.key)-1;setHot(i<defs[wheel.name].length?i:-1);return
+}
+if(e.code==='KeyR'&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(e.repeat||rDown||drag||points.length)return;rDown=true;if(wheel)stopRing();let t=performance.now();if(t-lastTap>320)clearTap();let name=['main','library','object'][taps];gesture={name,start:t,timer:setTimeout(()=>{if(gesture&&rDown){clearTap();openRing(name,'key',cursor)}},hold())};return}
+clearTap();
+if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!wheel&&!drag){e.preventDefault();undo()}
+if(e.key==='Enter'&&mode==='pen'&&points.length>=2){e.preventDefault();save();let a=points[0];sel=[put(path(a.x,a.y,points.map((p,i)=>(i?'L':'M')+(p.x-a.x)+' '+(p.y-a.y)).join(' '),col,2)).id];neutral();render();hint('已完成折线路径。')}});
+document.addEventListener('keyup',e=>{if(e.code!=='KeyR'||!rDown)return;rDown=false;e.preventDefault();if(!gesture)return;clearTimeout(gesture.timer);if(wheel?.kind==='key'){let a=defs[wheel.name][wheel.hot];stopRing();clearTap();if(a&&enabled(a[2]))commit(a[2]);else hint('已收起，未执行命令。')}
+else{if(performance.now()-gesture.start<hold()){taps=Math.min(2,taps+1);lastTap=performance.now()}else clearTap();gesture=null}});
+document.addEventListener('pointerdown', clearTap,true);
+function curve(end){
+ const [a,c]=points;
+ return path(a.x,a.y,'M0 0Q'+[c.x-a.x,c.y-a.y,end.x-a.x,end.y-a.y].join(' '),col,2)
+}
+function finish(o){
+ save();sel=[put(o).id];neutral();render();hint('已添加图形，可拖动调整位置。')
+}
+b.onpointerdown=e=>{
+ if(wheel||rDown||e.button!==0)return;
+ clearPanels();const p=pt(e),id=Number(e.target.closest('[data-id]')?.dataset.id);
+ if(mode==='place'){finish({kind:'symbol',sym:pending,x:p.x-46,y:p.y-46});return}
+ if(mode==='text'){e.preventDefault();addText(p);return}
+ if(mode==='curve'&&points.length===2){finish(curve(p));return}
+ if(mode==='pen'||mode==='curve'){points.push(p);render();return}
+ if(mode==='cut'&&!sel.length){if(id)sel=[id];render();hint('选中图形后，拖一条穿过图形的直线。');return}
+ if(mode==='select'){
+   if(e.shiftKey&&id){sel=sel.includes(id)?sel.filter(n=>n!==id):[...sel,id];render();return}
+   if(!sel.includes(id))sel=id?[id]:[];
+   render();if(!id)return;
+   drag={p,id,originals:chosen().map(o=>[o,o.x,o.y])};
+ }else drag={p};
+ b.setPointerCapture(e.pointerId)
+};
+b.onpointermove=e=>{
+ if(wheel||rDown)return;
+ const p=pt(e);
+ if(pending){placePos=p;render()}
+ if(mode==='curve'&&points.length===2){draft=curve(p);render()}
+ if(!drag)return;
+ const dx=p.x-drag.p.x,dy=p.y-drag.p.y;
+ if(mode==='select'){
+   if(!drag.moved&&Math.hypot(dx,dy)>2){save();drag.moved=true}
+   if(drag.moved)for(const [obj,x,y] of drag.originals){obj.x=x+dx;obj.y=y+dy}
+ }else if(mode==='cut')draft=path(drag.p.x,drag.p.y,'M0 0L'+dx+' '+dy,'#ce425d',2);
+ else draft=shape(drag.p,p);
+ render()
+};
+b.onpointerleave=()=>{if(placePos){placePos=null;render()}};
+b.onpointerup=e=>{
+ if(!drag)return;
+ const p=pt(e),a=drag.p;
+ if(mode==='select'&&!drag.moved)sel=[drag.id];
+ if(mode!=='select'&&Math.hypot(p.x-a.x,p.y-a.y)>4){
+   if(mode==='cut')cutSelection(a,p);
+   else if(mode==='arrow'||Math.abs(a.x-p.x)>1&&Math.abs(a.y-p.y)>1)finish(shape(a,p))
+ }
+ drag=null;draft=null;render()
+};
+b.onpointercancel=()=>cancelAll('已取消拖动。');
+
+let gridSnap=false, zoom=1;
+function labelFor(o){
+  if(!o)return '未选择对象';
+  if(o.kind==='symbol')return symNames[symbols.indexOf(o.sym)];
+  return ({prism:'三棱镜',ellipse:'椭圆',rect:'矩形',path:'路径',text:'文字'})[o.kind]||'对象';
+}
+function updateTools() {
+  const group=chosen(),o=group[0];$('attrs').hidden=!o;
+  if(o){const box=union(group);$('objName').textContent=group.length>1?group.length+' 个图形':labelFor(o);
+   $('objSize').textContent=Math.round(box.width)+' × '+Math.round(box.height)+' px';
+   $('fillChip').style.background=o.fill&&o.fill!=='none'?o.fill:o.stroke||'#d8ebf5';
+   $('objPaint').textContent=group.length>1?'多选':o.kind==='text'?o.size+' px':o.kind==='symbol'?'元件':(o.width??1.7)+' px'}
+  $('redo').disabled=!redos.length;
+  document.querySelectorAll('[data-cmd]').forEach(n=>{const k=n.dataset.cmd;n.disabled=!enabled(k);n.classList.toggle('on',k===mode)});
+}
+function openSearch(){
+  stopRing();clearTap();clearPanels();const panel=$('editor');
+  panel.innerHTML='<header><h2>搜索元件</h2><button data-close aria-label="关闭">×</button></header><label><input type="text" id="assetQuery" placeholder="输入元件名或学科" autocomplete="off"></label><div id="assetMatches" class="searchResults"></div>';
+  panel.hidden=false;
+  const input=$('assetQuery'),results=$('assetMatches');
+  function matches(){results.replaceChildren();const query=input.value.trim().toLowerCase();symbols.forEach((symbol,index)=>{
+    if(!(symNames[index]+' '+symbol+' '+subjectMap[index]).toLowerCase().includes(query))return;
+    const button=document.createElement('button');button.textContent=symNames[index];button.onclick=()=>{commit('add:'+symbol)};results.append(button)
+  });if(!results.children.length)results.textContent='没有匹配的元件。'}
+  input.oninput=matches;input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();results.querySelector('button')?.click()}};matches();input.focus()
+}
+document.querySelectorAll('[data-cmd]').forEach(n=>n.onclick=()=>{stopRing();clearTap();commit(n.dataset.cmd)});
+$('gridBtn').onclick=()=>{const hidden=$('desk').classList.toggle('noGrid');$('gridBtn').setAttribute('aria-pressed',String(!hidden))};
+$('snapBtn').onclick=()=>{gridSnap=!gridSnap;$('snapBtn').setAttribute('aria-pressed',String(gridSnap));hint(gridSnap?'已开启 8 px 网格吸附。':'已关闭网格吸附。')};
+function setZoom(n){zoom=Math.max(.6,Math.min(1.4,Math.round(n*10)/10));b.style.setProperty('--zoom',zoom);$('zoomFit').textContent=Math.round(zoom*100)+'%';$('zoomOut').disabled=zoom===.6;$('zoomIn').disabled=zoom===1.4}
+$('zoomOut').onclick=()=>setZoom(zoom-.1);$('zoomIn').onclick=()=>setZoom(zoom+.1);$('zoomFit').onclick=()=>setZoom(1);
+$('layersBtn').onclick=()=>{clearPanels();const p=$('editor');p.hidden=false;p.innerHTML='<header><h2>图层</h2><button data-close aria-label="关闭">×</button></header>';
+  for(const o of items.slice().reverse()){const n=document.createElement('button');n.className='layerChoice'+(sel.includes(o.id)?' current':'');n.textContent=(o.kind==='text'?o.text:labelFor(o))+'　·　'+o.id;n.onclick=()=>{sel=[o.id];neutral();clearPanels();render()};p.append(n)}};
+$('redo').onclick=()=>{if(!redos.length)return;snapshots.push(JSON.stringify({items,sel}));const state=JSON.parse(redos.pop());items=state.items;sel=state.sel;neutral();render();hint('已重做一步。')};
+$('help').onclick=()=>{let closed=$('guide').hidden;stopRing();clearTap();clearPanels();$('guide').hidden=!closed};document.addEventListener('click',e=>{if(e.target.closest('[data-close]'))clearPanels()});
+$('undo').onclick=undo;$('export').onclick=()=>{const root=b.cloneNode(true);root.removeAttribute('id');root.removeAttribute('aria-label');root.setAttribute('xmlns',NS);root.setAttribute('width','900');root.setAttribute('height','520');root.querySelector('#overlay')?.remove();root.querySelectorAll('[data-hit]').forEach(n=>n.remove());let defs=el('defs');document.querySelectorAll('#lib > g[id^=sym-]').forEach(g=>defs.append(g.cloneNode(true)));root.prepend(defs);let bg=el('rect',{width:900,height:520,fill:'white'});defs.after(bg);let url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(root)],{type:'image/svg+xml'}));let a=document.createElement('a');a.href=url;a.download='迹线-光学示意图.svg';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);hint('已导出 SVG。')};
+window.addEventListener('blur',()=>cancelAll());document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelAll()});window.addEventListener('resize',()=>{if(wheel)cancelAll()});window.addEventListener('contextmenu',()=>{if(wheel||gesture)cancelAll()});initial();render();
+</script></html>
