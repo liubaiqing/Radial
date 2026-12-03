@@ -25,7 +25,8 @@ QString asset(const QString &relative)
 void loadFonts()
 {
     const QStringList faces{
-        QStringLiteral("/assets/fonts/NotoSansSC.ttf"),
+        QStringLiteral("/assets/fonts/NotoSansSC-Regular.ttf"),
+        QStringLiteral("/assets/fonts/NotoSansSC-Bold.ttf"),
         QStringLiteral("/assets/fonts/IBMPlexMono-Regular.ttf"),
         QStringLiteral("/assets/fonts/IBMPlexMono-Medium.ttf"),
         QStringLiteral("/assets/fonts/IBMPlexMono-SemiBold.ttf"),
