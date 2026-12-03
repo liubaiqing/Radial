@@ -54,7 +54,38 @@ void BoardItem::cancelPending()
     m_pending.clear();
     m_dragging = false;
     m_moved = false;
+    emit pendingPathChanged(0);
     update();
+}
+
+void BoardItem::finishPendingPath()
+{
+    if (!m_backend || m_pending.size() < 2) {
+        cancelPending();
+        return;
+    }
+    const QPointF origin = m_pending.first();
+    if (m_tool == QLatin1String("curve") && m_pending.size() >= 3) {
+        const QPointF control = m_pending.at(1) - origin;
+        const QPointF end = m_pending.at(2) - origin;
+        m_backend->command(QVariantMap{{QStringLiteral("op"), QStringLiteral("add")},
+                                       {QStringLiteral("type"), QStringLiteral("curve")},
+                                       {QStringLiteral("x"), origin.x()},
+                                       {QStringLiteral("y"), origin.y()},
+                                       {QStringLiteral("quad"), QVariantList{control.x(), control.y()}},
+                                       {QStringLiteral("points"), QVariantList{QVariantList{end.x(), end.y()}}}});
+    } else {
+        QVariantList points;
+        for (const QPointF &point : m_pending)
+            points.append(QVariantList{point.x() - origin.x(), point.y() - origin.y()});
+        m_backend->command(QVariantMap{{QStringLiteral("op"), QStringLiteral("add")},
+                                       {QStringLiteral("type"), QStringLiteral("path")},
+                                       {QStringLiteral("x"), origin.x()},
+                                       {QStringLiteral("y"), origin.y()},
+                                       {QStringLiteral("points"), points}});
+    }
+    cancelPending();
+    emit interactionFinished();
 }
 
 QPointF BoardItem::toScene(const QPointF &local) const
@@ -162,6 +193,16 @@ void BoardItem::mousePressEvent(QMouseEvent *event)
         return;
     }
 
+    if (m_tool == QLatin1String("pen") || m_tool == QLatin1String("curve")) {
+        m_pending.append(m_press);
+        emit pendingPathChanged(m_pending.size());
+        if (m_tool == QLatin1String("curve") && m_pending.size() >= 3)
+            finishPendingPath();
+        update();
+        event->accept();
+        return;
+    }
+
     if (m_tool == QLatin1String("place")) {
         emit placementRequested(m_press);
         event->accept();
@@ -222,8 +263,22 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
     m_dragging = false;
     m_dragSnapshotTaken = false;
 
-    if (m_tool == QLatin1String("select")) {
+    if (m_tool == QLatin1String("select") || m_tool == QLatin1String("pen") || m_tool == QLatin1String("curve")) {
         m_moved = false;
+        event->accept();
+        return;
+    }
+
+    if (m_tool == QLatin1String("cut") && m_moved) {
+        m_backend->command(QVariantMap{{QStringLiteral("op"), QStringLiteral("cut")},
+                                       {QStringLiteral("x1"), m_press.x()},
+                                       {QStringLiteral("y1"), m_press.y()},
+                                       {QStringLiteral("x2"), end.x()},
+                                       {QStringLiteral("y2"), end.y()}});
+        m_moved = false;
+        m_press = end;
+        update();
+        emit interactionFinished();
         event->accept();
         return;
     }

@@ -193,19 +193,22 @@ QRectF Item::sceneBounds() const
 
 QRectF Item::selectionBounds() const
 {
-    if (!clip.isEmpty()) {
-        QRectF box;
-        for (const QPointF &point : clip) {
-            QPointF local = point;
-            if (flipX)
-                local.setX(-local.x());
-            const QRectF pointRect(pos.x() + local.x(), pos.y() + local.y(), 0.01, 0.01);
-            box = box.isNull() ? pointRect : box.united(pointRect);
-        }
-        if (!box.isNull())
-            return box;
-    }
-    return sceneBounds();
+    if (clip.isEmpty())
+        return sceneBounds();
+
+    // 切割后的裁剪域可能远大于图形本身，取与图形包围盒的交集
+    QRectF clipBox;
+    for (const QPointF &point : clip)
+        clipBox = clipBox.isNull() ? QRectF(point, QSizeF(0.01, 0.01)) : clipBox.united(QRectF(point, QSizeF(0.01, 0.01)));
+
+    QRectF local = localBounds();
+    const QRectF clipped = local.intersected(clipBox);
+    if (clipped.width() > 0 && clipped.height() > 0)
+        local = clipped;
+
+    const double left = flipX ? -local.right() : local.left();
+    const double right = flipX ? -local.left() : local.right();
+    return QRectF(pos.x() + left, pos.y() + local.top(), right - left, local.height());
 }
 
 QString Item::label() const

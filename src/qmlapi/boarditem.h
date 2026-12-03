@@ -30,6 +30,7 @@ public:
 
     Q_INVOKABLE QPointF toScene(const QPointF &local) const;
     Q_INVOKABLE void cancelPending();
+    Q_INVOKABLE void finishPendingPath();
 
 signals:
     void backendChanged();
@@ -38,6 +39,7 @@ signals:
     void placementRequested(const QPointF &scenePoint);
     void interactionFinished();
     void pendingSymbolChanged();
+    void pendingPathChanged(int count);
 
 protected:
     void mousePressEvent(QMouseEvent *event) override;

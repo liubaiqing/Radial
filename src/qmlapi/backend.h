@@ -38,6 +38,8 @@ public:
     Q_INVOKABLE QStringList commonComponents() const;
     Q_INVOKABLE QStringList subjectOrder() const;
     Q_INVOKABLE QVariantMap componentPreview(const QString &name) const;
+    Q_INVOKABLE QVariantList layerList() const;
+    Q_INVOKABLE QVariantMap selectionInfo() const;
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     Q_INVOKABLE void seedDemo();

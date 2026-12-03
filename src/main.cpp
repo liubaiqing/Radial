@@ -8,7 +8,9 @@
 #include <QImage>
 #include <QTimer>
 #include <QDir>
+#include <QDateTime>
 #include <QDebug>
+#include <QFile>
 #include <QMetaObject>
 #include <QVariant>
 
@@ -61,10 +63,30 @@ int main(int argc, char *argv[])
     g_root = QCoreApplication::applicationDirPath();
     g_source = QStringLiteral(TRACE_SOURCE_DIR);
 
+    // WIN32 子系统下没有控制台：设置 TRACE_LOG=1 可把 qWarning/qInfo 落到 trace.log
+    if (qEnvironmentVariableIsSet("TRACE_LOG")) {
+        const QString logPath = g_root + QStringLiteral("/trace.log");
+        qInstallMessageHandler([](QtMsgType type, const QMessageLogContext &, const QString &message) {
+            static QFile log;
+            if (!log.isOpen()) {
+                log.setFileName(QCoreApplication::applicationDirPath() + QStringLiteral("/trace.log"));
+                log.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text);
+            }
+            if (log.isOpen()) {
+                log.write(QDateTime::currentDateTime().toString(Qt::ISODate).toUtf8() + " ["
+                          + QByteArray::number(int(type)) + "] " + message.toUtf8() + "\n");
+                log.flush();
+            }
+        });
+    }
+
     QString shotPath;
     QString demoRing;
     QString demoSubject;
     int demoHot = -1;
+    int demoSelect = -1;
+    QString demoPanel;
+    QString demoCut;
     bool demo = false;
     for (int i = 1; i < argc; ++i) {
         const QString arg = QString::fromLocal8Bit(argv[i]);
@@ -78,6 +100,12 @@ int main(int argc, char *argv[])
             demoSubject = QString::fromLocal8Bit(argv[i + 1]);
         else if (arg == QLatin1String("--ring-hot") && i + 1 < argc)
             demoHot = QString::fromLocal8Bit(argv[i + 1]).toInt();
+        else if (arg == QLatin1String("--select") && i + 1 < argc)
+            demoSelect = QString::fromLocal8Bit(argv[i + 1]).toInt();
+        else if (arg == QLatin1String("--panel") && i + 1 < argc)
+            demoPanel = QString::fromLocal8Bit(argv[i + 1]);
+        else if (arg == QLatin1String("--cut") && i + 1 < argc)
+            demoCut = QString::fromLocal8Bit(argv[i + 1]);
     }
 
     loadFonts();
@@ -106,6 +134,23 @@ int main(int argc, char *argv[])
             QMetaObject::invokeMethod(engine.rootObjects().constFirst(), "demoHot",
                                       Q_ARG(QVariant, demoHot));
     }
+
+    if (demoSelect >= 0)
+        QMetaObject::invokeMethod(engine.rootObjects().constFirst(), "demoSelect",
+                                  Q_ARG(QVariant, demoSelect));
+    if (!demoCut.isEmpty()) {
+        const QStringList parts = demoCut.split(QLatin1Char(','));
+        if (parts.size() == 4) {
+            QMetaObject::invokeMethod(engine.rootObjects().constFirst(), "demoCut",
+                                      Q_ARG(QVariant, parts.at(0).toDouble()),
+                                      Q_ARG(QVariant, parts.at(1).toDouble()),
+                                      Q_ARG(QVariant, parts.at(2).toDouble()),
+                                      Q_ARG(QVariant, parts.at(3).toDouble()));
+        }
+    }
+    if (!demoPanel.isEmpty())
+        QMetaObject::invokeMethod(engine.rootObjects().constFirst(), "demoPanel",
+                                  Q_ARG(QVariant, demoPanel));
 
     if (!shotPath.isEmpty()) {
         QTimer::singleShot(900, &app, [&engine, shotPath] {

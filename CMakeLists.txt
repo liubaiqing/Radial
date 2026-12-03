@@ -49,7 +49,10 @@ qt_add_qml_module(trace
         qml/AttrBar.qml
         qml/Ring.qml
         qml/SubjectBar.qml
-        qml/RingHost.qml)
+        qml/RingHost.qml
+        qml/TextPanel.qml
+        qml/LayersPanel.qml
+        qml/StylePanel.qml)
 
 set_target_properties(trace PROPERTIES
     OUTPUT_NAME "Trace"

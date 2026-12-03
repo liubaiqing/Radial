@@ -25,6 +25,7 @@ Window {
     property point cursorPos: Qt.point(800, 500)
     property bool boardBusy: false
     property string showHint: ""
+    property string openPanel: ""
 
     onActiveChanged: if (!active) ringHost.cancel()
     onShowHintChanged: if (showHint !== "") hintTimer.restart()
@@ -59,6 +60,26 @@ Window {
     }
     function demoHot(index) {
         ringHost.digit(index);
+    }
+    function demoSelect(index) {
+        const result = editor.command({ op: "list" });
+        const items = result.items || [];
+        if (items.length > index)
+            editor.command({ op: "select", ids: [items[index].id] });
+    }
+    function demoPanel(name) {
+        if (name === "style")
+            stylePanel.refresh();
+        else if (name === "layers")
+            layersPanel.refresh();
+        window.openPanel = name;
+    }
+    function demoCut(x1, y1, x2, y2) {
+        const result = editor.command({ op: "cut", x1: x1, y1: y1, x2: x2, y2: y2 });
+        const items = result && result.ok ? (editor.command({ op: "list" }).items || []) : [];
+        const selected = items.filter(function (item) { return item.selected; });
+        if (selected.length === 2)
+            editor.command({ op: "update", id: selected[1].id, x: selected[1].x + 26 });
     }
 
     readonly property real fitScale: Math.min((root.width - 92 - 218) / boardWidth,
@@ -103,8 +124,16 @@ Window {
                 event.accepted = true;
                 return;
             }
+            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                boardItem.finishPendingPath();
+                event.accepted = true;
+                return;
+            }
             if (event.key === Qt.Key_Z && (event.modifiers & Qt.ControlModifier)) {
-                editor.undo();
+                if (event.modifiers & Qt.ShiftModifier)
+                    editor.redo();
+                else
+                    editor.undo();
                 event.accepted = true;
             }
         }
@@ -144,6 +173,10 @@ Window {
             anchors.topMargin: 22
             documentName: window.documentName
             documentTag: window.documentTag
+            canUndo: editor.canUndo
+            canRedo: editor.canRedo
+            onUndoClicked: editor.undo()
+            onRedoClicked: editor.redo()
         }
 
         // ---- 视图与导出 ----
@@ -208,7 +241,9 @@ Window {
                         backend: editor
                         tool: window.currentTool
                         onTextRequested: function (point) {
-                            window.pendingTextPoint = point
+                            window.pendingTextPoint = point;
+                            window.openPanel = "text";
+                            window.currentTool = "select";
                         }
                         onPlacementRequested: function (point) {
                             if (boardItem.pendingSymbol === "")
@@ -250,6 +285,16 @@ Window {
                     anchors.bottomMargin: 32
                     anchors.right: board.right
                     visible: window.hasSelection
+                    objectName: editor.selectionLabel
+                    objectSize: editor.selectionSize
+                    fillColor: editor.selectionFill === "无" ? Theme.artFill : editor.selectionFill
+                    multi: editor.selectedCount > 1
+                    selectionCount: editor.selectedCount
+                    onCopyClicked: editor.command({ op: "copy", dx: 16, dy: 16 })
+                    onStyleClicked: {
+                        stylePanel.refresh();
+                        window.openPanel = "style";
+                    }
                 }
             }
         }
@@ -263,18 +308,72 @@ Window {
             gridOn: window.gridOn
             layersOn: window.layersOn
             appearanceOn: window.appearanceOn
-            onLayersToggled: window.layersOn = !window.layersOn
-            onAppearanceToggled: window.appearanceOn = !window.appearanceOn
+            onLayersToggled: {
+                window.layersOn = !window.layersOn;
+                window.openPanel = window.layersOn ? "layers" : "";
+                if (window.layersOn)
+                    layersPanel.refresh();
+            }
+            onAppearanceToggled: {
+                window.appearanceOn = !window.appearanceOn;
+                if (window.appearanceOn) {
+                    stylePanel.refresh();
+                    window.openPanel = "style";
+                } else {
+                    window.openPanel = "";
+                }
+            }
             onSnapToggled: window.snapOn = !window.snapOn
             onGridToggled: window.gridOn = !window.gridOn
         }
 
         KeysPanel {
+            id: keysPanel
             anchors.right: parent.right
             anchors.rightMargin: 44
             anchors.verticalCenter: parent.verticalCenter
             anchors.verticalCenterOffset: -7
             activeRing: ringHost.activeRing
+        }
+
+        StylePanel {
+            id: stylePanel
+            backend: editor
+            visible: window.openPanel === "style" && editor.hasSelection
+            anchors.right: keysPanel.left
+            anchors.rightMargin: 16
+            anchors.top: parent.top
+            anchors.topMargin: 200
+            onClosed: window.openPanel = ""
+        }
+
+        LayersPanel {
+            id: layersPanel
+            backend: editor
+            visible: window.openPanel === "layers"
+            anchors.left: parent.left
+            anchors.leftMargin: 92
+            anchors.top: parent.top
+            anchors.topMargin: 120
+            onClosed: window.openPanel = ""
+            Component.onCompleted: refresh()
+        }
+
+        TextPanel {
+            id: textPanel
+            visible: window.openPanel === "text"
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.top
+            anchors.topMargin: 210
+            onSubmitted: function (text) {
+                if (text.length > 0) {
+                    editor.command({ op: "add", type: "text",
+                                     x: window.pendingTextPoint.x, y: window.pendingTextPoint.y,
+                                     text: text, font: "sans", size: 20 });
+                }
+                window.openPanel = "";
+            }
+            onCancelled: window.openPanel = ""
         }
 
         RingHost {

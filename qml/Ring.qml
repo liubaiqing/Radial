@@ -114,7 +114,7 @@ Item {
                             fillColor: "transparent"
                             capStyle: ShapePath.RoundCap
                             joinStyle: ShapePath.RoundJoin
-                            PathSvg { path: preview.item ? preview.item.d : "" }
+                            PathSvg { path: (preview.item && preview.item.d !== undefined) ? String(preview.item.d) : "" }
                         }
                     }
                 }

@@ -11,7 +11,9 @@
 #include <QSvgGenerator>
 #include <QtMath>
 
+#include <QLineF>
 #include <QPainterPath>
+#include <QPolygonF>
 
 #include "geometry/session_symbols.h"
 #include "geometry/textbook.h"
@@ -52,6 +54,13 @@ void applyFields(Item &item, const QVariantMap &request)
         else
             item.size = value;
     }
+    if (request.contains(QStringLiteral("mode"))) {
+        const QString mode = request.value(QStringLiteral("mode")).toString();
+        if (mode == QLatin1String("formula"))
+            item.kind = Kind::Formula;
+        else if (mode == QLatin1String("text"))
+            item.kind = Kind::Text;
+    }
     if (request.contains(QStringLiteral("font")))
         item.fontKey = request.value(QStringLiteral("font")).toString();
     if (request.contains(QStringLiteral("italic")))
@@ -76,6 +85,37 @@ void applyFields(Item &item, const QVariantMap &request)
         item.startId = request.value(QStringLiteral("startId")).toString();
     if (request.contains(QStringLiteral("endId")))
         item.endId = request.value(QStringLiteral("endId")).toString();
+}
+
+double lineSide(const QPointF &point, const QPointF &a, const QPointF &b)
+{
+    return (b.x() - a.x()) * (point.y() - a.y()) - (b.y() - a.y()) * (point.x() - a.x());
+}
+
+QVector<QPointF> clipHalfPlane(const QVector<QPointF> &polygon, const QPointF &a, const QPointF &b,
+                               bool keepPositive)
+{
+    QVector<QPointF> result;
+    if (polygon.isEmpty())
+        return result;
+    const int count = polygon.size();
+    for (int i = 0; i < count; ++i) {
+        const QPointF current = polygon.at(i);
+        const QPointF next = polygon.at((i + 1) % count);
+        double dc = lineSide(current, a, b);
+        double dn = lineSide(next, a, b);
+        if (!keepPositive) {
+            dc = -dc;
+            dn = -dn;
+        }
+        if (dc >= 0)
+            result.append(current);
+        if ((dc >= 0) != (dn >= 0)) {
+            const double t = dc / (dc - dn);
+            result.append(current + (next - current) * t);
+        }
+    }
+    return result;
 }
 
 QString prettyColor(const QColor &color)
@@ -336,6 +376,61 @@ QVariantMap Backend::command(const QVariantMap &request)
         }
         return finishOk(QStringLiteral("已水平翻转"));
     }
+    if (op == QLatin1String("cut")) {
+        const QPointF a(request.value(QStringLiteral("x1")).toDouble(),
+                        request.value(QStringLiteral("y1")).toDouble());
+        const QPointF b(request.value(QStringLiteral("x2")).toDouble(),
+                        request.value(QStringLiteral("y2")).toDouble());
+        if (QLineF(a, b).length() < 4)
+            return QVariantMap{{QStringLiteral("ok"), false},
+                               {QStringLiteral("error"), QStringLiteral("切割线太短")}};
+
+        const QRectF box = m_document.board.adjusted(-2000, -2000, 2000, 2000);
+        const QVector<QPointF> frame{box.topLeft(), box.topRight(), box.bottomRight(), box.bottomLeft()};
+
+        QVector<Item> halves;
+        QVector<QString> removed;
+        for (const Item &item : m_document.items) {
+            if (!item.selected || item.kind == Kind::Text || item.kind == Kind::Formula)
+                continue;
+            const QRectF bounds = item.sceneBounds();
+            const bool crosses = lineSide(bounds.topLeft(), a, b) * lineSide(bounds.bottomRight(), a, b) < 0
+                                 || lineSide(bounds.topRight(), a, b) * lineSide(bounds.bottomLeft(), a, b) < 0;
+            if (!crosses)
+                continue;
+
+            for (int side = 0; side < 2; ++side) {
+                QVector<QPointF> polygon = clipHalfPlane(frame, a, b, side == 0);
+                if (polygon.size() < 3)
+                    continue;
+                Item half = item;
+                half.id = QString();
+                half.selected = false;
+                half.clip.clear();
+                for (const QPointF &point : polygon) {
+                    const double lx = (point.x() - item.pos.x()) * (item.flipX ? -1 : 1);
+                    const double ly = point.y() - item.pos.y();
+                    half.clip.append(QPointF(lx, ly));
+                }
+                halves.append(half);
+            }
+            removed.append(item.id);
+        }
+
+        if (halves.isEmpty())
+            return QVariantMap{{QStringLiteral("ok"), false},
+                               {QStringLiteral("error"), QStringLiteral("切割线没有穿过所选图形")}};
+
+        m_document.snapshot();
+        for (const QString &id : removed)
+            m_document.remove(id);
+        QVector<QString> ids;
+        for (const Item &half : halves)
+            ids.append(m_document.add(half).id);
+        m_document.setSelection(ids);
+        return finishOk(QStringLiteral("已沿直线切割，两侧可分别移动"));
+    }
+
     if (op == QLatin1String("list")) {
         QVariantList list;
         for (const Item &item : m_document.items)
@@ -385,6 +480,38 @@ QVariantMap Backend::command(const QVariantMap &request)
 
     return QVariantMap{{QStringLiteral("ok"), false},
                        {QStringLiteral("error"), QStringLiteral("未知操作：%1").arg(op)}};
+}
+
+QVariantList Backend::layerList() const
+{
+    QVariantList list;
+    for (int i = m_document.items.size() - 1; i >= 0; --i) {
+        const Item &item = m_document.items.at(i);
+        list.append(QVariantMap{{QStringLiteral("id"), item.id},
+                                {QStringLiteral("label"), item.label()},
+                                {QStringLiteral("kind"), kindName(item.kind)},
+                                {QStringLiteral("selected"), item.selected}});
+    }
+    return list;
+}
+
+QVariantMap Backend::selectionInfo() const
+{
+    for (const Item &item : m_document.items) {
+        if (!item.selected)
+            continue;
+        QVariantMap info = item.toJson(true).toVariantMap();
+        info[QStringLiteral("label")] = item.label();
+        info[QStringLiteral("size")] = item.kind == Kind::Text || item.kind == Kind::Formula
+                                           ? item.fontSize : item.size;
+        info[QStringLiteral("strokeName")] = item.stroke.name(QColor::HexRgb);
+        info[QStringLiteral("fillName")] = item.isFilled() ? item.fill.name(QColor::HexArgb)
+                                                           : QStringLiteral("none");
+        info[QStringLiteral("hasFill")] = item.isFilled();
+        info[QStringLiteral("count")] = m_document.selection.size();
+        return info;
+    }
+    return QVariantMap{{QStringLiteral("count"), 0}};
 }
 
 QVariantList Backend::searchComponents(const QString &query) const
