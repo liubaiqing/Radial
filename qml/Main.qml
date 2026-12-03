@@ -49,6 +49,7 @@ Window {
         ringHost.objectsSelected = true;
         ringHost.cursor = Qt.point(x === undefined ? window.width * 0.42 : x,
                                    y === undefined ? window.height * 0.56 : y);
+        ringHost.anchor = ringHost.cursor;
         ringHost.opened = true;
         ringHost.hot = -1;
         ringHost.shift = 0;
@@ -118,6 +119,20 @@ Window {
         ringHost.shift = 0; ringHost.shiftTo = 0; ringHost.shifting = false;
         ringHost.wheel(-120);
         check("转鼓滚动产生位移", Math.abs(ringHost.shiftTo) >= 1, ringHost.shiftTo);
+
+        // 环位置必须固定在按下点，指针移动只改热区
+        ringHost.cancel();
+        ringHost.cursor = Qt.point(420, 320);
+        ringHost.beginPress();
+        ringHost.openRing();
+        const originBefore = ringHost.ringOrigin;
+        ringHost.moveTo(Qt.point(420, 210));
+        const originAfter = ringHost.ringOrigin;
+        check("环固定在按下点不随指针移动",
+              originBefore.x === originAfter.x && originBefore.y === originAfter.y,
+              originBefore.x + "," + originBefore.y + " -> " + originAfter.x + "," + originAfter.y);
+        check("指针移动仍能命中扇区", ringHost.hot >= 0, ringHost.hot);
+        ringHost.cancel();
         ringHost.cancel();
 
         // 切割

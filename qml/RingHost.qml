@@ -82,8 +82,9 @@ Item {
     readonly property point ringOrigin: {
         const half = ringSize / 2;
         const topPad = ringName === "library" ? 58 : 8;
-        let x = cursor.x;
-        let y = cursor.y;
+        // 环固定在按下 R 时的位置，指针移动只切热区，不拖动环
+        let x = anchor.x;
+        let y = anchor.y;
         x = Math.max(half + 8, Math.min(host.width - half - 8, x));
         y = Math.max(half + topPad, Math.min(host.height - half - 8, y));
         return Qt.point(x - half, y - half);
@@ -155,6 +156,7 @@ Item {
     function beginPress() {
         if (busy || inputActive)
             return;
+        anchor = cursor;
         held = true;
         if (opened)
             closeRing();
