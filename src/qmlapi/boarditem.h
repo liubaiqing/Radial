@@ -15,6 +15,7 @@ class BoardItem : public QQuickPaintedItem
     Q_PROPERTY(trace::Backend *backend READ backend WRITE setBackend NOTIFY backendChanged)
     Q_PROPERTY(QString tool READ tool WRITE setTool NOTIFY toolChanged)
     Q_PROPERTY(QString pendingSymbol READ pendingSymbol WRITE setPendingSymbol NOTIFY pendingSymbolChanged)
+    Q_PROPERTY(bool snapEnabled READ snapEnabled WRITE setSnapEnabled NOTIFY snapEnabledChanged)
 
 public:
     explicit BoardItem(QQuickItem *parent = nullptr);
@@ -27,6 +28,8 @@ public:
     void setTool(const QString &tool);
     QString pendingSymbol() const { return m_pendingSymbol; }
     void setPendingSymbol(const QString &symbol);
+    bool snapEnabled() const { return m_snap; }
+    void setSnapEnabled(bool enabled);
 
     Q_INVOKABLE QPointF toScene(const QPointF &local) const;
     Q_INVOKABLE void cancelPending();
@@ -39,6 +42,7 @@ signals:
     void placementRequested(const QPointF &scenePoint);
     void interactionFinished();
     void pendingSymbolChanged();
+    void snapEnabledChanged();
     void pendingPathChanged(int count);
 
 protected:
@@ -55,6 +59,7 @@ private:
     Backend *m_backend = nullptr;
     QString m_tool = QStringLiteral("select");
     QString m_pendingSymbol;
+    bool m_snap = false;
     QPointF m_press;
     QPointF m_cursor;
     bool m_dragging = false;

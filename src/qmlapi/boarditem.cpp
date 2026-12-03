@@ -98,9 +98,20 @@ QPointF BoardItem::toScene(const QPointF &local) const
     return QPointF(local.x() * board.width() / width(), local.y() * board.height() / height());
 }
 
+void BoardItem::setSnapEnabled(bool enabled)
+{
+    if (m_snap == enabled)
+        return;
+    m_snap = enabled;
+    emit snapEnabledChanged();
+}
+
 QPointF BoardItem::snap(const QPointF &point) const
 {
-    return point;
+    if (!m_snap)
+        return point;
+    constexpr double grid = 8.0;
+    return QPointF(qRound(point.x() / grid) * grid, qRound(point.y() / grid) * grid);
 }
 
 void BoardItem::paint(QPainter *painter)
@@ -133,6 +144,22 @@ void BoardItem::paint(QPainter *painter)
             painter->setPen(cutPen);
             painter->drawLine(m_press, m_cursor);
         }
+    }
+
+    // 画板辅助线（不进入导出）
+    for (const QJsonValue &value : document.artboards) {
+        const QJsonObject artboard = value.toObject();
+        const QJsonArray rect = artboard.value(QStringLiteral("rect")).toArray();
+        if (rect.size() != 4)
+            continue;
+        QPen pen(QColor(QStringLiteral("#A6B7B8")), 1, Qt::DashLine);
+        painter->setPen(pen);
+        painter->setBrush(Qt::NoBrush);
+        const QRectF box(rect.at(0).toDouble(), rect.at(1).toDouble(),
+                         rect.at(2).toDouble(), rect.at(3).toDouble());
+        painter->drawRect(box);
+        painter->setPen(QPen(QColor(QStringLiteral("#6A6080"))));
+        painter->drawText(box.topLeft() - QPointF(0, 4), artboard.value(QStringLiteral("name")).toString());
     }
 
     // 元件放置的半透明预览
@@ -168,7 +195,7 @@ void BoardItem::mousePressEvent(QMouseEvent *event)
         QQuickPaintedItem::mousePressEvent(event);
         return;
     }
-    m_press = toScene(event->position());
+    m_press = snap(toScene(event->position()));
     m_cursor = m_press;
     m_moved = false;
 
@@ -227,7 +254,7 @@ void BoardItem::mouseMoveEvent(QMouseEvent *event)
         QQuickPaintedItem::mouseMoveEvent(event);
         return;
     }
-    m_cursor = toScene(event->position());
+    m_cursor = snap(toScene(event->position()));
     if (!m_dragging) {
         update();
         return;
@@ -257,7 +284,7 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
         QQuickPaintedItem::mouseReleaseEvent(event);
         return;
     }
-    const QPointF end = toScene(event->position());
+    const QPointF end = snap(toScene(event->position()));
     const bool wasDragging = m_dragging;
     m_dragging = false;
     if (m_dragSnapshotTaken && m_backend) {

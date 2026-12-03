@@ -8,6 +8,7 @@
 #include "geometry/session_symbols.h"
 #include "services/formula.h"
 #include <QTransform>
+#include <QUuid>
 #include <algorithm>
 
 namespace trace {
@@ -195,6 +196,32 @@ void Document::toggleSelection(const QString &id)
     }
 }
 
+QStringList Document::groupSelected()
+{
+    QStringList ids;
+    const QString group = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    for (Item &item : items) {
+        if (!item.selected)
+            continue;
+        item.group = group;
+        ids.append(item.id);
+    }
+    return ids;
+}
+
+QString Document::ungroupSelected()
+{
+    QString group;
+    for (Item &item : items) {
+        if (!item.selected)
+            continue;
+        if (group.isEmpty())
+            group = item.group;
+        item.group.clear();
+    }
+    return group;
+}
+
 void Document::clearSelection()
 {
     for (Item &item : items)
@@ -353,7 +380,7 @@ QJsonObject Document::toJson(bool withSelection) const
     object[QStringLiteral("board")] = QJsonObject{{QStringLiteral("w"), board.width()},
                                                  {QStringLiteral("h"), board.height()}};
     object[QStringLiteral("items")] = array;
-    object[QStringLiteral("artboards")] = QJsonArray{};
+    object[QStringLiteral("artboards")] = artboards;
     return object;
 }
 
@@ -361,6 +388,7 @@ void Document::fromJson(const QJsonObject &object)
 {
     items.clear();
     selection.clear();
+    artboards = object.value(QStringLiteral("artboards")).toArray();
     const QJsonObject boardObject = object.value(QStringLiteral("board")).toObject();
     if (!boardObject.isEmpty()) {
         board.setWidth(boardObject.value(QStringLiteral("w")).toDouble(900));

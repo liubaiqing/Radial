@@ -19,6 +19,7 @@ Card {
 
     signal copyClicked()
     signal styleClicked()
+    signal groupClicked()
 
     RowLayout {
         anchors.fill: parent
@@ -26,7 +27,14 @@ Card {
         anchors.rightMargin: 10
         spacing: 11
 
-        Icon { Layout.alignment: Qt.AlignVCenter; Layout.preferredWidth: 16; Layout.preferredHeight: 16; name: "group"; color: "#6A6080" }
+        Item {
+            Layout.alignment: Qt.AlignVCenter
+            Layout.preferredWidth: 20
+            Layout.preferredHeight: 20
+            Icon { anchors.centerIn: parent; width: 16; height: 16; name: "group"; color: groupHover.hovered ? "#6949BC" : "#6A6080" }
+            HoverHandler { id: groupHover; cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: root.groupClicked() }
+        }
         Text {
             Layout.alignment: Qt.AlignVCenter
             text: root.multi ? root.selectionCount + " 个图形" : root.objectName

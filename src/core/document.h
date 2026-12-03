@@ -19,6 +19,7 @@ public:
 
     QVector<Item> items;
     QRectF board{0, 0, 900, 520};
+    QJsonArray artboards;
     QSet<QString> selection;
 
     // ---- 绘制 ----
@@ -46,6 +47,8 @@ public:
     void toggleSelection(const QString &id);
     void clearSelection();
     void refreshZ();
+    QStringList groupSelected();
+    QString ungroupSelected();
 
     // ---- 序列化 ----
     QJsonObject toJson(bool withSelection = false) const;

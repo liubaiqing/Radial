@@ -57,7 +57,8 @@ qt_add_qml_module(trace
         qml/StylePanel.qml
         qml/FileMenu.qml
         qml/ExportMenu.qml
-        qml/SearchPanel.qml)
+        qml/SearchPanel.qml
+        qml/HelpPanel.qml)
 
 set_target_properties(trace PROPERTIES
     OUTPUT_NAME "Trace"

@@ -9,6 +9,9 @@
 #include <QTimer>
 #include <QDir>
 #include <QDateTime>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QDebug>
 #include <QFile>
 #include <QMetaObject>
@@ -88,6 +91,7 @@ int main(int argc, char *argv[])
     int demoSelect = -1;
     QString demoPanel;
     QString demoCut;
+    QString selfTestPath;
     bool demo = false;
     for (int i = 1; i < argc; ++i) {
         const QString arg = QString::fromLocal8Bit(argv[i]);
@@ -107,6 +111,8 @@ int main(int argc, char *argv[])
             demoPanel = QString::fromLocal8Bit(argv[i + 1]);
         else if (arg == QLatin1String("--cut") && i + 1 < argc)
             demoCut = QString::fromLocal8Bit(argv[i + 1]);
+        else if (arg == QLatin1String("--selftest") && i + 1 < argc)
+            selfTestPath = QString::fromLocal8Bit(argv[i + 1]);
     }
 
     loadFonts();
@@ -163,6 +169,29 @@ int main(int argc, char *argv[])
     if (!demoPanel.isEmpty())
         QMetaObject::invokeMethod(engine.rootObjects().constFirst(), "demoPanel",
                                   Q_ARG(QVariant, demoPanel));
+
+    if (!selfTestPath.isEmpty()) {
+        QObject *root = engine.rootObjects().constFirst();
+        QMetaObject::invokeMethod(root, "startSelfTest");
+        const QVariantList results = root->property("selfTestResults").toList();
+        int failures = 0;
+        for (const QVariant &entry : results) {
+            const QVariantMap row = entry.toMap();
+            const bool ok = row.value(QStringLiteral("ok")).toBool();
+            if (!ok)
+                ++failures;
+            qInfo("%s %s %s", ok ? "PASS" : "FAIL",
+                  qPrintable(row.value(QStringLiteral("name")).toString()),
+                  qPrintable(row.value(QStringLiteral("detail")).toString()));
+        }
+        QJsonArray array;
+        for (const QVariant &entry : results)
+            array.append(QJsonObject::fromVariantMap(entry.toMap()));
+        QFile out(selfTestPath);
+        if (out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            out.write(QJsonDocument(array).toJson(QJsonDocument::Indented));
+        return failures == 0 ? 0 : 1;
+    }
 
     if (!shotPath.isEmpty()) {
         QTimer::singleShot(900, &app, [&engine, shotPath] {

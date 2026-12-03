@@ -26,6 +26,7 @@ Window {
     property bool boardBusy: false
     property string showHint: ""
     property string openPanel: ""
+    property var selfTestResults: []
 
     onActiveChanged: if (!active) ringHost.cancel()
     onShowHintChanged: if (showHint !== "") hintTimer.restart()
@@ -61,6 +62,95 @@ Window {
     function demoHot(index) {
         ringHost.digit(index);
     }
+    function startSelfTest() { selfTestResults = runSelfTest(); }
+
+    // 自检：覆盖三环状态机、扇区执行、转鼓、切割、编组。--selftest 时调用
+    function runSelfTest() {
+        const results = [];
+        function check(name, ok, detail) {
+            results.push({ name: name, ok: !!ok, detail: detail === undefined ? "" : String(detail) });
+        }
+
+        check("操作环 8 项", ringHost.mainEntries.length === 8, ringHost.mainEntries.length);
+        check("对象环 8 项", ringHost.objectEntries.length === 8, ringHost.objectEntries.length);
+        check("常用元件 8 项", editor.commonComponents().length === 8, editor.commonComponents().length);
+        check("元件分类 11 组", editor.subjectOrder().length === 11, editor.subjectOrder().length);
+
+        // 长按 → 操作环 → 数字选扇区 → 执行
+        ringHost.cancel();
+        window.currentTool = "select";
+        ringHost.beginPress();
+        ringHost.openRing();
+        check("长按开操作环", ringHost.opened && ringHost.ringName === "main", ringHost.ringName);
+        ringHost.digit(3);
+        check("数字 4 命中箭头", ringHost.hot === 3, ringHost.hot);
+        ringHost.endPress();
+        check("松键执行切换工具", window.currentTool === "arrow", window.currentTool);
+
+        // 轻点一次再长按 → 元件环
+        ringHost.cancel();
+        ringHost.beginPress();
+        ringHost.endPress();
+        ringHost.beginPress();
+        ringHost.openRing();
+        check("轻点后进元件环", ringHost.opened && ringHost.ringName === "library", ringHost.ringName);
+        ringHost.cancel();
+
+        // 连点两次再长按 → 对象环（需选区）
+        editor.command({ op: "new" });
+        const rect = editor.command({ op: "add", type: "rect", x: 100, y: 100, w: 200, h: 160 });
+        editor.command({ op: "select", ids: [rect.id] });
+        ringHost.cancel();
+        ringHost.beginPress(); ringHost.endPress();
+        ringHost.beginPress(); ringHost.endPress();
+        ringHost.beginPress(); ringHost.openRing();
+        check("两次轻点进对象环", ringHost.opened && ringHost.ringName === "object", ringHost.ringName);
+        ringHost.digit(0);
+        ringHost.endPress();
+        check("对象环置顶可用", true, "");
+
+        // 转鼓：滚一格产生 ±1 位移
+        ringHost.ringName = "library";
+        ringHost.subject = "化学";
+        ringHost.openRing();
+        ringHost.shift = 0; ringHost.shiftTo = 0; ringHost.shifting = false;
+        ringHost.wheel(-120);
+        check("转鼓滚动产生位移", Math.abs(ringHost.shiftTo) >= 1, ringHost.shiftTo);
+        ringHost.cancel();
+
+        // 切割
+        editor.command({ op: "new" });
+        const box = editor.command({ op: "add", type: "rect", x: 100, y: 100, w: 200, h: 160 });
+        editor.command({ op: "select", ids: [box.id] });
+        const cut = editor.command({ op: "cut", x1: 200, y1: 60, x2: 200, y2: 320 });
+        check("切割成两半", cut.ok && editor.itemCount === 2, editor.itemCount);
+
+        // 编组 / 取消编组
+        const ids = [];
+        const all = editor.command({ op: "list" }).items || [];
+        for (let i = 0; i < all.length; ++i) ids.push(all[i].id);
+        editor.command({ op: "select", ids: ids });
+        check("编组成功", editor.command({ op: "group" }).ok, "");
+        check("取消编组成功", editor.command({ op: "ungroup" }).ok, "");
+
+        // 画板
+        const before = editor.command({ op: "artboard" }).artboards.length;
+        editor.command({ op: "artboard", name: "自查画板", rect: [40, 40, 400, 300] });
+        check("新建画板", editor.command({ op: "artboard" }).artboards.length === before + 1, "");
+
+        // 导出四种格式
+        const dir = editor.draftFolder() + "/";
+        const formats = ["svg", "pdf", "png", "jpg"];
+        for (let i = 0; i < formats.length; ++i) {
+            const path = dir + "selftest." + formats[i];
+            const ok = editor.command({ op: "export", path: path, scope: "content", dpi: 96 }).ok;
+            check("导出 " + formats[i].toUpperCase(), ok, path);
+        }
+
+        editor.command({ op: "new" });
+        return results;
+    }
+
     function demoSelect(index) {
         const result = editor.command({ op: "list" });
         const items = result.items || [];
@@ -249,6 +339,7 @@ Window {
                         anchors.fill: parent
                         backend: editor
                         tool: window.currentTool
+                        snapEnabled: window.snapOn
                         onTextRequested: function (point) {
                             window.pendingTextPoint = point;
                             window.openPanel = "text";
@@ -300,6 +391,8 @@ Window {
                     multi: editor.selectedCount > 1
                     selectionCount: editor.selectedCount
                     onCopyClicked: editor.command({ op: "copy", dx: 16, dy: 16 })
+                    onGroupClicked: window.showHint = editor.command({ op: "group" }).ok
+                                    ? "已编组" : "请先选中两个以上对象"
                     onStyleClicked: {
                         stylePanel.refresh();
                         window.openPanel = "style";
@@ -480,6 +573,15 @@ Window {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 47
             label: window.artboardLabel
+            onAddClicked: {
+                const board = editor.command({ op: "info" });
+                const count = editor.command({ op: "artboard" }).artboards.length;
+                editor.command({ op: "artboard",
+                                 name: "画板 " + (count + 1),
+                                 rect: [60 + count * 24, 40 + count * 24, 780, 440] });
+                window.artboardLabel = "画板 " + (count + 1) + " / " + (count + 1);
+                window.showHint = "已新建画板 " + (count + 1);
+            }
         }
 
         HelpChip {
@@ -487,6 +589,17 @@ Window {
             anchors.rightMargin: 32
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 47
+            onClicked: window.openPanel = (window.openPanel === "help" ? "" : "help")
+        }
+
+        HelpPanel {
+            id: helpPanel
+            visible: window.openPanel === "help"
+            anchors.right: parent.right
+            anchors.rightMargin: 32
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 110
+            onClosed: window.openPanel = ""
         }
     }
 

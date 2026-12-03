@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QFileInfo>
 #include <QJsonObject>
 #include <QObject>
 #include <QTimer>
@@ -49,6 +50,7 @@ public:
     Q_INVOKABLE bool exportFile(const QUrl &url, const QString &scope, int dpi);
     Q_INVOKABLE void newDocument();
     Q_INVOKABLE QUrl draftUrl() const;
+    Q_INVOKABLE QString draftFolder() const { return QFileInfo(draftPath()).absolutePath(); }
     Q_INVOKABLE bool restoreDraft();
     Q_INVOKABLE QStringList examples() const;
     Q_INVOKABLE bool openExample(const QString &name);

@@ -516,6 +516,7 @@ QVariantMap Backend::command(const QVariantMap &request)
             list.append(item.toJson(true).toVariantMap());
         return QVariantMap{{QStringLiteral("ok"), true},
                            {QStringLiteral("items"), list},
+                           {QStringLiteral("artboards"), m_document.artboards.toVariantList()},
                            {QStringLiteral("board"), QVariantMap{{QStringLiteral("w"), boardWidth()}, {QStringLiteral("h"), boardHeight()}}}};
     }
     if (op == QLatin1String("save")) {
@@ -551,6 +552,39 @@ QVariantMap Backend::command(const QVariantMap &request)
         emit documentMetaChanged();
         return finishOk(QStringLiteral("已新建"));
     }
+    if (op == QLatin1String("group") || op == QLatin1String("ungroup")) {
+        if (m_document.selection.isEmpty())
+            return QVariantMap{{QStringLiteral("ok"), false},
+                               {QStringLiteral("error"), QStringLiteral("请先选中对象")}};
+        const QStringList ids = op == QLatin1String("group")
+                                    ? m_document.groupSelected()
+                                    : QStringList{m_document.ungroupSelected()};
+        QVariantMap reply = finishOk(op == QLatin1String("group")
+                                         ? QStringLiteral("已编组 %1 个对象").arg(ids.size())
+                                         : QStringLiteral("已取消编组"));
+        reply[QStringLiteral("ids")] = ids;
+        return reply;
+    }
+    if (op == QLatin1String("artboard")) {
+        if (request.contains(QStringLiteral("rect"))) {
+            const QVariantList rect = request.value(QStringLiteral("rect")).toList();
+            if (rect.size() != 4)
+                return QVariantMap{{QStringLiteral("ok"), false},
+                                   {QStringLiteral("error"), QStringLiteral("rect 需要 4 个数值")}};
+            QJsonArray array;
+            for (const QVariant &value : rect)
+                array.append(value.toDouble());
+            const QString name = request.value(QStringLiteral("name"),
+                                               QStringLiteral("画板 %1").arg(m_document.artboards.size() + 1)).toString();
+            m_document.artboards.append(QJsonObject{{QStringLiteral("name"), name},
+                                                    {QStringLiteral("rect"), array}});
+            QVariantMap reply = finishOk(QStringLiteral("已新建 %1").arg(name));
+            reply[QStringLiteral("artboards")] = m_document.artboards.toVariantList();
+            return reply;
+        }
+        return QVariantMap{{QStringLiteral("ok"), true},
+                           {QStringLiteral("artboards"), m_document.artboards.toVariantList()}};
+    }
     if (op == QLatin1String("help")) {
         QVariantMap categories;
         const QMap<QString, QStringList> groups = componentGroups();
@@ -562,7 +596,7 @@ QVariantMap Backend::command(const QVariantMap &request)
             {QStringLiteral("application"), QStringLiteral("迹线 Trace")},
             {QStringLiteral("operations"), QStringLiteral(
                  "help list info get add update select remove batch undo redo layer align copy flip cut "
-                 "save open export new")},
+                 "group ungroup artboard save open export new")},
             {QStringLiteral("types"), QStringLiteral("path curve rect ellipse arrow text formula symbol")},
             {QStringLiteral("fields"), QStringLiteral(
                  "id type x y w h points quad text size font italic spacing stroke fill width flip z group "
