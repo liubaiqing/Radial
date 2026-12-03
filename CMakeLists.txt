@@ -8,7 +8,12 @@ set(CMAKE_AUTOMOC ON)
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Svg Network PrintSupport Concurrent)
 qt_standard_project_setup(REQUIRES 6.8)
 
-qt_add_executable(trace WIN32 src/main.cpp)
+qt_add_executable(trace WIN32
+    src/main.cpp
+    src/core/item.cpp
+    src/core/document.cpp
+    src/qmlapi/backend.cpp
+    src/qmlapi/boarditem.cpp)
 
 target_include_directories(trace PRIVATE src)
 target_compile_definitions(trace PRIVATE TRACE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")

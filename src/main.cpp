@@ -1,5 +1,6 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QFontDatabase>
@@ -8,6 +9,9 @@
 #include <QTimer>
 #include <QDir>
 #include <QDebug>
+
+#include "qmlapi/backend.h"
+#include "qmlapi/boarditem.h"
 
 namespace {
 
@@ -56,30 +60,24 @@ int main(int argc, char *argv[])
     g_source = QStringLiteral(TRACE_SOURCE_DIR);
 
     QString shotPath;
-    for (int i = 1; i + 1 < argc; ++i) {
-        if (QString::fromLocal8Bit(argv[i]) == QLatin1String("--shot"))
+    bool demo = false;
+    for (int i = 1; i < argc; ++i) {
+        const QString arg = QString::fromLocal8Bit(argv[i]);
+        if (arg == QLatin1String("--shot") && i + 1 < argc)
             shotPath = QString::fromLocal8Bit(argv[i + 1]);
+        else if (arg == QLatin1String("--demo"))
+            demo = true;
     }
 
     loadFonts();
-    const QStringList families = QFontDatabase::families();
-    QString uiFamily = QStringLiteral("Noto Sans SC");
-    if (!families.contains(uiFamily)) {
-        for (const QString &candidate : {QStringLiteral("Microsoft YaHei UI"),
-                                         QStringLiteral("Microsoft YaHei"),
-                                         QStringLiteral("SimHei")}) {
-            if (families.contains(candidate)) {
-                uiFamily = candidate;
-                break;
-            }
-        }
-        qInfo("回退界面字体：%s", qPrintable(uiFamily));
-    }
-    QFont base(uiFamily);
-    base.setPixelSize(14);
-    app.setFont(base);
+    trace::Backend backend;
+    if (demo)
+        backend.seedDemo();
+
+    qmlRegisterType<trace::BoardItem>("Trace", 1, 0, "Board");
 
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("editor"), &backend);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("Trace", "Main");

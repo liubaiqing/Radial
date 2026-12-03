@@ -18,7 +18,8 @@ Window {
     property string activeRing: ""
     property bool snapOn: false
     property bool gridOn: true
-    property bool hasSelection: true
+    property bool hasSelection: editor.hasSelection
+    property var pendingTextPoint: Qt.point(0, 0)
     property string documentName: "棱镜色散研究"
     property string documentTag: "插图 03"
     property string artboardLabel: "画板 1 / 1"
@@ -118,7 +119,16 @@ Window {
                     id: board
                     anchors.fill: parent
                     color: Theme.board
-                    // 后端接入后：BoardItem 覆盖在此矩形之上
+
+                    Board {
+                        id: boardItem
+                        anchors.fill: parent
+                        backend: editor
+                        tool: window.currentTool
+                        onTextRequested: function (point) {
+                            window.pendingTextPoint = point
+                        }
+                    }
                 }
 
                 // 画板名与尺寸

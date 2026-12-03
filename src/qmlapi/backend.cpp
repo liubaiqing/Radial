@@ -1,0 +1,556 @@
+#include "qmlapi/backend.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QPdfWriter>
+#include <QPageSize>
+#include <QSvgGenerator>
+#include <QtMath>
+
+#include "geometry/session_symbols.h"
+#include "geometry/textbook.h"
+
+namespace trace {
+
+namespace {
+
+void applyFields(Item &item, const QVariantMap &request)
+{
+    if (request.contains(QStringLiteral("x")))
+        item.pos.setX(request.value(QStringLiteral("x")).toDouble());
+    if (request.contains(QStringLiteral("y")))
+        item.pos.setY(request.value(QStringLiteral("y")).toDouble());
+    if (request.contains(QStringLiteral("w")))
+        item.w = request.value(QStringLiteral("w")).toDouble();
+    if (request.contains(QStringLiteral("h")))
+        item.h = request.value(QStringLiteral("h")).toDouble();
+    if (request.contains(QStringLiteral("points"))) {
+        item.points.clear();
+        for (const QVariant &value : request.value(QStringLiteral("points")).toList()) {
+            const QVariantList pair = value.toList();
+            if (pair.size() == 2)
+                item.points.append(QPointF(pair.at(0).toDouble(), pair.at(1).toDouble()));
+        }
+    }
+    if (request.contains(QStringLiteral("quad"))) {
+        const QVariantList pair = request.value(QStringLiteral("quad")).toList();
+        if (pair.size() == 2)
+            item.ctrl = QPointF(pair.at(0).toDouble(), pair.at(1).toDouble());
+    }
+    if (request.contains(QStringLiteral("text")))
+        item.text = request.value(QStringLiteral("text")).toString();
+    if (request.contains(QStringLiteral("size"))) {
+        const double value = request.value(QStringLiteral("size")).toDouble();
+        if (item.kind == Kind::Text || item.kind == Kind::Formula)
+            item.fontSize = value;
+        else
+            item.size = value;
+    }
+    if (request.contains(QStringLiteral("font")))
+        item.fontKey = request.value(QStringLiteral("font")).toString();
+    if (request.contains(QStringLiteral("italic")))
+        item.italic = request.value(QStringLiteral("italic")).toBool();
+    if (request.contains(QStringLiteral("spacing")))
+        item.spacing = request.value(QStringLiteral("spacing")).toDouble();
+    if (request.contains(QStringLiteral("stroke")))
+        item.stroke = QColor(request.value(QStringLiteral("stroke")).toString());
+    if (request.contains(QStringLiteral("fill"))) {
+        const QString fill = request.value(QStringLiteral("fill")).toString();
+        item.fill = (fill.isEmpty() || fill == QLatin1String("none")) ? QColor(Qt::transparent) : QColor(fill);
+    }
+    if (request.contains(QStringLiteral("width")))
+        item.width = qBound(0.0, request.value(QStringLiteral("width")).toDouble(), 40.0);
+    if (request.contains(QStringLiteral("flip")))
+        item.flipX = request.value(QStringLiteral("flip")).toBool();
+    if (request.contains(QStringLiteral("z")))
+        item.z = request.value(QStringLiteral("z")).toInt();
+    if (request.contains(QStringLiteral("group")))
+        item.group = request.value(QStringLiteral("group")).toString();
+    if (request.contains(QStringLiteral("startId")))
+        item.startId = request.value(QStringLiteral("startId")).toString();
+    if (request.contains(QStringLiteral("endId")))
+        item.endId = request.value(QStringLiteral("endId")).toString();
+}
+
+QString prettyColor(const QColor &color)
+{
+    return color.alpha() == 0 ? QStringLiteral("无") : color.name(QColor::HexRgb).toUpper();
+}
+
+} // namespace
+
+Backend::Backend(QObject *parent)
+    : QObject(parent)
+{
+    m_document.resetHistory();
+}
+
+void Backend::setHint(const QString &hint)
+{
+    if (m_hint == hint)
+        return;
+    m_hint = hint;
+    emit hintChanged();
+}
+
+QString Backend::selectionLabel() const
+{
+    const int count = m_document.selection.size();
+    if (count == 0)
+        return QStringLiteral("未选择对象");
+    if (count > 1)
+        return QStringLiteral("%1 个图形").arg(count);
+    for (const Item &item : m_document.items)
+        if (item.selected)
+            return item.label();
+    return QStringLiteral("未选择对象");
+}
+
+QString Backend::selectionSize() const
+{
+    if (m_document.selection.isEmpty())
+        return QString();
+    const QRectF box = m_document.selectionBounds();
+    return QStringLiteral("%1 × %2 px").arg(qRound(box.width())).arg(qRound(box.height()));
+}
+
+QString Backend::selectionStroke() const
+{
+    for (const Item &item : m_document.items)
+        if (item.selected)
+            return prettyColor(item.stroke);
+    return QString();
+}
+
+QString Backend::selectionFill() const
+{
+    for (const Item &item : m_document.items)
+        if (item.selected)
+            return prettyColor(item.fill);
+    return QString();
+}
+
+QVariantMap Backend::finishOk(const QString &hint)
+{
+    if (!hint.isEmpty())
+        setHint(hint);
+    m_document.refreshZ();
+    emit changed();
+    return QVariantMap{{QStringLiteral("ok"), true}};
+}
+
+QVariantMap Backend::applyAdd(const QVariantMap &request, bool takeSnapshot)
+{
+    const QString type = request.value(QStringLiteral("type")).toString();
+    Item item;
+    if (masters().contains(type) || isSessionSymbol(type)) {
+        item.kind = Kind::Symbol;
+        item.symbol = type;
+    } else if (request.contains(QStringLiteral("symbol"))) {
+        item.kind = Kind::Symbol;
+        item.symbol = request.value(QStringLiteral("symbol")).toString();
+    } else {
+        item.kind = kindFromName(type);
+    }
+    if (item.kind == Kind::Symbol && item.symbol.isEmpty())
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("缺少元件名")}};
+
+    item.id = request.value(QStringLiteral("id")).toString();
+    if (!item.id.isEmpty() && m_document.find(item.id))
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("重复的对象 ID")}};
+
+    if (item.kind == Kind::Text || item.kind == Kind::Formula)
+        item.stroke = QColor(QStringLiteral("#233454"));
+    if (item.kind == Kind::Rect || item.kind == Kind::Ellipse)
+        item.fill = QColor(QStringLiteral("#E8DEF9"));
+
+    applyFields(item, request);
+    if (takeSnapshot)
+        m_document.snapshot();
+    Item &created = m_document.add(item);
+    m_document.setSelection({created.id});
+    return QVariantMap{{QStringLiteral("ok"), true},
+                       {QStringLiteral("id"), created.id}};
+}
+
+QVariantMap Backend::applyUpdate(const QVariantMap &request)
+{
+    const QString id = request.value(QStringLiteral("id")).toString();
+    Item *item = m_document.find(id);
+    if (!item)
+        return QVariantMap{{QStringLiteral("ok"), false},
+                           {QStringLiteral("error"), QStringLiteral("未知对象 ID：%1").arg(id)}};
+    m_document.snapshot();
+    applyFields(*item, request);
+    return QVariantMap{{QStringLiteral("ok"), true}};
+}
+
+QVariantMap Backend::command(const QVariantMap &request)
+{
+    const QString op = request.value(QStringLiteral("op")).toString();
+
+    if (op == QLatin1String("batch")) {
+        const QJsonArray commands = QJsonDocument::fromVariant(request.value(QStringLiteral("commands"))).array();
+        if (commands.isEmpty())
+            return QVariantMap{{QStringLiteral("ok"), false},
+                               {QStringLiteral("error"), QStringLiteral("缺少批量命令")}};
+        m_document.snapshot();
+        QVariantList results;
+        int index = 0;
+        for (const QJsonValue &value : commands) {
+            const QVariantMap sub = value.toObject().toVariantMap();
+            const QVariantMap result = command(sub);
+            if (!result.value(QStringLiteral("ok")).toBool()) {
+                m_document.undo();
+                QVariantMap failure = result;
+                failure[QStringLiteral("index")] = index;
+                emit changed();
+                return failure;
+            }
+            results.append(result);
+            ++index;
+        }
+        return finishOk(QStringLiteral("已应用 %1 条编辑").arg(commands.size()));
+    }
+
+    if (op == QLatin1String("add")) {
+        const QVariantMap result = applyAdd(request, true);
+        if (!result.value(QStringLiteral("ok")).toBool())
+            return result;
+        return finishOk(QStringLiteral("已添加 %1").arg(result.value(QStringLiteral("id")).toString()));
+    }
+    if (op == QLatin1String("select")) {
+        const QStringList ids = request.value(QStringLiteral("ids")).toStringList();
+        if (request.value(QStringLiteral("clear")).toBool())
+            m_document.clearSelection();
+        if (!ids.isEmpty())
+            m_document.setSelection(ids);
+        else if (request.contains(QStringLiteral("id")))
+            m_document.setSelection({request.value(QStringLiteral("id")).toString()});
+        emit changed();
+        return QVariantMap{{QStringLiteral("ok"), true}};
+    }
+    if (op == QLatin1String("update")) {
+        const QVariantMap result = applyUpdate(request);
+        if (!result.value(QStringLiteral("ok")).toBool())
+            return result;
+        return finishOk(QStringLiteral("已修改"));
+    }
+    if (op == QLatin1String("remove")) {
+        m_document.snapshot();
+        for (const QString &id : request.value(QStringLiteral("ids")).toStringList())
+            m_document.remove(id);
+        if (request.contains(QStringLiteral("id")))
+            m_document.remove(request.value(QStringLiteral("id")).toString());
+        return finishOk(QStringLiteral("已删除"));
+    }
+    if (op == QLatin1String("undo")) {
+        if (m_document.undo()) {
+            emit changed();
+            return QVariantMap{{QStringLiteral("ok"), true}};
+        }
+        return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("没有可撤销的操作")}};
+    }
+    if (op == QLatin1String("redo")) {
+        if (m_document.redo()) {
+            emit changed();
+            return QVariantMap{{QStringLiteral("ok"), true}};
+        }
+        return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("没有可重做的操作")}};
+    }
+    if (op == QLatin1String("layer")) {
+        const QString mode = request.value(QStringLiteral("mode")).toString();
+        const QStringList ids = request.value(QStringLiteral("ids")).toStringList();
+        m_document.snapshot();
+        if (mode == QLatin1String("front"))
+            m_document.moveToTop(ids);
+        else if (mode == QLatin1String("back"))
+            m_document.moveToBottom(ids);
+        else if (mode == QLatin1String("up"))
+            m_document.raise(ids);
+        else
+            m_document.lower(ids);
+        return finishOk(QStringLiteral("已调整叠放顺序"));
+    }
+    if (op == QLatin1String("align")) {
+        const QString axis = request.value(QStringLiteral("axis"), QStringLiteral("left")).toString();
+        const bool center = axis == QLatin1String("center");
+        const QRectF box = m_document.selectionBounds();
+        m_document.snapshot();
+        for (Item &item : m_document.items) {
+            if (!item.selected)
+                continue;
+            const QRectF bounds = item.selectionBounds();
+            const double target = center ? m_document.board.center().x() : m_document.board.left();
+            const double delta = center ? target - bounds.center().x() : target - bounds.left();
+            item.pos.setX(item.pos.x() + delta);
+        }
+        Q_UNUSED(box)
+        return finishOk(QStringLiteral("已对齐"));
+    }
+    if (op == QLatin1String("copy")) {
+        const double dx = request.value(QStringLiteral("dx"), 16).toDouble();
+        const double dy = request.value(QStringLiteral("dy"), 16).toDouble();
+        QVector<Item> copies;
+        for (const Item &item : m_document.items) {
+            if (!item.selected)
+                continue;
+            Item copy = item;
+            copy.id = m_document.nextId();
+            copy.pos += QPointF(dx, dy);
+            copy.selected = false;
+            copies.append(copy);
+        }
+        if (copies.isEmpty())
+            return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("没有选中对象")}};
+        m_document.snapshot();
+        QVector<QString> ids;
+        for (const Item &copy : copies)
+            ids.append(m_document.add(copy).id);
+        m_document.setSelection(ids);
+        return finishOk(QStringLiteral("已复制 %1 个图形").arg(ids.size()));
+    }
+    if (op == QLatin1String("flip")) {
+        const QRectF box = m_document.selectionBounds();
+        m_document.snapshot();
+        for (Item &item : m_document.items) {
+            if (!item.selected)
+                continue;
+            const QRectF bounds = item.selectionBounds();
+            const double mirrored = box.left() + box.width() - (bounds.left() - box.left()) - bounds.width();
+            item.flipX = !item.flipX;
+            item.pos.setX(item.pos.x() + (mirrored - bounds.left()));
+        }
+        return finishOk(QStringLiteral("已水平翻转"));
+    }
+    if (op == QLatin1String("list")) {
+        QVariantList list;
+        for (const Item &item : m_document.items)
+            list.append(item.toJson(true).toVariantMap());
+        return QVariantMap{{QStringLiteral("ok"), true},
+                           {QStringLiteral("items"), list},
+                           {QStringLiteral("board"), QVariantMap{{QStringLiteral("w"), boardWidth()}, {QStringLiteral("h"), boardHeight()}}}};
+    }
+    if (op == QLatin1String("save")) {
+        const QString path = request.value(QStringLiteral("path")).toString();
+        if (!saveTo(path))
+            return QVariantMap{{QStringLiteral("ok"), false},
+                               {QStringLiteral("error"), QStringLiteral("保存失败：%1").arg(path)}};
+        m_documentName = QFileInfo(path).completeBaseName();
+        emit documentMetaChanged();
+        return finishOk(QStringLiteral("已保存"));
+    }
+    if (op == QLatin1String("open")) {
+        const QString path = request.value(QStringLiteral("path")).toString();
+        if (!openFrom(path))
+            return QVariantMap{{QStringLiteral("ok"), false},
+                               {QStringLiteral("error"), QStringLiteral("打开失败：%1").arg(path)}};
+        m_documentName = QFileInfo(path).completeBaseName();
+        emit documentMetaChanged();
+        return finishOk(QStringLiteral("已打开"));
+    }
+    if (op == QLatin1String("export")) {
+        const QString path = request.value(QStringLiteral("path")).toString();
+        const QString scope = request.value(QStringLiteral("scope"), QStringLiteral("all")).toString();
+        const int dpi = request.value(QStringLiteral("dpi"), 96).toInt();
+        if (!exportTo(path, scope, dpi, false))
+            return QVariantMap{{QStringLiteral("ok"), false},
+                               {QStringLiteral("error"), QStringLiteral("导出失败：%1").arg(path)}};
+        return finishOk(QStringLiteral("已导出"));
+    }
+    if (op == QLatin1String("new")) {
+        m_document = Document();
+        m_documentName = QStringLiteral("未命名研究");
+        emit documentMetaChanged();
+        return finishOk(QStringLiteral("已新建"));
+    }
+    if (op == QLatin1String("info")) {
+        return QVariantMap{{QStringLiteral("ok"), true},
+                           {QStringLiteral("count"), itemCount()},
+                           {QStringLiteral("board"), QVariantMap{{QStringLiteral("w"), boardWidth()}, {QStringLiteral("h"), boardHeight()}}}};
+    }
+
+    return QVariantMap{{QStringLiteral("ok"), false},
+                       {QStringLiteral("error"), QStringLiteral("未知操作：%1").arg(op)}};
+}
+
+QVariantList Backend::searchComponents(const QString &query) const
+{
+    QVariantList result;
+    const QMap<QString, QStringList> groups = componentGroups();
+    const QString needle = query.trimmed();
+    for (const QString &name : sessionSymbolNames()) {
+        if (needle.isEmpty() || name.contains(needle, Qt::CaseInsensitive)
+            || QStringLiteral("常用").contains(needle))
+            result.append(QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("group"), QStringLiteral("常用")}});
+    }
+    for (auto it = groups.begin(); it != groups.end(); ++it) {
+        for (const QString &name : it.value()) {
+            if (!needle.isEmpty()
+                && !name.contains(needle, Qt::CaseInsensitive)
+                && !it.key().contains(needle, Qt::CaseInsensitive))
+                continue;
+            result.append(QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("group"), it.key()}});
+        }
+    }
+    return result;
+}
+
+QVariantMap Backend::componentCatalog() const
+{
+    QVariantMap catalog;
+    const QMap<QString, QStringList> groups = componentGroups();
+    for (auto it = groups.begin(); it != groups.end(); ++it)
+        catalog.insert(it.key(), it.value());
+    return catalog;
+}
+
+void Backend::undo()
+{
+    command(QVariantMap{{QStringLiteral("op"), QStringLiteral("undo")}});
+}
+
+void Backend::redo()
+{
+    command(QVariantMap{{QStringLiteral("op"), QStringLiteral("redo")}});
+}
+
+bool Backend::saveTo(const QString &path)
+{
+    const QJsonDocument document(m_document.toJson(false));
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    return file.write(document.toJson(QJsonDocument::Indented)) > 0;
+}
+
+bool Backend::openFrom(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+    if (!document.isObject())
+        return false;
+    m_document.fromJson(document.object());
+    m_document.resetHistory();
+    emit changed();
+    return true;
+}
+
+bool Backend::exportTo(const QString &path, const QString &scope, int dpi, bool transparentBackground)
+{
+    QRectF bounds = m_document.board;
+    if (scope == QLatin1String("selection")) {
+        bounds = m_document.selectionBounds();
+        if (bounds.isNull())
+            return false;
+    } else if (scope == QLatin1String("content")) {
+        bounds = QRectF();
+        for (const Item &item : m_document.items) {
+            const QRectF itemBounds = item.selectionBounds();
+            bounds = bounds.isNull() ? itemBounds : bounds.united(itemBounds);
+        }
+        if (bounds.isNull())
+            return false;
+        bounds = bounds.adjusted(-8, -8, 8, 8);
+    }
+
+    const QFileInfo info(path);
+    info.dir().mkpath(QStringLiteral("."));
+    const QString suffix = info.suffix().toLower();
+
+    QPainter painter;
+    if (suffix == QLatin1String("svg")) {
+        QSvgGenerator generator;
+        generator.setFileName(path);
+        generator.setSize(bounds.size().toSize());
+        generator.setViewBox(QRect(QPoint(0, 0), bounds.size().toSize()));
+        generator.setResolution(96);
+        generator.setTitle(m_documentName);
+        if (!painter.begin(&generator))
+            return false;
+        painter.fillRect(QRectF(QPointF(0, 0), bounds.size()), Qt::white);
+        painter.translate(-bounds.topLeft());
+        m_document.paint(&painter, false);
+        painter.end();
+        return true;
+    }
+
+    if (suffix == QLatin1String("pdf")) {
+        QPdfWriter writer(path);
+        writer.setResolution(96);
+        writer.setPageSize(QPageSize(bounds.size() * 72.0 / 96.0, QPageSize::Point));
+        writer.setPageMargins(QMarginsF());
+        if (!painter.begin(&writer))
+            return false;
+        painter.fillRect(QRectF(QPointF(0, 0), bounds.size()), Qt::white);
+        painter.scale(96.0 / 72.0, 96.0 / 72.0);
+        painter.translate(-bounds.topLeft());
+        m_document.paint(&painter, false);
+        painter.end();
+        return true;
+    }
+
+    const double scale = dpi / 96.0;
+    QImage image((bounds.size() * scale).toSize(), QImage::Format_ARGB32_Premultiplied);
+    image.setDotsPerMeterX(qRound(dpi / 0.0254));
+    image.setDotsPerMeterY(qRound(dpi / 0.0254));
+    image.fill(transparentBackground ? Qt::transparent : Qt::white);
+    if (!painter.begin(&image))
+        return false;
+    painter.scale(scale, scale);
+    painter.translate(-bounds.topLeft());
+    m_document.paint(&painter, false);
+    painter.end();
+    return image.save(path, suffix == QLatin1String("jpg") ? "JPG" : "PNG");
+}
+
+void Backend::seedDemo()
+{
+    m_document = Document();
+    m_document.snapshot();
+
+    Item title;
+    title.kind = Kind::Text;
+    title.text = QStringLiteral("Dispersion of light");
+    title.pos = QPointF(42, 60);
+    title.fontKey = QStringLiteral("serif");
+    title.fontSize = 54;
+    title.stroke = QColor(QStringLiteral("#233454"));
+    m_document.add(title);
+
+    Item prism;
+    prism.kind = Kind::Symbol;
+    prism.symbol = QStringLiteral("三棱镜");
+    prism.pos = QPointF(335, 150);
+    prism.size = 4.5;
+    prism.stroke = QColor(QStringLiteral("#344763"));
+    prism.width = 1.7;
+    prism.fill = QColor(QStringLiteral("#D6EBF4"));
+    m_document.add(prism);
+
+    for (int i = 0; i < 6; ++i) {
+        Item beam;
+        beam.kind = Kind::Arrow;
+        beam.points = QPolygonF{QPointF(0, 0), QPointF(300, 27.0 + i * 22.0)};
+        beam.pos = QPointF(502, 269);
+        beam.stroke = QColor(QStringList{QStringLiteral("#8250CE"), QStringLiteral("#2696E3"),
+                                        QStringLiteral("#23BE8A"), QStringLiteral("#F4CC22"),
+                                        QStringLiteral("#FF8F25"), QStringLiteral("#F24454")}.at(i));
+        beam.width = 6;
+        m_document.add(beam);
+    }
+    m_document.clearSelection();
+    m_document.resetHistory();
+    setHint(QStringLiteral("已载入棱镜色散示例"));
+    emit changed();
+}
+
+} // namespace trace
