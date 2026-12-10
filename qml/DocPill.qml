@@ -12,11 +12,12 @@ Card {
     signal menuClicked()
     signal undoClicked()
     signal redoClicked()
+    signal deleteClicked()
 
+    property bool menuOpen: false
     property bool canUndo: false
     property bool canRedo: false
-    property string documentName: "未命名研究"
-    property string documentTag: "插图 01"
+    property string documentName: "未命名工程"
 
     RowLayout {
         anchors.fill: parent
@@ -33,26 +34,33 @@ Card {
             Icon { anchors.centerIn: parent; width: 20; height: 20; name: "spline"; color: "#FFFFFF"; weight: 2 }
         }
 
-        IconButton { Layout.alignment: Qt.AlignVCenter; icon: "menu"; iconSize: 19; onClicked: root.menuClicked() }
+        IconButton { Layout.alignment: Qt.AlignVCenter; icon: "menu"; iconSize: 19; selected: root.menuOpen; onClicked: root.menuClicked() }
 
         Sep { Layout.alignment: Qt.AlignVCenter }
 
-        RowLayout {
+        Text {
             Layout.alignment: Qt.AlignVCenter
             Layout.fillWidth: true
-            spacing: 8
-            Text {
-                Layout.alignment: Qt.AlignVCenter
-                text: root.documentName
-                font.family: Theme.sans
-                font.pixelSize: 13
-                font.weight: Font.DemiBold
-                color: "#3D3554"
-            }
-            Text { Layout.alignment: Qt.AlignVCenter; text: "/"; font.family: Theme.sans; font.pixelSize: 13; color: "#A99EBD" }
-            Text { Layout.alignment: Qt.AlignVCenter; text: root.documentTag; font.family: Theme.sans; font.pixelSize: 13; color: "#645E75" }
-            Icon { Layout.alignment: Qt.AlignVCenter; Layout.preferredWidth: 14; Layout.preferredHeight: 14; name: "chevron-down"; color: "#8E86A3"; weight: 2 }
-            Item { Layout.fillWidth: true; Layout.preferredHeight: 1 }
+            Layout.leftMargin: 7
+            text: root.documentName
+            elide: Text.ElideMiddle
+            font.family: Theme.sans
+            font.pixelSize: 13
+            font.weight: Font.DemiBold
+            color: Theme.ink
+        }
+        IconButton {
+            objectName: "deleteProjectButton"
+            Layout.alignment: Qt.AlignVCenter
+            icon: "trash"
+            iconSize: 17
+            iconColor: Theme.danger
+            hoverColor: Theme.dangerTint
+            tip: "删除工程"
+            Accessible.role: Accessible.Button
+            Accessible.name: tip
+            Accessible.onPressAction: root.deleteClicked()
+            onClicked: root.deleteClicked()
         }
 
         Sep { Layout.alignment: Qt.AlignVCenter }

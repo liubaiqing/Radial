@@ -26,6 +26,7 @@ signals:
 
 private:
     explicit FormulaService(QObject *parent = nullptr);
+    ~FormulaService() override;
     void drain();
 
     QProcess m_process;

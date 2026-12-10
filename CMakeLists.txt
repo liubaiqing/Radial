@@ -12,6 +12,7 @@ qt_add_executable(trace WIN32
     src/main.cpp
     src/core/item.cpp
     src/core/document.cpp
+    src/core/documentlayers.cpp
     src/qmlapi/backend.cpp
     src/qmlapi/boarditem.cpp
     src/cli/server.cpp
@@ -32,6 +33,11 @@ qt_add_qml_module(trace
     VERSION 1.0
     RESOURCE_PREFIX /qt/qml
     QML_FILES
+        qml/TraceDialog.qml
+        qml/PreferencesDialog.qml
+        qml/NumberField.qml
+        qml/NumericInput.qml
+        qml/PreferenceSwitch.qml
         qml/Main.qml
         qml/Theme.qml
         qml/Icon.qml
@@ -48,18 +54,23 @@ qt_add_qml_module(trace
         qml/KeysPanel.qml
         qml/ToolDock.qml
         qml/PageTag.qml
-        qml/HelpChip.qml
         qml/AttrBar.qml
         qml/Ring.qml
         qml/SubjectBar.qml
         qml/RingHost.qml
         qml/TextPanel.qml
         qml/LayersPanel.qml
+        qml/ColorPicker.qml
+        qml/StrokeButtons.qml
+        qml/StrokeEditor.qml
         qml/StylePanel.qml
         qml/FileMenu.qml
+        qml/ObjectMenu.qml
+        qml/TraceMenu.qml
+        qml/MenuEntry.qml
+        qml/MenuRule.qml
         qml/ExportMenu.qml
-        qml/SearchPanel.qml
-        qml/HelpPanel.qml)
+        qml/SearchPanel.qml)
 
 set_target_properties(trace PROPERTIES
     OUTPUT_NAME "Trace"

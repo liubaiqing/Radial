@@ -1,0 +1,635 @@
+{
+  "version": 2,
+  "board": {
+    "w": 920,
+    "h": 604
+  },
+  "items": [
+    {
+      "type": "text",
+      "x": 58,
+      "y": 34,
+      "text": "FIG. 03        ───────       GEOMETRICAL OPTICS",
+      "size": 14,
+      "font": "mono",
+      "stroke": "#233454",
+      "italic": false
+    },
+    {
+      "type": "text",
+      "x": 747,
+      "y": 36,
+      "text": "PRISM    /   01",
+      "size": 12,
+      "font": "mono",
+      "stroke": "#233454",
+      "italic": false
+    },
+    {
+      "type": "text",
+      "x": 56,
+      "y": 59,
+      "text": "Dispersion of light",
+      "size": 56,
+      "font": "serif",
+      "stroke": "#233454",
+      "italic": false
+    },
+    {
+      "type": "path",
+      "x": 113,
+      "y": 303,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          317,
+          0
+        ],
+        [
+          414,
+          14
+        ],
+        [
+          308,
+          18
+        ],
+        [
+          0,
+          18
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "stroke": "#233454",
+      "width": 1
+    },
+    {
+      "type": "path",
+      "x": 113,
+      "y": 297,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          30
+        ]
+      ],
+      "stroke": "#233454",
+      "width": 5
+    },
+    {
+      "type": "path",
+      "x": 520,
+      "y": 312,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          290,
+          19
+        ],
+        [
+          290,
+          29
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "stroke": "#F24454",
+      "width": 0.4,
+      "fill": "#F24454"
+    },
+    {
+      "type": "path",
+      "x": 755,
+      "y": 557,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          38,
+          0
+        ],
+        [
+          38,
+          8
+        ],
+        [
+          0,
+          8
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "stroke": "#F24454",
+      "width": 0.5,
+      "fill": "#F24454"
+    },
+    {
+      "type": "path",
+      "x": 520,
+      "y": 313,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          290,
+          45
+        ],
+        [
+          290,
+          55
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "stroke": "#FF8F25",
+      "width": 0.4,
+      "fill": "#FF8F25"
+    },
+    {
+      "type": "path",
+      "x": 716,
+      "y": 557,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          38,
+          0
+        ],
+        [
+          38,
+          8
+        ],
+        [
+          0,
+          8
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "stroke": "#FF8F25",
+      "width": 0.5,
+      "fill": "#FF8F25"
+    },
+    {
+      "type": "path",
+      "x": 520,
+      "y": 314,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          290,
+          71
+        ],
+        [
+          290,
+          81
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "stroke": "#F4CC22",
+      "width": 0.4,
+      "fill": "#F4CC22"
+    },
+    {
+      "type": "path",
+      "x": 677,
+      "y": 557,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          38,
+          0
+        ],
+        [
+          38,
+          8
+        ],
+        [
+          0,
+          8
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "stroke": "#F4CC22",
+      "width": 0.5,
+      "fill": "#F4CC22"
+    },
+    {
+      "type": "path",
+      "x": 520,
+      "y": 315,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          290,
+          97
+        ],
+        [
+          290,
+          107
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "stroke": "#23BE8A",
+      "width": 0.4,
+      "fill": "#23BE8A"
+    },
+    {
+      "type": "path",
+      "x": 638,
+      "y": 557,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          38,
+          0
+        ],
+        [
+          38,
+          8
+        ],
+        [
+          0,
+          8
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "stroke": "#23BE8A",
+      "width": 0.5,
+      "fill": "#23BE8A"
+    },
+    {
+      "type": "path",
+      "x": 520,
+      "y": 316,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          290,
+          123
+        ],
+        [
+          290,
+          133
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "stroke": "#2696E3",
+      "width": 0.4,
+      "fill": "#2696E3"
+    },
+    {
+      "type": "path",
+      "x": 599,
+      "y": 557,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          38,
+          0
+        ],
+        [
+          38,
+          8
+        ],
+        [
+          0,
+          8
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "stroke": "#2696E3",
+      "width": 0.5,
+      "fill": "#2696E3"
+    },
+    {
+      "type": "path",
+      "x": 520,
+      "y": 317,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          290,
+          149
+        ],
+        [
+          290,
+          159
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "stroke": "#8250CE",
+      "width": 0.4,
+      "fill": "#8250CE"
+    },
+    {
+      "type": "path",
+      "x": 560,
+      "y": 557,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          38,
+          0
+        ],
+        [
+          38,
+          8
+        ],
+        [
+          0,
+          8
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "stroke": "#8250CE",
+      "width": 0.5,
+      "fill": "#8250CE"
+    },
+    {
+      "type": "path",
+      "x": 407,
+      "y": 391,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          107,
+          -236
+        ],
+        [
+          216,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "stroke": "#294861",
+      "width": 1.3,
+      "fill": "#66D9EFF7",
+      "group": "prism"
+    },
+    {
+      "type": "path",
+      "x": 465,
+      "y": 184,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          49,
+          -29
+        ],
+        [
+          158,
+          207
+        ],
+        [
+          109,
+          236
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "stroke": "#294861",
+      "width": 1.3,
+      "fill": "#85CFEAF4",
+      "group": "prism"
+    },
+    {
+      "type": "path",
+      "x": 358,
+      "y": 420,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          107,
+          -236
+        ],
+        [
+          216,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "stroke": "#294861",
+      "width": 1.3,
+      "fill": "#96E9F8FC",
+      "group": "prism"
+    },
+    {
+      "type": "path",
+      "x": 358,
+      "y": 420,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          49,
+          -29
+        ]
+      ],
+      "stroke": "#294861",
+      "width": 1.3,
+      "group": "prism"
+    },
+    {
+      "type": "text",
+      "x": 110,
+      "y": 261,
+      "text": "White light",
+      "size": 20,
+      "font": "sans",
+      "stroke": "#233454",
+      "italic": true
+    },
+    {
+      "type": "text",
+      "x": 111,
+      "y": 336,
+      "text": "INCIDENT BEAM",
+      "size": 11,
+      "font": "mono",
+      "stroke": "#233454",
+      "italic": false
+    },
+    {
+      "type": "text",
+      "x": 457,
+      "y": 337,
+      "text": "n",
+      "size": 31,
+      "font": "serif",
+      "stroke": "#233454",
+      "italic": true
+    },
+    {
+      "type": "text",
+      "x": 417,
+      "y": 441,
+      "text": "Glass prism",
+      "size": 20,
+      "font": "sans",
+      "stroke": "#233454",
+      "italic": true
+    },
+    {
+      "type": "text",
+      "x": 788,
+      "y": 292,
+      "text": "Red",
+      "size": 18,
+      "font": "sans",
+      "stroke": "#B93447",
+      "italic": true
+    },
+    {
+      "type": "text",
+      "x": 769,
+      "y": 487,
+      "text": "Violet",
+      "size": 18,
+      "font": "sans",
+      "stroke": "#6541CB",
+      "italic": true
+    },
+    {
+      "type": "path",
+      "x": 57,
+      "y": 535,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          806,
+          0
+        ]
+      ],
+      "stroke": "#CCD4E3",
+      "width": 1
+    },
+    {
+      "type": "text",
+      "x": 57,
+      "y": 552,
+      "text": "VISIBLE SPECTRUM",
+      "size": 13,
+      "font": "mono",
+      "stroke": "#233454",
+      "italic": false
+    },
+    {
+      "type": "text",
+      "x": 490,
+      "y": 553,
+      "text": "400 nm",
+      "size": 12,
+      "font": "mono",
+      "stroke": "#233454",
+      "italic": false
+    },
+    {
+      "type": "text",
+      "x": 818,
+      "y": 553,
+      "text": "700 nm",
+      "size": 12,
+      "font": "mono",
+      "stroke": "#233454",
+      "italic": false
+    }
+  ]
+}

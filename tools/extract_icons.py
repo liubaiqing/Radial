@@ -11,6 +11,9 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "docs/design/随手环-R键交互原型.html"
+LAYER_SOURCE = ROOT / "docs/design/图层与全窗口画布原型.html"
+LAYER_ICONS = {"sidebar-hide", "sidebar-show", "lock", "unlock", "eye", "eye-off",
+               "expand-all", "collapse-all", "folder", "folder-open", "grip"}
 OUTPUT = ROOT / "qml/IconData.js"
 
 
@@ -48,6 +51,13 @@ def polygon(points, close):
 
 
 EXTRA = {
+    "trash": "M3 6h18M5 6l1 14h12l1-14M9 6V4h6v2M10 10v6M14 10v6",
+    "file": "M6 3h8l4 4v14H6z M14 3v5h4",
+    "file-plus": "M6 3h8l4 4v14H6z M14 3v5h4 M9 14h6 M12 11v6",
+    "folder-open": "M3 19V6a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v3 M3 19l3-8h15l-3 8z",
+    "clock": "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z M12 7v5l3 2",
+    "save": "M4 4h13l3 3v13H4z M8 4v6h8V4 M8 20v-6h8v6",
+    "save-as": "M15 20H4V4h13l3 3v4 M8 4v6h8V4 M8 20v-6h5 M16 15l4 3-4 3 M20 18h-6",
     "menu": "M4 6h16M4 12h16M4 18h16",
     "chevron-down": "m6 9 6 6 6-6",
     "x": "M18 6 6 18M6 6l12 12",
@@ -74,11 +84,12 @@ def attrs(chunk):
     return {k: v for k, v in re.findall(r'([a-zA-Z-]+)="([^"]*)"', chunk)}
 
 
-def main():
-    html = SOURCE.read_text(encoding="utf-8")
-    icons = dict(EXTRA)
-    for symbol in re.finditer(r'<symbol id="i-([^"]+)"[^>]*>(.*?)</symbol>', html, re.S):
+def collect(icons, source, prefix, names=None):
+    html = source.read_text(encoding="utf-8")
+    for symbol in re.finditer(r'<symbol id="' + prefix + r'([^"]+)"[^>]*>(.*?)</symbol>', html, re.S):
         name, body = symbol.group(1), symbol.group(2)
+        if names is not None and name not in names:
+            continue
         parts = []
         for tag in re.finditer(r"<(path|circle|rect|line|polyline|polygon)\b([^>]*)>", body):
             convert = CONVERTERS.get(tag.group(1))
@@ -89,9 +100,16 @@ def main():
                 parts.append(data)
         if parts:
             icons[name] = " ".join(parts)
+
+
+def main():
+    icons = dict(EXTRA)
+    icons["chevron-right"] = "m9 6 6 6-6 6"
+    collect(icons, SOURCE, "i-")
+    collect(icons, LAYER_SOURCE, "", LAYER_ICONS)
     OUTPUT.write_text(
         ".pragma library\n"
-        "// 由 tools/extract_icons.py 生成，勿手改。来源：docs/design/随手环-R键交互原型.html（Lucide，ISC/MIT）\n"
+        "// 由 tools/extract_icons.py 生成。来源：docs/design 中的随手环与图层原型。\n"
         "var IconData = " + json.dumps(icons, ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8")
     print(f"exported {len(icons)} icons -> {OUTPUT.relative_to(ROOT)}")

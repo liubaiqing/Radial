@@ -1,7 +1,11 @@
+#include <QSaveFile>
 #include "qmlapi/backend.h"
 
+#include <QDateTime>
 #include <QDir>
+#include <QRegularExpression>
 #include <QFile>
+#include <utility>
 #include <QFileInfo>
 #include <QImage>
 #include <QJsonArray>
@@ -26,8 +30,46 @@ namespace trace {
 
 namespace {
 
+bool applyStrokeFields(QJsonObject &style,const QVariantMap &fields)
+{
+    for (auto it=fields.begin();it!=fields.end();++it) {
+        const auto &key=it.key();
+        if (key=="stroke") {
+            const QColor color(it.value().toString());
+            if (!color.isValid()) return false;
+            style[key]=color.name(QColor::HexArgb);
+        } else if (key=="width" || key=="opacity" || key=="startLength" || key=="endLength" || key=="startWidth" || key=="endWidth") {
+            bool ok=false;
+            const double v=it.value().toDouble(&ok);
+            if (!ok || !qIsFinite(v) || v<0 || v>(key=="opacity"?1:256)) return false;
+            style[key]=v;
+        } else {
+            static const QMap<QString,QStringList> choices{
+                {"pattern",{"none","solid","dash","dense","loose","dot","dashdot","dashdotdot","double"}},
+                {"cap",{"butt","round","square"}},
+                {"start",{"none","stealth","latex","triangle","triangleOpen","hook","bar","diamond","diamondOpen","square","squareOpen","circle","circleOpen"}}};
+            const auto value=it.value().toString();
+            if (!choices.value(key=="end"?"start":key).contains(value)) return false;
+            style[key]=value;
+        }
+    }
+    return !fields.isEmpty();
+}
+
 void applyFields(Item &item, const QVariantMap &request)
 {
+    if (!item.edges.isEmpty()) {
+        const double w=request.value("w",item.w).toDouble();
+        const double h=request.value("h",item.h).toDouble();
+        const double size=request.value("size",item.size).toDouble();
+        const double sx=(item.w>0?w/item.w:1)*(item.kind==Kind::Symbol && item.size>0?size/item.size:1);
+        const double sy=(item.h>0?h/item.h:1)*(item.kind==Kind::Symbol && item.size>0?size/item.size:1);
+        if (qIsFinite(sx) && qIsFinite(sy) && sx>0 && sy>0 && (sx!=1 || sy!=1)) {
+            const auto map=QTransform::fromScale(sx,sy);
+            for (auto &p:item.nodes) p=map.map(p);
+            for (auto &edge:item.edges) {edge.c1=map.map(edge.c1);edge.c2=map.map(edge.c2);}
+        }
+    }
     if (request.contains(QStringLiteral("x")))
         item.pos.setX(request.value(QStringLiteral("x")).toDouble());
     if (request.contains(QStringLiteral("y")))
@@ -133,10 +175,11 @@ Backend::Backend(QObject *parent)
     : QObject(parent)
 {
     m_document.resetHistory();
+    m_saved = projectJson(false);
     m_draftTimer = new QTimer(this);
     m_draftTimer->setSingleShot(true);
     m_draftTimer->setInterval(600);
-    connect(m_draftTimer, &QTimer::timeout, this, [this] { saveTo(draftPath()); });
+    connect(m_draftTimer, &QTimer::timeout, this, [this] { if (!flushDraft()) setHint(QStringLiteral("草稿保存失败，请另存工程")); });
     connect(this, &Backend::changed, this, &Backend::scheduleDraftSave);
 }
 
@@ -157,28 +200,87 @@ QUrl Backend::draftUrl() const
 
 void Backend::scheduleDraftSave()
 {
-    if (m_draftTimer)
+    if (m_draftTimer && m_adjustmentBoard<0)
         m_draftTimer->start();
 }
 
 bool Backend::openFile(const QUrl &url)
 {
-    return openFrom(url.toLocalFile());
+    return command({{"op","open"},{"path",url.toLocalFile()}}).value("ok").toBool();
 }
 
 bool Backend::saveFile(const QUrl &url)
 {
-    return saveTo(url.toLocalFile());
+    return command({{"op","save"},{"path",url.toLocalFile()}}).value("ok").toBool();
 }
 
-bool Backend::exportFile(const QUrl &url, const QString &scope, int dpi)
+QVariantMap Backend::projectFileInfo(const QUrl &url) const
 {
-    return exportTo(url.toLocalFile(), scope, dpi, false);
+    if (!url.isLocalFile() || url.toLocalFile().isEmpty())
+        return {};
+    const QFileInfo info(url.toLocalFile());
+    return {{"url", QUrl::fromLocalFile(info.absoluteFilePath())},
+            {"name", info.completeBaseName()},
+            {"folder", QDir::toNativeSeparators(info.absolutePath())},
+            {"folderUrl", QUrl::fromLocalFile(info.absolutePath())},
+            {"exists", info.isFile()}};
+}
+
+QVariantMap Backend::exportDestination(const QUrl &folder, const QString &naming,
+                                       const QString &suffix) const
+{
+    QString directory = folder.toLocalFile();
+    if (!QFileInfo(directory).isDir())
+        directory = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    if (!QFileInfo(directory).isDir())
+        directory = QDir::homePath();
+
+    QString baseName;
+    if (naming == "project-board") {
+        baseName = m_documentName;
+        static const QRegularExpression forbidden(QStringLiteral(R"([<>:"/\\|?*\x00-\x1F])"));
+        baseName.replace(forbidden, QStringLiteral("-"));
+        baseName = baseName.trimmed().left(120);
+        baseName += QStringLiteral("-画板%1").arg(activeBoard()+1);
+    } else {
+        const auto pattern = naming == "compact-time" ? QStringLiteral("yyyyMMdd_HHmmss")
+                                                      : QStringLiteral("yyyy-MM-dd_HH-mm-ss");
+        baseName = QDateTime::currentDateTime().toString(pattern);
+    }
+    const QString extension = QStringList{"svg","pdf","png","jpg"}.contains(suffix) ? suffix : "svg";
+    const QString fileName = baseName + '.' + extension;
+    return {{"folder",QUrl::fromLocalFile(directory)},{"file",QUrl::fromLocalFile(QDir(directory).filePath(fileName))},
+            {"name",fileName},{"folderPath",QDir::toNativeSeparators(directory)}};
+}
+
+bool Backend::exportFile(const QUrl &url, const QString &scope, int dpi, bool transparent, const QRectF &crop)
+{
+    return exportTo(url.toLocalFile(), scope, dpi, transparent, crop);
 }
 
 void Backend::newDocument()
 {
     command(QVariantMap{{QStringLiteral("op"), QStringLiteral("new")}});
+}
+
+bool Backend::deleteProject(const QUrl &expectedFile)
+{
+    if (m_file != expectedFile) {
+        setHint(QStringLiteral("当前工程已切换，请重新确认"));
+        return false;
+    }
+    if (!m_file.isEmpty()) {
+        const QString path = m_file.toLocalFile();
+        if (!QFileInfo(path).isFile() || !QFile::moveToTrash(path)) {
+            setHint(QStringLiteral("无法将工程文件移入回收站"));
+            return false;
+        }
+    }
+
+    newDocument();
+    setHint(flushDraft() ? QStringLiteral("已删除工程")
+                        : QStringLiteral("已删除工程，但未能更新本地草稿"));
+    return true;
 }
 
 bool Backend::restoreDraft()
@@ -205,8 +307,16 @@ bool Backend::openExample(const QString &name)
     const QString source = QStringLiteral(TRACE_SOURCE_DIR) + QStringLiteral("/examples/");
     for (const QString &prefix : {deployed, source}) {
         const QString path = prefix + name + QStringLiteral(".trace");
-        if (QFileInfo::exists(path))
-            return openFrom(path);
+        if (!QFileInfo::exists(path))
+            continue;
+        if (!openFrom(path))
+            return false;
+        m_saved = projectJson(false);
+        m_file.clear();
+        m_documentName = name;
+        emit documentMetaChanged();
+        finishOk(QStringLiteral("已打开示例"));
+        return true;
     }
     return false;
 }
@@ -217,6 +327,15 @@ void Backend::setHint(const QString &hint)
         return;
     m_hint = hint;
     emit hintChanged();
+}
+
+bool Backend::selectionHasGroup() const
+{
+    for (const Item &item : m_document.items) {
+        if (item.selected && !item.group.isEmpty())
+            return true;
+    }
+    return false;
 }
 
 QString Backend::selectionLabel() const
@@ -266,6 +385,24 @@ QVariantMap Backend::finishOk(const QString &hint)
     return QVariantMap{{QStringLiteral("ok"), true}};
 }
 
+void Backend::rotateSelection(double degrees)
+{
+    if (!qIsFinite(degrees) || m_document.selection.isEmpty()) return;
+    degrees=std::remainder(degrees,360.);
+    if (qFuzzyIsNull(degrees)) return;
+
+    const auto center=m_document.selection.size()==1
+        ? m_document.find(*m_document.selection.cbegin())->geometryCenter()
+        : m_document.selectionBounds().center();
+    QTransform rotation;
+    rotation.translate(center.x(),center.y());
+    rotation.rotate(-degrees);
+    rotation.translate(-center.x(),-center.y());
+    for (auto &item:m_document.items)
+        if (item.selected) item.transformInScene(rotation);
+    finishOk({});
+}
+
 QVariantMap Backend::applyAdd(const QVariantMap &request, bool takeSnapshot)
 {
     const QString type = request.value(QStringLiteral("type")).toString();
@@ -284,21 +421,38 @@ QVariantMap Backend::applyAdd(const QVariantMap &request, bool takeSnapshot)
                            {QStringLiteral("error"), QStringLiteral("缺少元件名")}};
 
     item.id = request.value(QStringLiteral("id")).toString();
-    if (!item.id.isEmpty() && m_document.find(item.id))
+    if (!item.id.isEmpty() && m_document.hasLayer(item.id))
         return QVariantMap{{QStringLiteral("ok"), false},
                            {QStringLiteral("error"), QStringLiteral("重复的对象 ID")}};
 
+    applyDefaultStyle(item);
+    applyFields(item, request);
+    Q_UNUSED(takeSnapshot)
+    return {{"ok", true}, {"id", insertSelectedItem(std::move(item))}};
+}
+
+void Backend::applyDefaultStyle(Item &item)
+{
     if (item.kind == Kind::Text || item.kind == Kind::Formula)
         item.stroke = QColor(QStringLiteral("#233454"));
+    if (item.kind!=Kind::Symbol && item.kind!=Kind::Text && item.kind!=Kind::Formula)
+        item.stroke=Qt::black;
     if (item.kind == Kind::Rect || item.kind == Kind::Ellipse)
         item.fill = QColor(QStringLiteral("#E8DEF9"));
 
-    applyFields(item, request);
-    Q_UNUSED(takeSnapshot)
-    Item &created = m_document.add(item);
-    m_document.setSelection({created.id});
-    return QVariantMap{{QStringLiteral("ok"), true},
-                       {QStringLiteral("id"), created.id}};
+}
+
+QString Backend::insertSelectedItem(Item item)
+{
+    const QString id = m_document.add(std::move(item)).id;
+    m_document.setSelection({id});
+    return id;
+}
+
+void Backend::addDrawnItem(Item item)
+{
+    const QString id = insertSelectedItem(std::move(item));
+    finishOk(QStringLiteral("已添加 %1").arg(id));
 }
 
 QVariantMap Backend::applyUpdate(const QVariantMap &request)
@@ -308,11 +462,62 @@ QVariantMap Backend::applyUpdate(const QVariantMap &request)
     if (!item)
         return QVariantMap{{QStringLiteral("ok"), false},
                            {QStringLiteral("error"), QStringLiteral("未知对象 ID：%1").arg(id)}};
-    applyFields(*item, request);
+    auto fields=request;
+    auto next=*item;
+    double rotation=0;
+    if (fields.contains("rotation")) {
+        bool valid=false;
+        rotation=fields.value("rotation").toDouble(&valid);
+        if (!valid || !qIsFinite(rotation))
+            return {{"ok",false},{"error",QStringLiteral("请输入有效的旋转角度")}};
+    }
+    if (fields.contains("sides")) {
+        bool valid=false;
+        const double sides=fields.value("sides").toDouble(&valid);
+        if (!valid || !qIsFinite(sides) || sides<3 || sides>Item::maxPolygonSides ||
+            sides!=int(sides) || !next.setPolygonSides(int(sides)))
+            return {{"ok",false},{"error",QStringLiteral("请输入有效的正多边形边数")}};
+        if ((item->sides!=next.sides || item->geometryEdited) && selectedPart().id==id) {
+            m_partObjectId.clear();
+            m_selectedEdge=m_selectedNode=-1;
+        }
+    }
+    if ((fields.contains("w") || fields.contains("h")) && next.w>0 && next.h>0) {
+        const double scaleX=std::hypot(next.linear.m11(),next.linear.m12());
+        const double scaleY=std::hypot(next.linear.m21(),next.linear.m22());
+        if (fields.value("sceneDimensions").toBool()) {
+            if (fields.contains("w")) fields["w"]=fields.value("w").toDouble()/scaleX;
+            if (fields.contains("h")) fields["h"]=fields.value("h").toDouble()/scaleY;
+        }
+        if (next.preservesProportions()) {
+            const double ratio=fields.contains("w") ? fields.value("w").toDouble()/next.w
+                                                   : fields.value("h").toDouble()/next.h;
+            if (!qIsFinite(ratio) || ratio<=0) return {{"ok",false},{"error",QStringLiteral("尺寸必须大于零")}};
+            fields["w"]=next.w*ratio;
+            fields["h"]=next.h*ratio;
+        }
+    }
+    applyFields(next,fields);
+    if (fields.contains("rotation")) next.setRotationDegrees(rotation);
+    const auto parent=next.group;
+    next.group=item->group;
+    *item=next;
+    if (parent!=next.group) m_document.setItemGroup(id,parent);
     return QVariantMap{{QStringLiteral("ok"), true}};
 }
 
 QVariantMap Backend::command(const QVariantMap &request)
+{
+    const auto op=request.value("op").toString();
+    if (m_adjustmentBoard>=0 && op!="list" && op!="get" && op!="help" && op!="status")
+        finishPropertyAdjustment(true);
+    auto reply = execute(request);
+    if (!reply.value("ok").toBool() && reply.contains("error"))
+        setHint(reply.value("error").toString());
+    return reply;
+}
+
+QVariantMap Backend::execute(const QVariantMap &request)
 {
     const QString op = request.value(QStringLiteral("op")).toString();
 
@@ -321,15 +526,17 @@ QVariantMap Backend::command(const QVariantMap &request)
         if (commands.isEmpty())
             return QVariantMap{{QStringLiteral("ok"), false},
                                {QStringLiteral("error"), QStringLiteral("缺少批量命令")}};
-        const QJsonObject before = m_document.state();
+        const Document before = m_document;
         QVariantList results;
         int index = 0;
         for (const QJsonValue &value : commands) {
             const QVariantMap sub = value.toObject().toVariantMap();
-            const QVariantMap result = command(sub);
+            const QString action = sub.value("op").toString();
+            const QStringList edits{"add","update","select","remove","group","ungroup","copy","flip","layer","align","cut","nudge"};
+            const QVariantMap result = edits.contains(action) ? command(sub)
+                : QVariantMap{{"ok",false},{"error",QStringLiteral("批处理只支持图形编辑")}};
             if (!result.value(QStringLiteral("ok")).toBool()) {
-                m_document.load(before);
-                m_document.pushState();
+                m_document = before;
                 QVariantMap failure = result;
                 failure[QStringLiteral("index")] = index;
                 emit changed();
@@ -338,6 +545,9 @@ QVariantMap Backend::command(const QVariantMap &request)
             results.append(result);
             ++index;
         }
+        const auto after = m_document.state();
+        m_document = before;
+        m_document.load(after);
         return finishOk(QStringLiteral("已应用 %1 条编辑").arg(commands.size()));
     }
 
@@ -353,6 +563,8 @@ QVariantMap Backend::command(const QVariantMap &request)
         return reply;
     }
     if (op == QLatin1String("select")) {
+        m_partObjectId.clear();
+        m_selectedEdge=m_selectedNode=-1;
         const QStringList ids = request.value(QStringLiteral("ids")).toStringList();
         if (request.value(QStringLiteral("clear")).toBool())
             m_document.clearSelection();
@@ -393,11 +605,6 @@ QVariantMap Backend::command(const QVariantMap &request)
     if (op == QLatin1String("layer")) {
         const QString mode = request.value(QStringLiteral("mode")).toString();
         QStringList ids = request.value(QStringLiteral("ids")).toStringList();
-        if (ids.isEmpty()) {
-            for (const Item &item : m_document.items)
-                if (item.selected)
-                    ids.append(item.id);
-        }
         if (mode == QLatin1String("front"))
             m_document.moveToTop(ids);
         else if (mode == QLatin1String("back"))
@@ -410,49 +617,54 @@ QVariantMap Backend::command(const QVariantMap &request)
     }
     if (op == QLatin1String("align")) {
         const QString axis = request.value(QStringLiteral("axis"), QStringLiteral("left")).toString();
-        const bool center = axis == QLatin1String("center");
-        const QRectF box = m_document.selectionBounds();
+        const auto reference = selectedCount() > 1 ? m_document.selectionBounds() : QRectF{};
         for (Item &item : m_document.items) {
             if (!item.selected)
                 continue;
             const QRectF bounds = item.selectionBounds();
-            const double target = center ? m_document.board.center().x() : m_document.board.left();
-            const double delta = center ? target - bounds.center().x() : target - bounds.left();
-            item.pos.setX(item.pos.x() + delta);
+            if (axis == "top")
+                item.pos.ry() += reference.top() - bounds.top();
+            else if (axis == "middle")
+                item.pos.ry() += reference.center().y() - bounds.center().y();
+            else if (axis == "bottom")
+                item.pos.ry() += reference.bottom() - bounds.bottom();
+            else if (axis == "right")
+                item.pos.rx() += reference.right() - bounds.right();
+            else if (axis == "center")
+                item.pos.rx() += reference.center().x() - bounds.center().x();
+            else
+                item.pos.rx() += reference.left() - bounds.left();
         }
-        Q_UNUSED(box)
         return finishOk(QStringLiteral("已对齐"));
     }
-    if (op == QLatin1String("copy")) {
+    if (op == "nudge") {
+        for (auto &item : m_document.items)
+            if (item.selected) item.pos += QPointF(request.value("dx").toDouble(), request.value("dy").toDouble());
+        return finishOk({});
+    }
+    if (op == "clipCopy" || op == "clipCut") {
+        if (!hasSelection()) return {{"ok",false}};
+        m_clipboard=Document{};
+        m_clipboard.copySelectedFrom(m_document,{});
+        if (op == "clipCut")
+            for (const auto &id:m_document.selection.values()) m_document.remove(id);
+        return finishOk(QStringLiteral("已放入 Trace 剪贴板"));
+    }
+    if (op == "copy" || op == "clipPaste") {
         const double dx = request.value(QStringLiteral("dx"), 16).toDouble();
         const double dy = request.value(QStringLiteral("dy"), 16).toDouble();
-        QVector<Item> copies;
-        for (const Item &item : m_document.items) {
-            if (!item.selected)
-                continue;
-            Item copy = item;
-            copy.id = m_document.nextId();
-            copy.pos += QPointF(dx, dy);
-            copy.selected = false;
-            copies.append(copy);
-        }
-        if (copies.isEmpty())
+        const auto ids=m_document.copySelectedFrom(op=="copy"?m_document:m_clipboard,{dx,dy});
+        if (ids.isEmpty())
             return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("没有选中对象")}};
-        QVector<QString> ids;
-        for (const Item &copy : copies)
-            ids.append(m_document.add(copy).id);
-        m_document.setSelection(ids);
         return finishOk(QStringLiteral("已复制 %1 个图形").arg(ids.size()));
     }
     if (op == QLatin1String("flip")) {
         const QRectF box = m_document.selectionBounds();
+        const QTransform reflection(-1,0,0,1,2*box.center().x(),0);
         for (Item &item : m_document.items) {
             if (!item.selected)
                 continue;
-            const QRectF bounds = item.selectionBounds();
-            const double mirrored = box.left() + box.width() - (bounds.left() - box.left()) - bounds.width();
-            item.flipX = !item.flipX;
-            item.pos.setX(item.pos.x() + (mirrored - bounds.left()));
+            item.transformInScene(reflection);
         }
         return finishOk(QStringLiteral("已水平翻转"));
     }
@@ -465,33 +677,37 @@ QVariantMap Backend::command(const QVariantMap &request)
             return QVariantMap{{QStringLiteral("ok"), false},
                                {QStringLiteral("error"), QStringLiteral("切割线太短")}};
 
-        const QRectF box = m_document.board.adjusted(-2000, -2000, 2000, 2000);
-        const QVector<QPointF> frame{box.topLeft(), box.topRight(), box.bottomRight(), box.bottomLeft()};
+
 
         QVector<Item> halves;
         QVector<QString> removed;
         for (const Item &item : m_document.items) {
             if (!item.selected || item.kind == Kind::Text || item.kind == Kind::Formula)
                 continue;
-            const QRectF bounds = item.sceneBounds();
+            const QRectF bounds = item.selectionBounds();
             const bool crosses = lineSide(bounds.topLeft(), a, b) * lineSide(bounds.bottomRight(), a, b) < 0
                                  || lineSide(bounds.topRight(), a, b) * lineSide(bounds.bottomLeft(), a, b) < 0;
             if (!crosses)
                 continue;
 
+            QVector<QPointF> region;
+            const auto transform=item.localToScene();
+            const auto inverse=transform.inverted();
+            for (const auto &point : item.clip) region.append(transform.map(point));
+            if (region.isEmpty()) {
+                const auto frame = bounds.adjusted(-1, -1, 1, 1);
+                region = {frame.topLeft(),frame.topRight(),frame.bottomRight(),frame.bottomLeft()};
+            }
             for (int side = 0; side < 2; ++side) {
-                QVector<QPointF> polygon = clipHalfPlane(frame, a, b, side == 0);
+                QVector<QPointF> polygon = clipHalfPlane(region, a, b, side == 0);
                 if (polygon.size() < 3)
                     continue;
                 Item half = item;
                 half.id = QString();
                 half.selected = false;
+                half.group.clear();
                 half.clip.clear();
-                for (const QPointF &point : polygon) {
-                    const double lx = (point.x() - item.pos.x()) * (item.flipX ? -1 : 1);
-                    const double ly = point.y() - item.pos.y();
-                    half.clip.append(QPointF(lx, ly));
-                }
+                for (const QPointF &point : polygon) half.clip.append(inverse.map(point));
                 halves.append(half);
             }
             removed.append(item.id);
@@ -516,14 +732,15 @@ QVariantMap Backend::command(const QVariantMap &request)
             list.append(item.toJson(true).toVariantMap());
         return QVariantMap{{QStringLiteral("ok"), true},
                            {QStringLiteral("items"), list},
-                           {QStringLiteral("artboards"), m_document.artboards.toVariantList()},
-                           {QStringLiteral("board"), QVariantMap{{QStringLiteral("w"), boardWidth()}, {QStringLiteral("h"), boardHeight()}}}};
+                           {"boardCount",boardCount()},{"activeBoard",activeBoard()}};
     }
     if (op == QLatin1String("save")) {
         const QString path = request.value(QStringLiteral("path")).toString();
         if (!saveTo(path))
             return QVariantMap{{QStringLiteral("ok"), false},
                                {QStringLiteral("error"), QStringLiteral("保存失败：%1").arg(path)}};
+        m_saved = projectJson(false);
+        m_file = QUrl::fromLocalFile(path);
         m_documentName = QFileInfo(path).completeBaseName();
         emit documentMetaChanged();
         return finishOk(QStringLiteral("已保存"));
@@ -533,6 +750,8 @@ QVariantMap Backend::command(const QVariantMap &request)
         if (!openFrom(path))
             return QVariantMap{{QStringLiteral("ok"), false},
                                {QStringLiteral("error"), QStringLiteral("打开失败：%1").arg(path)}};
+        m_saved = projectJson(false);
+        m_file = QUrl::fromLocalFile(path);
         m_documentName = QFileInfo(path).completeBaseName();
         emit documentMetaChanged();
         return finishOk(QStringLiteral("已打开"));
@@ -541,49 +760,50 @@ QVariantMap Backend::command(const QVariantMap &request)
         const QString path = request.value(QStringLiteral("path")).toString();
         const QString scope = request.value(QStringLiteral("scope"), QStringLiteral("all")).toString();
         const int dpi = request.value(QStringLiteral("dpi"), 96).toInt();
-        if (!exportTo(path, scope, dpi, false))
+        const auto coordinates = request.value("rect").toList();
+        const QRectF crop = coordinates.size()==4 ? QRectF(coordinates[0].toDouble(),coordinates[1].toDouble(),
+                                                          coordinates[2].toDouble(),coordinates[3].toDouble()) : QRectF{};
+        if (!exportTo(path, scope, dpi, request.value("transparent").toBool(), crop))
             return QVariantMap{{QStringLiteral("ok"), false},
                                {QStringLiteral("error"), QStringLiteral("导出失败：%1").arg(path)}};
         return finishOk(QStringLiteral("已导出"));
     }
     if (op == QLatin1String("new")) {
+        emit documentReplaced();
         m_document = Document();
-        m_documentName = QStringLiteral("未命名研究");
+        m_boards = {Document{}};
+        m_activeBoard = 0;
+        emit boardsChanged();
+        m_file.clear();
+        m_saved = projectJson(false);
+        m_documentName = QStringLiteral("未命名工程");
         emit documentMetaChanged();
         return finishOk(QStringLiteral("已新建"));
     }
     if (op == QLatin1String("group") || op == QLatin1String("ungroup")) {
-        if (m_document.selection.isEmpty())
-            return QVariantMap{{QStringLiteral("ok"), false},
-                               {QStringLiteral("error"), QStringLiteral("请先选中对象")}};
+        m_document.pushState();
         const QStringList ids = op == QLatin1String("group")
                                     ? m_document.groupSelected()
                                     : QStringList{m_document.ungroupSelected()};
+        if (ids.isEmpty() || ids.first().isEmpty())
+            return {{"ok",false},{"error",op=="group" ? QStringLiteral("请至少选择两个图层") : QStringLiteral("请选择一个组")}};
         QVariantMap reply = finishOk(op == QLatin1String("group")
                                          ? QStringLiteral("已编组 %1 个对象").arg(ids.size())
                                          : QStringLiteral("已取消编组"));
         reply[QStringLiteral("ids")] = ids;
         return reply;
     }
-    if (op == QLatin1String("artboard")) {
-        if (request.contains(QStringLiteral("rect"))) {
-            const QVariantList rect = request.value(QStringLiteral("rect")).toList();
-            if (rect.size() != 4)
-                return QVariantMap{{QStringLiteral("ok"), false},
-                                   {QStringLiteral("error"), QStringLiteral("rect 需要 4 个数值")}};
-            QJsonArray array;
-            for (const QVariant &value : rect)
-                array.append(value.toDouble());
-            const QString name = request.value(QStringLiteral("name"),
-                                               QStringLiteral("画板 %1").arg(m_document.artboards.size() + 1)).toString();
-            m_document.artboards.append(QJsonObject{{QStringLiteral("name"), name},
-                                                    {QStringLiteral("rect"), array}});
-            QVariantMap reply = finishOk(QStringLiteral("已新建 %1").arg(name));
-            reply[QStringLiteral("artboards")] = m_document.artboards.toVariantList();
-            return reply;
+    if (op == "artboard") {
+        const auto action = request.value("action","list").toString();
+        if (action == "add") addBoard();
+        else if (action == "switch") {
+            bool validIndex = false;
+            const int index = request.value("index").toInt(&validIndex);
+            if (!validIndex || !switchBoard(index)) return {{"ok",false},{"error",QStringLiteral("画板不存在")}};
+        } else if (action != "list" || request.contains("rect")) {
+            return {{"ok",false},{"error",QStringLiteral("使用 action=add 或 action=switch 管理独立画板")}};
         }
-        return QVariantMap{{QStringLiteral("ok"), true},
-                           {QStringLiteral("artboards"), m_document.artboards.toVariantList()}};
+        return {{"ok",true},{"boardCount",boardCount()},{"activeBoard",activeBoard()}};
     }
     if (op == QLatin1String("help")) {
         QVariantMap categories;
@@ -603,8 +823,8 @@ QVariantMap Backend::command(const QVariantMap &request)
                  "clip symbol startId endId startAnchor endAnchor mode")},
             {QStringLiteral("categories"), categories},
             {QStringLiteral("common"), commonComponents()},
-            {QStringLiteral("board"), QVariantMap{{QStringLiteral("w"), boardWidth()}, {QStringLiteral("h"), boardHeight()}}},
-            {QStringLiteral("export"), QStringLiteral("scope=all|selection|content, dpi, format by suffix")}};
+            {"artboard",QStringLiteral("action=list|add|switch, index 为从 0 开始的画板序号")},
+            {QStringLiteral("export"), QStringLiteral("scope=content|selection|crop, rect=[x,y,w,h], transparent, dpi, format by suffix")}};
     }
     if (op == QLatin1String("get")) {
         const QString id = request.value(QStringLiteral("id")).toString();
@@ -618,7 +838,7 @@ QVariantMap Backend::command(const QVariantMap &request)
     if (op == QLatin1String("info")) {
         return QVariantMap{{QStringLiteral("ok"), true},
                            {QStringLiteral("count"), itemCount()},
-                           {QStringLiteral("board"), QVariantMap{{QStringLiteral("w"), boardWidth()}, {QStringLiteral("h"), boardHeight()}}}};
+                           {"boardCount",boardCount()},{"activeBoard",activeBoard()}};
     }
 
     return QVariantMap{{QStringLiteral("ok"), false},
@@ -628,14 +848,357 @@ QVariantMap Backend::command(const QVariantMap &request)
 QVariantList Backend::layerList() const
 {
     QVariantList list;
-    for (int i = m_document.items.size() - 1; i >= 0; --i) {
-        const Item &item = m_document.items.at(i);
-        list.append(QVariantMap{{QStringLiteral("id"), item.id},
-                                {QStringLiteral("label"), item.label()},
-                                {QStringLiteral("kind"), kindName(item.kind)},
-                                {QStringLiteral("selected"), item.selected}});
-    }
+    for (const auto &row:m_document.layerRows())
+        list.append(QVariantMap{{"id",row.id},{"parent",row.parent},{"label",row.label},
+            {"kind",row.kind},{"depth",row.depth},{"group",row.group},{"expanded",row.expanded},
+            {"selected",row.selected},{"hidden",row.hidden},{"locked",row.locked},
+            {"effectivelyHidden",row.effectivelyHidden},{"effectivelyLocked",row.effectivelyLocked}});
     return list;
+}
+
+void Backend::selectLayers(const QStringList &ids)
+{
+    m_partObjectId.clear();
+    m_selectedEdge=m_selectedNode=-1;
+    m_document.selectLayers(ids);
+    emit changed();
+}
+
+bool Backend::setLayerFlag(const QString &id,const QString &flag,bool value)
+{
+    m_document.pushState();
+    if (!m_document.setLayerFlag(id,flag,value)) return false;
+    finishOk({});
+    return true;
+}
+
+bool Backend::renameLayer(const QString &id,const QString &name)
+{
+    m_document.pushState();
+    if (!m_document.renameLayer(id,name.trimmed())) return false;
+    finishOk({});
+    return true;
+}
+
+bool Backend::moveLayer(const QString &id,const QString &target,const QString &placement)
+{
+    m_document.pushState();
+    if (!m_document.moveLayer(id,target,placement)) return false;
+    finishOk({});
+    return true;
+}
+
+bool Backend::deleteLayers(const QStringList &ids)
+{
+    m_document.pushState();
+    if (!m_document.removeLayers(ids)) return false;
+    m_partObjectId.clear();
+    m_selectedEdge=m_selectedNode=-1;
+    finishOk(QStringLiteral("已删除所选图层"));
+    return true;
+}
+
+namespace {
+QVector<QPointF *> handlesAt(Item &object,int node)
+{
+    QVector<QPointF *> result;
+    for (auto &edge : object.edges) if (edge.curved && edge.form == CurveForm::Cubic) {
+        if (edge.from==node) result.append(&edge.c1);
+        if (edge.to==node) result.append(&edge.c2);
+    }
+    return result;
+}
+
+void alignNodeHandles(Item &object,int node,QPointF *driver=nullptr)
+{
+    const auto mode=object.nodeModes.value(QString::number(node)).toString();
+    if (mode!="smooth" && mode!="symmetric") return;
+    const auto handles=handlesAt(object,node);
+    if (handles.size()!=2) return;
+    if (!driver) driver=handles.first();
+    auto *other=handles.first()==driver?handles.last():handles.first();
+    const auto center=object.nodes.at(node);
+    const auto direction=*driver-center;
+    const double length=QLineF(center,*driver).length();
+    if (length<1e-8) return;
+    const double target=mode=="symmetric"?length:QLineF(center,*other).length();
+    *other=center-direction*(target/length);
+}
+}
+bool Backend::selectPart(const QString &id, int edge, int node)
+{
+    const auto *item=m_document.find(id);
+    if (!item || !m_document.isEditable(*item)) return false;
+    auto geometry=*item;
+    if (!geometry.ensureEdges()) return false;
+    if (node>=0) {
+        if (node>=geometry.nodes.size()) return false;
+        edge=-1;
+    } else if (edge<0 || edge>=geometry.edges.size()) return false;
+    m_partObjectId=id;
+    m_selectedEdge=edge;
+    m_selectedNode=node;
+    m_document.setSelection({id});
+    emit changed();
+    return true;
+}
+
+void Backend::clearPartSelection()
+{
+    if (m_partObjectId.isEmpty()) return;
+    m_partObjectId.clear();
+    m_selectedEdge=m_selectedNode=-1;
+    emit changed();
+}
+
+Backend::PartSelection Backend::selectedPart() const
+{
+    if (m_document.selection.size()!=1) return {};
+    const QString id=*m_document.selection.cbegin();
+    const auto *item=m_document.find(id);
+    if (!item || !item->selected) return {};
+    if (id==m_partObjectId) return {id,m_selectedEdge,m_selectedNode};
+
+    // A standalone line or curve is already a complete selectable edge.
+    if (item->kind!=Kind::Path && item->kind!=Kind::Curve && item->kind!=Kind::Arrow) return {};
+    if (!item->edges.isEmpty()) {
+        if (item->edges.size()==1) return {id,0,-1};
+    } else if (item->kind!=Kind::Path || item->points.size()<=2) {
+        return {id,0,-1};
+    }
+    return {};
+}
+
+void Backend::pickPart(int edge,int node)
+{
+    const QString id=selectedPart().id;
+    selectPart(id,edge,node);
+}
+
+QVariantMap Backend::partInfo() const
+{
+    const auto part=selectedPart();
+    const auto *item=m_document.find(part.id);
+    if (!item || !item->selected) return {};
+    auto local=*item;
+    if (!local.ensureEdges()) return {};
+    QVariantMap out{{"id",local.id},{"label",local.label()},{"edge",part.edge},{"node",part.node}};
+    QVariantList edges,nodes;
+    for (const auto &edge : local.edges)
+        edges.append(QVariantMap{{"from",edge.from},{"to",edge.to},{"curved",edge.curved}});
+    for (const auto &node : local.nodes) nodes.append(local.localToScene().map(node));
+    out["edges"]=edges;out["nodes"]=nodes;
+    if (part.node>=0 && part.node<nodes.size()) {
+        const auto point=nodes.at(part.node).toPointF();
+        out["x"]=point.x();out["y"]=point.y();
+        out["nodeMode"]=local.nodeModes.value(QString::number(part.node)).toString("corner");
+        out["pairedHandles"]=handlesAt(local,part.node).size()==2;
+    }
+    if (part.edge>=0 && part.edge<local.edges.size()) {
+        QJsonObject config{{"width",local.width},{"stroke",local.stroke.name(QColor::HexArgb)}};
+        for (auto it=local.lineStyle.begin();it!=local.lineStyle.end();++it) config[it.key()]=it.value();
+        const auto &style=local.edges.at(part.edge).style;
+        for (auto it=style.begin();it!=style.end();++it) config[it.key()]=it.value();
+        out["style"]=config.toVariantMap();
+    }
+    return out;
+}
+
+bool Backend::editPart(const QVariantMap &fields)
+{
+    return applyPart(fields,true);
+}
+
+bool Backend::editObjectStroke(const QVariantMap &fields)
+{
+    return applyObjectStroke(fields,true);
+}
+
+bool Backend::applyObjectStroke(const QVariantMap &fields,bool record)
+{
+    QJsonObject changes;
+    if (!applyStrokeFields(changes,fields)) return false;
+    bool edited=false;
+    for (auto &item:m_document.items) {
+        if (!item.selected) continue;
+        if (item.kind==Kind::Text || item.kind==Kind::Formula) continue;
+        const bool needsEdges=item.kind==Kind::Symbol || item.kind==Kind::Arrow ||
+            changes.contains("start") || changes.contains("end") ||
+            changes.contains("pattern") || changes.contains("cap") || changes.contains("opacity");
+        if (needsEdges && !item.ensureEdges()) continue;
+        for (auto it=changes.begin();it!=changes.end();++it) {
+            const auto key=it.key();
+            if (key=="width") item.width=it.value().toDouble();
+            else if (key=="stroke") item.stroke=QColor(it.value().toString());
+            else item.lineStyle[key]=it.value();
+            for (auto &edge:item.edges) edge.style.remove(key);
+        }
+        edited=true;
+    }
+    if (edited && record) finishOk({});
+    return edited;
+}
+
+bool Backend::beginPropertyAdjustment()
+{
+    if (m_adjustmentBoard>=0 || m_document.selection.isEmpty()) return false;
+    m_document.pushState();
+    for (const auto &item:m_document.items)
+        if (item.selected) m_adjustmentOriginals.append(item);
+    m_adjustmentPart={m_partObjectId,m_selectedEdge,m_selectedNode};
+    m_adjustmentBoard=m_activeBoard;
+    m_adjustmentChanged=false;
+    if (m_draftTimer) m_draftTimer->stop();
+    return true;
+}
+
+bool Backend::previewPropertyAdjustment(const QString &target,const QVariantMap &fields)
+{
+    if (m_adjustmentBoard!=m_activeBoard || fields.isEmpty() ||
+        (target!="part" && target!="outline" && target!="object")) return false;
+    if (m_document.selection.size()!=m_adjustmentOriginals.size()) {
+        finishPropertyAdjustment(true);
+        return false;
+    }
+
+    QVector<Item *> items;
+    for (const auto &original:m_adjustmentOriginals) {
+        auto *item=m_document.find(original.id);
+        if (!item || !item->selected) { finishPropertyAdjustment(true); return false; }
+        items.append(item);
+    }
+    QVector<Item> previous;
+    for (qsizetype i=0;i<items.size();++i) {
+        previous.append(*items.at(i));
+        *items.at(i)=m_adjustmentOriginals.at(i);
+    }
+    const PartSelection previousPart{m_partObjectId,m_selectedEdge,m_selectedNode};
+    m_partObjectId=m_adjustmentPart.id;
+    m_selectedEdge=m_adjustmentPart.edge;
+    m_selectedNode=m_adjustmentPart.node;
+    bool ok=true;
+    if (target=="part") ok=applyPart(fields,false);
+    else if (target=="outline") ok=applyObjectStroke(fields,false);
+    else {
+        for (const auto &original:m_adjustmentOriginals) {
+            auto request=fields;
+            request["id"]=original.id;
+            if (!applyUpdate(request).value("ok").toBool()) { ok=false; break; }
+        }
+    }
+    if (!ok) {
+        for (qsizetype i=0;i<items.size();++i) *items.at(i)=previous.at(i);
+        m_partObjectId=previousPart.id;
+        m_selectedEdge=previousPart.edge;
+        m_selectedNode=previousPart.node;
+        return false;
+    }
+    m_adjustmentChanged=true;
+    emit changed();
+    return true;
+}
+
+void Backend::finishPropertyAdjustment(bool commit)
+{
+    const bool sameBoard=m_adjustmentBoard==m_activeBoard;
+    m_adjustmentBoard=-1;
+    const auto originals=std::exchange(m_adjustmentOriginals,{});
+    const bool changedDuringAdjustment=std::exchange(m_adjustmentChanged,false);
+    if (!sameBoard) return;
+    if (!changedDuringAdjustment) { scheduleDraftSave(); return; }
+    if (commit) {
+        finishOk({});
+        return;
+    }
+    for (const auto &original:originals) {
+        if (auto *item=m_document.find(original.id)) {
+            *item=original;
+            item->selected=m_document.selection.contains(original.id);
+        }
+    }
+    m_partObjectId=m_adjustmentPart.id;
+    m_selectedEdge=m_adjustmentPart.edge;
+    m_selectedNode=m_adjustmentPart.node;
+    emit changed();
+}
+
+bool Backend::previewPart(const QVariantMap &fields)
+{
+    return applyPart(fields,false);
+}
+
+void Backend::commitPartPreview()
+{
+    finishOk({});
+}
+
+bool Backend::applyPart(const QVariantMap &fields, bool record)
+{
+    const auto part=selectedPart();
+    auto *item=m_document.find(part.id);
+    if (!item || !item->selected || fields.isEmpty()) return false;
+    auto next=*item;
+    if (!next.ensureEdges()) return false;
+    if (fields.contains("handle")) {
+        const int edgeIndex = part.edge >= 0 ? part.edge : fields.value("handleEdge",-1).toInt();
+        if (edgeIndex < 0 || edgeIndex >= next.edges.size()) return false;
+        auto &segment = next.edges[edgeIndex];
+        const int handle = fields.value("handle").toInt();
+        const bool cubic = segment.form == CurveForm::Cubic;
+        if (!segment.curved || segment.form == CurveForm::Spline || (handle != 1 && (handle != 2 || !cubic)))
+            return false;
+        const int anchor = handle == 1 ? segment.from : segment.to;
+        if (part.node >= 0 && (!cubic || part.node != anchor)) return false;
+        bool goodX = false, goodY = false;
+        const double x = fields.value("x").toDouble(&goodX), y = fields.value("y").toDouble(&goodY);
+        if (!goodX || !goodY || !qIsFinite(x) || !qIsFinite(y)) return false;
+        auto &driver = handle == 1 ? segment.c1 : segment.c2;
+        const auto newPoint=next.localToScene().inverted().map(QPointF(x,y));
+        next.geometryEdited |= driver!=newPoint;
+        driver = newPoint;
+        if (cubic) alignNodeHandles(next,anchor,&driver);
+        if (segment.form == CurveForm::Arc && next.edgePath(segment).isEmpty()) return false;
+        *item = next;
+        if (record) finishOk({});
+        else emit partPreviewChanged();
+        return true;
+    }
+    if (part.node>=0 && part.node<next.nodes.size()) {
+        if (fields.contains("nodeMode")) {
+            const auto value=fields.value("nodeMode").toString();
+            if (value!="corner" && (handlesAt(next,part.node).size()!=2 ||
+                (value!="smooth" && value!="symmetric"))) return false;
+            next.nodeModes[QString::number(part.node)]=value;
+            alignNodeHandles(next,part.node);
+            *item=next;
+            if (record) finishOk({});
+            else emit partPreviewChanged();
+            return true;
+        }
+        if (!fields.contains("x") && !fields.contains("y")) return false;
+        auto point=next.localToScene().map(next.nodes.at(part.node));
+        const double x=fields.value("x",point.x()).toDouble(), y=fields.value("y",point.y()).toDouble();
+        if (!qIsFinite(x)||!qIsFinite(y)) return false;
+        const auto newPoint=next.localToScene().inverted().map(QPointF(x,y));
+        const auto delta=newPoint-next.nodes.at(part.node);
+        next.geometryEdited |= !delta.isNull();
+        next.nodes[part.node]=newPoint;
+        for (auto &edge : next.edges) {
+            if (edge.curved && edge.form == CurveForm::Cubic) {
+                if (edge.from==part.node) edge.c1+=delta;
+                if (edge.to==part.node) edge.c2+=delta;
+            }
+            if (edge.form == CurveForm::Arc && (edge.from==part.node || edge.to==part.node) &&
+                next.edgePath(edge).isEmpty()) return false;
+        }
+    } else if (part.edge>=0 && part.edge<next.edges.size()) {
+        auto &segment=next.edges[part.edge];
+        if (!applyStrokeFields(segment.style,fields)) return false;
+    } else return false;
+    *item=next;
+    if (record) finishOk({});
+    else emit partPreviewChanged();
+    return true;
 }
 
 QVariantMap Backend::selectionInfo() const
@@ -644,10 +1207,23 @@ QVariantMap Backend::selectionInfo() const
         if (!item.selected)
             continue;
         QVariantMap info = item.toJson(true).toVariantMap();
+        info["rotation"]=item.rotationDegrees();
+        if (item.w>0 && item.h>0) {
+            info["w"]=item.w*std::hypot(item.linear.m11(),item.linear.m12());
+            info["h"]=item.h*std::hypot(item.linear.m21(),item.linear.m22());
+        }
+        if (item.kind!=Kind::Text && item.kind!=Kind::Formula) {
+            auto copy=item;
+            if (copy.kind==Kind::Arrow) copy.ensureEdges();
+            auto style=copy.lineStyle.toVariantMap();
+            style["width"]=item.width;
+            style["stroke"]=item.stroke.name(QColor::HexArgb);
+            info["outlineStyle"]=style;
+        }
         info[QStringLiteral("label")] = item.label();
         info[QStringLiteral("size")] = item.kind == Kind::Text || item.kind == Kind::Formula
                                            ? item.fontSize : item.size;
-        info[QStringLiteral("strokeName")] = item.stroke.name(QColor::HexRgb);
+        info[QStringLiteral("strokeName")] = item.stroke.name(QColor::HexArgb);
         info[QStringLiteral("fillName")] = item.isFilled() ? item.fill.name(QColor::HexArgb)
                                                            : QStringLiteral("none");
         info[QStringLiteral("hasFill")] = item.isFilled();
@@ -752,6 +1328,14 @@ QString pathToString(const QPainterPath &path, const QPointF &offset, const QPoi
 
 QVariantMap Backend::componentPreview(const QString &name) const
 {
+    const auto shape=Item::mathShape(name);
+    if (!shape.shape.isEmpty()) {
+        const auto path=shape.localPath();
+        const auto box=path.boundingRect();
+        const double scale=60/qMax(box.width(),box.height());
+        return {{"d",pathToString(path,-box.topLeft(),QPointF(scale,scale))},
+                {"w",box.width()*scale},{"h",box.height()*scale}};
+    }
     // 元件环里画的是元件实体轮廓，不是占位图标
     if (isSessionSymbol(name)) {
         const QJsonObject entry = sessionSymbols().value(name).toObject();
@@ -793,6 +1377,7 @@ QVariantMap Backend::componentCatalog() const
     const QMap<QString, QStringList> groups = componentGroups();
     for (auto it = groups.begin(); it != groups.end(); ++it)
         catalog.insert(it.key(), it.value());
+    catalog.insert(QStringLiteral("数学"),Item::mathShapes());
     return catalog;
 }
 
@@ -806,13 +1391,74 @@ void Backend::redo()
     command(QVariantMap{{QStringLiteral("op"), QStringLiteral("redo")}});
 }
 
+void Backend::addBoard()
+{
+    m_boards.append(Document{});
+    switchBoard(m_boards.size()-1);
+}
+
+bool Backend::switchBoard(int index)
+{
+    if (index<0 || index>=m_boards.size()) return false;
+    if (index==m_activeBoard) return true;
+    finishPropertyAdjustment(false);
+    emit documentReplaced();
+    std::swap(m_document,m_boards[m_activeBoard]);
+    std::swap(m_document,m_boards[index]);
+    m_activeBoard=index;
+    m_partObjectId.clear();
+    m_selectedEdge=m_selectedNode=-1;
+    emit boardsChanged();
+    emit changed();
+    return true;
+}
+
+bool Backend::deleteBoard(int index)
+{
+    if (index < 0 || index >= m_boards.size())
+        return false;
+    finishPropertyAdjustment(false);
+
+    if (index == m_activeBoard) {
+        emit documentReplaced();
+        if (m_boards.size() == 1) {
+            m_document = Document();
+        } else {
+            m_boards.removeAt(index);
+            m_activeBoard = qMin(index, int(m_boards.size()) - 1);
+            m_document = std::exchange(m_boards[m_activeBoard], Document());
+        }
+        m_partObjectId.clear();
+        m_selectedEdge = m_selectedNode = -1;
+    } else {
+        m_boards.removeAt(index);
+        if (index < m_activeBoard)
+            --m_activeBoard;
+    }
+    emit boardsChanged();
+    emit changed();
+    setHint(QStringLiteral("已删除画板"));
+    return true;
+}
+
+QJsonObject Backend::projectJson(bool includeActive) const
+{
+    QJsonArray boards;
+    for (int index=0;index<m_boards.size();++index)
+        boards.append((index==m_activeBoard?m_document:m_boards.at(index)).toJson(false));
+    QJsonObject project{{"version",3},{"boards",boards}};
+    if (includeActive) project["activeBoard"]=m_activeBoard;
+    return project;
+}
+
 bool Backend::saveTo(const QString &path)
 {
-    const QJsonDocument document(m_document.toJson(false));
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    const QJsonDocument document(projectJson());
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
         return false;
-    return file.write(document.toJson(QJsonDocument::Indented)) > 0;
+    const auto bytes = document.toJson(QJsonDocument::Indented);
+    return file.write(bytes) == bytes.size() && file.commit();
 }
 
 bool Backend::openFrom(const QString &path)
@@ -823,35 +1469,70 @@ bool Backend::openFrom(const QString &path)
     const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
     if (!document.isObject())
         return false;
-    m_document.fromJson(document.object());
-    m_document.resetHistory();
+    const auto obj = document.object();
+    QJsonArray boards;
+    int active = 0;
+    if (obj.contains("boards")) {
+        if (obj.value("version").toInt()!=3 || !obj.value("boards").isArray()) return false;
+        boards = obj.value("boards").toArray();
+        active = obj.value("activeBoard").toInt(0);
+    } else {
+        boards.append(obj);
+    }
+    if (boards.isEmpty() || active<0 || active>=boards.size()) return false;
+    QVector<Document> loaded;
+    loaded.reserve(boards.size());
+    for (const auto &board : boards) {
+        const auto data = board.toObject();
+        if (!data.value("items").isArray()) return false;
+        for (const auto &item : data.value("items").toArray()) if (!item.isObject()) return false;
+        Document sheet;
+        sheet.fromJson(data);
+        sheet.clearSelection();
+        sheet.resetHistory();
+        loaded.append(std::move(sheet));
+    }
+    emit documentReplaced();
+    m_boards = std::move(loaded);
+    m_activeBoard = active;
+    m_document = Document{};
+    std::swap(m_document,m_boards[m_activeBoard]);
+    m_partObjectId.clear();
+    m_selectedEdge=m_selectedNode=-1;
+    emit boardsChanged();
     emit changed();
     return true;
 }
 
-bool Backend::exportTo(const QString &path, const QString &scope, int dpi, bool transparentBackground)
+bool Backend::exportTo(const QString &path, const QString &scope, int dpi, bool transparentBackground,
+                       const QRectF &crop)
 {
-    QRectF bounds = m_document.board;
-    if (scope == QLatin1String("selection")) {
-        bounds = m_document.selectionBounds();
-        if (bounds.isNull())
-            return false;
-    } else if (scope == QLatin1String("content")) {
-        bounds = QRectF();
-        for (const Item &item : m_document.items) {
-            const QRectF itemBounds = item.selectionBounds();
-            bounds = bounds.isNull() ? itemBounds : bounds.united(itemBounds);
-        }
-        if (bounds.isNull())
-            return false;
-        bounds = bounds.adjusted(-8, -8, 8, 8);
-    }
+    QRectF bounds;
+    if (scope == "crop") bounds = crop.normalized();
+    else if (scope == "selection") bounds = m_document.selectionBounds();
+    else if (scope == "content" || scope == "all") {
+        bounds = m_document.contentBounds();
+        if (!bounds.isEmpty()) bounds = bounds.adjusted(-8,-8,8,8);
+    } else return false;
+    if (bounds.isEmpty() || !qIsFinite(bounds.left()) || !qIsFinite(bounds.top()) ||
+        !qIsFinite(bounds.width()) || !qIsFinite(bounds.height()) ||
+        bounds.width()>1000000 || bounds.height()>1000000) return false;
 
     const QFileInfo info(path);
     info.dir().mkpath(QStringLiteral("."));
     const QString suffix = info.suffix().toLower();
 
+    if (!QStringList{"svg","pdf","png","jpg","jpeg"}.contains(suffix) || dpi < 1 || dpi > 9600)
+        return false;
+    if (transparentBackground && (suffix=="jpg" || suffix=="jpeg")) return false;
     QPainter painter;
+    auto render = [&] {
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setClipRect(bounds);
+        for (const Item &item : m_document.items)
+            if (m_document.isVisible(item) && (scope != "selection" || item.selected))
+                m_document.paintItem(&painter,item);
+    };
     if (suffix == QLatin1String("svg")) {
         QSvgGenerator generator;
         generator.setFileName(path);
@@ -861,9 +1542,9 @@ bool Backend::exportTo(const QString &path, const QString &scope, int dpi, bool 
         generator.setTitle(m_documentName);
         if (!painter.begin(&generator))
             return false;
-        painter.fillRect(QRectF(QPointF(0, 0), bounds.size()), Qt::white);
+        if (!transparentBackground) painter.fillRect(QRectF(QPointF(0, 0), bounds.size()), Qt::white);
         painter.translate(-bounds.topLeft());
-        m_document.paint(&painter, false);
+        render();
         painter.end();
         return true;
     }
@@ -875,16 +1556,18 @@ bool Backend::exportTo(const QString &path, const QString &scope, int dpi, bool 
         writer.setPageMargins(QMarginsF());
         if (!painter.begin(&writer))
             return false;
-        painter.fillRect(QRectF(QPointF(0, 0), bounds.size()), Qt::white);
-        painter.scale(96.0 / 72.0, 96.0 / 72.0);
+        if (!transparentBackground) painter.fillRect(QRectF(QPointF(0, 0), bounds.size()), Qt::white);
+
         painter.translate(-bounds.topLeft());
-        m_document.paint(&painter, false);
+        render();
         painter.end();
         return true;
     }
 
     const double scale = dpi / 96.0;
-    QImage image((bounds.size() * scale).toSize(), QImage::Format_ARGB32_Premultiplied);
+    if (bounds.width()*scale > 32767 || bounds.height()*scale > 32767 ||
+        bounds.width()*bounds.height()*scale*scale > 64000000) return false;
+    QImage image(QSize(qCeil(bounds.width()*scale),qCeil(bounds.height()*scale)), QImage::Format_ARGB32_Premultiplied);
     image.setDotsPerMeterX(qRound(dpi / 0.0254));
     image.setDotsPerMeterY(qRound(dpi / 0.0254));
     image.fill(transparentBackground ? Qt::transparent : Qt::white);
@@ -892,15 +1575,24 @@ bool Backend::exportTo(const QString &path, const QString &scope, int dpi, bool 
         return false;
     painter.scale(scale, scale);
     painter.translate(-bounds.topLeft());
-    m_document.paint(&painter, false);
+    render();
     painter.end();
-    return image.save(path, suffix == QLatin1String("jpg") ? "JPG" : "PNG");
+    return image.save(path, suffix == "png" ? "PNG" : "JPG");
 }
 
 void Backend::seedDemo()
 {
+    m_documentName = QStringLiteral("棱镜色散研究");
     m_document = Document();
 
+    if (openExample(QStringLiteral("00-棱镜色散研究"))) {
+        m_documentName = QStringLiteral("棱镜色散研究");
+        QVector<QString> prismIds;
+        for (const auto &item : m_document.items)
+            if (item.group == "prism") prismIds.append(item.id);
+        m_document.setSelection(prismIds);
+        return;
+    }
     Item title;
     title.kind = Kind::Text;
     title.text = QStringLiteral("Dispersion of light");

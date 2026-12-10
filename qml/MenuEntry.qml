@@ -1,0 +1,64 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls as Controls
+
+Controls.MenuItem {
+    id: row
+    objectName: subMenu ? subMenu.objectName + "Entry" : ""
+    property string symbol: subMenu ? subMenu.symbol : ""
+    property string shortcut: ""
+    property bool destructive: false
+    property bool selectionHeading: false
+    property bool currentChoice: false
+    property string detail: ""
+    implicitHeight: detail.length > 0 ? 48 : Theme.controlHeight
+    padding: 6
+    leftPadding: 9
+    rightPadding: 9
+    font.family: Theme.sans
+    font.pixelSize: 13
+    background: Rectangle {
+        radius: 7
+        color: row.enabled && row.highlighted ? Theme.helpChipBg
+              : row.currentChoice ? Theme.sector : "transparent"
+    }
+    arrow: null
+    contentItem: RowLayout {
+        spacing: 9
+        Icon {
+            name: row.symbol
+            Layout.preferredWidth: 16
+            Layout.preferredHeight: 16
+            color: row.enabled ? Theme.gestureIcon : Theme.inkMuted
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 2
+            Text {
+                Layout.fillWidth: true
+                text: row.text
+                font: row.font
+                color: row.destructive ? "#9C3953" : row.currentChoice ? Theme.helpChipInk : Theme.ink
+                opacity: row.enabled || row.selectionHeading ? 1 : 0.45
+                elide: Text.ElideMiddle
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: row.detail
+                font.family: Theme.sans
+                font.pixelSize: 11
+                color: Theme.inkSoft
+                elide: Text.ElideMiddle
+            }
+        }
+        Text {
+            visible: text.length > 0
+            text: row.subMenu ? "›" : row.shortcut
+            font.family: Theme.mono
+            font.pixelSize: 11
+            color: Theme.inkSoft
+            opacity: row.enabled ? 1 : 0.45
+        }
+    }
+}

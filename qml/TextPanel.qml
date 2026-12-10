@@ -43,7 +43,7 @@ Card {
                 font.pixelSize: 14
                 color: Theme.ink
                 clip: true
-                focus: true
+                focus: false
                 onAccepted: root.submitted(text)
                 Keys.onEscapePressed: root.cancelled()
             }
@@ -68,5 +68,5 @@ Card {
             }
         }
     }
-    Component.onCompleted: input.forceActiveFocus()
+    onVisibleChanged: if (visible) { input.text = ""; input.forceActiveFocus() }
 }

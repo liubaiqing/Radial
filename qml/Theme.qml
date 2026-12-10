@@ -21,10 +21,20 @@ QtObject {
 
     // ---- 强调 ----
     readonly property color accent: "#6441D6"
+    readonly property color danger: "#B7374F"
+    readonly property color dangerHover: "#9C2940"
+    readonly property color dangerTint: "#FAE8ED"
     readonly property color gestureIcon: "#6A49C6"
     readonly property color toolSelected: "#5B4C75"
     readonly property color helpChipBg: "#ECE6FC"
     readonly property color helpChipInk: "#51359B"
+
+    readonly property real dialogRadius: 22
+    readonly property real dialogPadding: 24
+    readonly property real controlHeight: 32
+    readonly property int labelSize: 14
+    readonly property int captionSize: 12
+    readonly property int headingSize: 22
 
     // ---- 环 ----
     readonly property color sector: "#F2EFF9"
@@ -35,7 +45,7 @@ QtObject {
     readonly property real ringDiameter: 360
     readonly property real ringViewBox: 330
     readonly property real ringOuter: 159
-    readonly property real ringInner: 57
+    readonly property real ringInner: 66
     readonly property real ringCore: 54
     readonly property real ringIconRadius: 113
     readonly property real ringDigitRadius: 73

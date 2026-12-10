@@ -70,5 +70,5 @@ Card {
             }
         }
     }
-    Component.onCompleted: input.forceActiveFocus()
+    onVisibleChanged: if (visible) { input.text = ""; input.forceActiveFocus() }
 }

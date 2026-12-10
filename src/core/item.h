@@ -8,13 +8,15 @@
 #include <QPointF>
 #include <QPolygonF>
 #include <QString>
+#include <QStringList>
+#include <QTransform>
 #include <QVector>
 
 namespace trace {
 
 enum class Kind {
     Path,      // 折线路径
-    Curve,     // 三点二次贝塞尔
+    Curve,     // 单段或多段曲线路径
     Rect,
     Ellipse,
     Arrow,
@@ -26,10 +28,36 @@ enum class Kind {
 QString kindName(Kind kind);
 Kind kindFromName(const QString &name);
 
+enum class CurveForm { Cubic, Quadratic, Arc, Spline };
+
+struct Edge {
+    int from = 0;
+    int to = 0;
+    bool curved = false;
+    QPointF c1, c2;
+    QJsonObject style;
+    CurveForm form = CurveForm::Cubic;
+};
+
 struct Item {
     QString id;
     Kind kind = Kind::Path;
     QPointF pos;
+    QTransform linear;
+    QString shape;
+    int sides = 0;
+    bool geometryEdited = false;
+    static constexpr int maxPolygonSides = 256;
+    static QStringList mathShapes();
+    static Item mathShape(const QString &name, int sides = 5);
+    bool setPolygonSides(int count);
+    bool preservesProportions() const;
+    bool isCircle() const;
+    void transformInScene(const QTransform &transform);
+    double rotationDegrees() const;
+    void setRotationDegrees(double degrees);
+    QPointF geometryCenter() const;
+    QVector<QPointF> geometryHandles() const;
 
     // 基本图元
     double w = 0;
@@ -53,9 +81,22 @@ struct Item {
     QColor fill = Qt::transparent;
     double width = 1.7;
     bool flipX = false;
+    QJsonObject lineStyle;
+    QJsonObject nodeModes;
+    QVector<QPointF> nodes;
+    QVector<Edge> edges;
+    bool ensureEdges();
+    static QPainterPath circularArc(QPointF start, QPointF through, QPointF end);
+    QPainterPath edgePath(const Edge &edge) const;
+    static QPainterPath markerPath(const QPainterPath &path, bool start, const QJsonObject &style);
+    QTransform localToScene() const;
+
 
     // 结构
     QString group;
+    QString name;
+    bool hidden = false;
+    bool locked = false;
     QVector<QPointF> clip;   // 切割后的多边形裁剪域（局部坐标）
     int z = 0;
 

@@ -24,6 +24,17 @@ FormulaService &FormulaService::instance()
     return service;
 }
 
+FormulaService::~FormulaService()
+{
+    if (m_process.state() == QProcess::NotRunning) return;
+    m_process.disconnect(this);
+    m_process.closeWriteChannel();
+    if (!m_process.waitForFinished(500)) {
+        m_process.kill();
+        m_process.waitForFinished(500);
+    }
+}
+
 FormulaService::FormulaService(QObject *parent)
     : QObject(parent)
 {

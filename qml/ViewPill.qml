@@ -22,7 +22,7 @@ Card {
         anchors.rightMargin: 7
         spacing: 6
 
-        IconButton { Layout.alignment: Qt.AlignVCenter; icon: "minus"; enabled: root.zoomPercent > 60; onClicked: root.zoomOutClicked() }
+        IconButton { Layout.alignment: Qt.AlignVCenter; icon: "minus"; enabled: root.zoomPercent > 1; onClicked: root.zoomOutClicked() }
         Item {
             Layout.alignment: Qt.AlignVCenter
             Layout.preferredWidth: 46
@@ -37,7 +37,7 @@ Card {
             TapHandler { onTapped: root.zoomResetClicked() }
             HoverHandler { cursorShape: Qt.PointingHandCursor }
         }
-        IconButton { Layout.alignment: Qt.AlignVCenter; icon: "plus"; enabled: root.zoomPercent < 140; onClicked: root.zoomInClicked() }
+        IconButton { Layout.alignment: Qt.AlignVCenter; icon: "plus"; enabled: root.zoomPercent < 1600; onClicked: root.zoomInClicked() }
         IconButton { Layout.alignment: Qt.AlignVCenter; icon: "fullscreen"; onClicked: root.fitClicked() }
 
         Item { Layout.fillWidth: true; Layout.preferredHeight: 1 }

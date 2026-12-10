@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    exe = ROOT / "build/ninja/Trace.exe"
+    exe = Path(os.environ["TRACE_TEST_EXE"]).resolve() if os.environ.get("TRACE_TEST_EXE") else ROOT / "build/ninja/Trace.exe"
     if not exe.exists():
         exe = ROOT / "release/Trace.exe"
     env = dict(os.environ)

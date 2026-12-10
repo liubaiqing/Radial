@@ -1,3 +1,4 @@
+#include <QCache>
 #include "core/document.h"
 
 #include <QJsonDocument>
@@ -8,15 +9,12 @@
 #include "geometry/session_symbols.h"
 #include "services/formula.h"
 #include <QTransform>
-#include <QUuid>
 #include <algorithm>
 
 namespace trace {
 
 namespace {
 constexpr int kHistoryLimit = 60;
-const QColor kSelectColor(QStringLiteral("#825ED5"));
-const QColor kHandleColor(QStringLiteral("#7653C5"));
 }
 
 Document::Document()
@@ -82,17 +80,18 @@ QVector<QString> Document::hitTestAll(const QPointF &point, double tolerance)
     QVector<QString> hits;
     for (int i = items.size() - 1; i >= 0; --i) {
         const Item &item = items.at(i);
+        if (!isEditable(item)) continue;
         if (item.kind == Kind::Text || item.kind == Kind::Formula) {
             if (item.sceneBounds().adjusted(-2, -2, 2, 2).contains(point))
                 hits.append(item.id);
             continue;
         }
+        if (!item.clip.isEmpty() && !QPolygonF(item.clip).containsPoint(
+                item.localToScene().inverted().map(point),Qt::OddEvenFill)) continue;
         QPainterPathStroker stroker;
         stroker.setWidth(qMax(8.0, item.width + tolerance * 2));
-        const QPainterPath hitArea = stroker.createStroke(item.scenePath());
-        if (hitArea.contains(point) || item.scenePath().contains(point))
-            hits.append(item.id);
-        else if (item.isFilled() && item.scenePath().contains(point))
+        const auto path=item.scenePath();
+        if (stroker.createStroke(path).contains(point) || path.contains(point))
             hits.append(item.id);
     }
     return hits;
@@ -103,7 +102,7 @@ QString Document::nextId()
     QString candidate;
     do {
         candidate = QStringLiteral("o%1").arg(m_serial++);
-    } while (find(candidate) != nullptr);
+    } while (find(candidate) != nullptr || m_groups.contains(candidate));
     return candidate;
 }
 
@@ -115,40 +114,22 @@ void Document::refreshZ()
 
 void Document::moveToTop(const QVector<QString> &ids)
 {
-    QVector<Item> moving, rest;
-    for (const Item &item : items)
-        (ids.contains(item.id) ? moving : rest).append(item);
-    items = rest + moving;
-    refreshZ();
+    restackLayers(ids,QStringLiteral("front"));
 }
 
 void Document::moveToBottom(const QVector<QString> &ids)
 {
-    QVector<Item> moving, rest;
-    for (const Item &item : items)
-        (ids.contains(item.id) ? moving : rest).append(item);
-    items = moving + rest;
-    refreshZ();
+    restackLayers(ids,QStringLiteral("back"));
 }
 
 void Document::raise(const QVector<QString> &ids)
 {
-    const int count = items.size();
-    for (int i = count - 2; i >= 0; --i) {
-        if (ids.contains(items.at(i).id) && !ids.contains(items.at(i + 1).id))
-            items.swapItemsAt(i, i + 1);
-    }
-    refreshZ();
+    restackLayers(ids,QStringLiteral("up"));
 }
 
 void Document::lower(const QVector<QString> &ids)
 {
-    const int count = items.size();
-    for (int i = 1; i < count; ++i) {
-        if (ids.contains(items.at(i).id) && !ids.contains(items.at(i - 1).id))
-            items.swapItemsAt(i, i - 1);
-    }
-    refreshZ();
+    restackLayers(ids,QStringLiteral("down"));
 }
 
 // ---------------------------------------------------------------- 编辑
@@ -158,9 +139,21 @@ Item &Document::add(Item item)
     if (item.id.isEmpty())
         item.id = nextId();
     item.selected = false;
+    if (!item.group.isEmpty() && (item.group==item.id || find(item.group))) item.group.clear();
+    if (!item.group.isEmpty() && !m_groups.contains(item.group)) {
+        m_groups.insert(item.group,{newGroupName(),{}});
+        m_layerOrder[QString{}].prepend(item.group);
+    }
+    const auto id=item.id;
+    const auto group=item.group;
+    m_layerOrder[group].prepend(id);
     items.append(item);
-    refreshZ();
-    return items.last();
+    if (group.isEmpty()) {
+        items.last().z=items.size()-1;
+        return items.last();
+    }
+    syncLayerOrder();
+    return *find(id);
 }
 
 void Document::remove(const QString &id)
@@ -168,16 +161,20 @@ void Document::remove(const QString &id)
     const int index = indexOf(id);
     if (index < 0)
         return;
+    m_layerOrder[items.at(index).group].removeAll(id);
     items.removeAt(index);
     selection.remove(id);
+    m_layerSelection.remove(id);
     refreshZ();
 }
 
 void Document::setSelection(const QVector<QString> &ids)
 {
+    const QSet<QString> requested(ids.cbegin(),ids.cend());
     selection.clear();
+    m_layerSelection.clear();
     for (Item &item : items) {
-        item.selected = ids.contains(item.id);
+        item.selected = requested.contains(item.id) && isEditable(item);
         if (item.selected)
             selection.insert(item.id);
     }
@@ -185,8 +182,9 @@ void Document::setSelection(const QVector<QString> &ids)
 
 void Document::toggleSelection(const QString &id)
 {
+    m_layerSelection.clear();
     for (Item &item : items) {
-        if (item.id != id)
+        if (item.id != id || !isEditable(item))
             continue;
         item.selected = !item.selected;
         if (item.selected)
@@ -196,79 +194,47 @@ void Document::toggleSelection(const QString &id)
     }
 }
 
-QStringList Document::groupSelected()
-{
-    QStringList ids;
-    const QString group = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    for (Item &item : items) {
-        if (!item.selected)
-            continue;
-        item.group = group;
-        ids.append(item.id);
-    }
-    return ids;
-}
-
-QString Document::ungroupSelected()
-{
-    QString group;
-    for (Item &item : items) {
-        if (!item.selected)
-            continue;
-        if (group.isEmpty())
-            group = item.group;
-        item.group.clear();
-    }
-    return group;
-}
-
 void Document::clearSelection()
 {
     for (Item &item : items)
         item.selected = false;
     selection.clear();
+    m_layerSelection.clear();
 }
 
 // ---------------------------------------------------------------- 绘制
 
-void Document::paint(QPainter *painter, bool withSelection) const
+QRectF Document::contentBounds() const
 {
-    painter->setRenderHint(QPainter::Antialiasing, true);
-    for (const Item &item : items)
-        paintItem(painter, item);
+    QRectF bounds;
+    for (const auto &item : items) {
+        if (!isVisible(item)) continue;
+        const auto itemBounds = item.selectionBounds();
+        if (!itemBounds.isEmpty())
+            bounds = bounds.isEmpty() ? itemBounds : bounds.united(itemBounds);
+    }
+    return bounds;
+}
 
-    if (!withSelection)
-        return;
-
-    for (const Item &item : items) {
-        if (!item.selected)
-            continue;
-        const QRectF box = item.selectionBounds().adjusted(-3, -3, 3, 3);
-        QPen pen(kSelectColor, 1, Qt::DashLine);
-        pen.setDashPattern({4, 3});
-        painter->setPen(pen);
-        painter->setBrush(Qt::NoBrush);
-        painter->drawRect(box);
-        painter->setPen(QPen(kHandleColor, 1));
-        painter->setBrush(Qt::white);
-        const QVector<QPointF> handles{
-            box.topLeft(), QPointF(box.center().x(), box.top()), box.topRight(),
-            QPointF(box.right(), box.center().y()), box.bottomRight(),
-            QPointF(box.center().x(), box.bottom()), box.bottomLeft(),
-            QPointF(box.left(), box.center().y())};
-        for (const QPointF &handle : handles)
-            painter->drawRect(QRectF(handle.x() - 3, handle.y() - 3, 6, 6));
+void Document::paint(QPainter *painter, const QRectF &visible, const QVector<QRectF> &bounds) const
+{
+    painter->setRenderHint(QPainter::Antialiasing,true);
+    const bool cull=bounds.size()==items.size();
+    for (qsizetype i=0;i<items.size();++i) {
+        if (cull && !visible.intersects(bounds.at(i))) continue;
+        if (!isVisible(items.at(i))) continue;
+        paintItem(painter,items.at(i));
     }
 }
 
 namespace {
 
-QSvgRenderer *sessionRenderer(const QString &name)
+QSvgRenderer *sessionRenderer(const Item &item)
 {
-    static QHash<QString, QSvgRenderer *> cache;
-    auto it = cache.constFind(name);
-    if (it != cache.constEnd())
-        return it.value();
+    const QString name = item.symbol;
+    static QCache<QString,QSvgRenderer> cache(128);
+    const QString key = name + item.stroke.name(QColor::HexArgb) + item.fill.name(QColor::HexArgb) + QString::number(item.width);
+    if (auto *cached = cache.object(key)) return cached;
 
     const QJsonObject entry = sessionSymbols().value(name).toObject();
     const double w = entry.value(QStringLiteral("w")).toDouble(60);
@@ -281,13 +247,21 @@ QSvgRenderer *sessionRenderer(const QString &name)
     for (const QJsonValue &value : entry.value(QStringLiteral("parts")).toArray()) {
         const QJsonObject part = value.toObject();
         svg += QStringLiteral("<path d=\"%1\"").arg(part.value(QStringLiteral("d")).toString());
-        const QString fill = part.value(QStringLiteral("fill")).toString();
+        QString fill = part.value(QStringLiteral("fill")).toString();
+        if (item.isFilled() && !fill.isEmpty() && fill != "none") {
+            fill = item.fill.name();
+            svg += QStringLiteral(" fill-opacity='%1'").arg(item.fill.alphaF());
+        }
         svg += fill.isEmpty() ? QStringLiteral(" fill=\"none\"")
                               : QStringLiteral(" fill=\"%1\"").arg(fill);
-        const QString stroke = part.value(QStringLiteral("stroke")).toString();
+        QString stroke = part.value(QStringLiteral("stroke")).toString();
+        if (!stroke.isEmpty() && stroke != "none" && (item.stroke != Item().stroke || item.width == 0)) {
+            stroke = item.width == 0 ? QStringLiteral("none") : item.stroke.name();
+            svg += QStringLiteral(" stroke-opacity='%1'").arg(item.stroke.alphaF());
+        }
         if (!stroke.isEmpty())
             svg += QStringLiteral(" stroke=\"%1\"").arg(stroke);
-        const double width = part.value(QStringLiteral("w")).toDouble(0);
+        const double width = part.value(QStringLiteral("w")).toDouble(0)*item.width/1.7;
         if (width > 0)
             svg += QStringLiteral(" stroke-width=\"%1\"").arg(width);
         const QString dash = part.value(QStringLiteral("dash")).toString();
@@ -298,27 +272,68 @@ QSvgRenderer *sessionRenderer(const QString &name)
     svg += QStringLiteral("</svg>");
 
     auto *renderer = new QSvgRenderer(svg.toUtf8());
-    cache.insert(name, renderer);
+    cache.insert(key, renderer);
     return renderer;
 }
 
 } // namespace
 
+namespace {
+// Segment geometry is either a line or one cubic. Keep its exact curve while
+// shortening the visible shaft, leaving source endpoints and marker anchors intact.
+QPainterPath shortenShaft(const QPainterPath &path, double start, double end)
+{
+    if (start<=0 && end<=0) return path;
+    const double length=path.length();
+    if (length<=start+end) return {};
+    const double a=start>0?path.percentAtLength(start):0;
+    const double b=end>0?path.percentAtLength(length-end):1;
+    QPainterPath shaft(path.pointAtPercent(a));
+    const auto last=path.pointAtPercent(b);
+    if (path.elementCount()==4 && path.elementAt(1).isCurveTo()) {
+        auto p=[&](int i) {const auto e=path.elementAt(i);return QPointF(e.x,e.y);};
+        auto tangent=[&](double t) {
+            return (1-t)*(1-t)*(p(1)-p(0))+2*t*(1-t)*(p(2)-p(1))+t*t*(p(3)-p(2));
+        };
+        shaft.cubicTo(shaft.currentPosition()+(b-a)*tangent(a),last-(b-a)*tangent(b),last);
+    } else shaft.lineTo(last);
+    return shaft;
+}
+
+double markerSetback(const QJsonObject &style, const QString &end, double capExtension)
+{
+    const auto marker=style.value(end).toString();
+    if (marker.isEmpty() || marker=="none") return 0;
+    const double length=style.value(end+"Length").toDouble(10);
+    if (marker=="bar" || marker=="hook" || marker=="triangleOpen") return capExtension;
+    if (marker.endsWith("Open")) return length+capExtension;
+    const double join=marker=="stealth"?0.79:marker=="latex"?0.82:0.9;
+    return length*join+capExtension;
+}
+}
+
 void Document::paintItem(QPainter *painter, const Item &item) const
 {
     painter->save();
     painter->translate(item.pos);
-    if (item.flipX)
-        painter->scale(-1, 1);
+    const auto map=QTransform::fromScale(item.flipX ? -1 : 1,1)*item.linear;
 
-    if (item.isSessionSymbol()) {
+    if (!item.clip.isEmpty()) {
+        QPainterPath clipPath;
+        clipPath.addPolygon(map.map(QPolygonF(item.clip)));
+        clipPath.closeSubpath();
+        painter->setClipPath(clipPath, Qt::IntersectClip);
+    }
+    if (item.isSessionSymbol() && item.edges.isEmpty()) {
+        painter->setWorldTransform(map,true);
         const QSizeF box = item.sessionSymbolSize();
-        sessionRenderer(item.symbol)->render(painter, QRectF(QPointF(0, 0), box));
+        sessionRenderer(item)->render(painter, QRectF(QPointF(0, 0), box));
         painter->restore();
         return;
     }
 
     if (item.kind == Kind::Text) {
+        painter->setWorldTransform(map,true);
         painter->setPen(QPen(item.stroke));
         painter->setFont(item.resolvedFont());
         const QFontMetricsF metrics(item.resolvedFont());
@@ -328,6 +343,7 @@ void Document::paintItem(QPainter *painter, const Item &item) const
     }
 
     if (item.kind == Kind::Formula) {
+        painter->setWorldTransform(map,true);
         QSvgRenderer *renderer = FormulaService::instance().renderer(item.text, item.stroke, item.fontSize);
         if (renderer && renderer->isValid()) {
             const QSizeF box = renderer->viewBoxF().size().scaled(QSizeF(4000, item.fontSize * 1.55),
@@ -346,20 +362,87 @@ void Document::paintItem(QPainter *painter, const Item &item) const
         return;
     }
 
-    if (!item.clip.isEmpty()) {
-        QPainterPath clipPath;
-        clipPath.addPolygon(QPolygonF(item.clip));
-        clipPath.closeSubpath();
-        painter->setClipPath(clipPath, Qt::IntersectClip);
+
+
+    if (!item.edges.isEmpty()) {
+        if (item.kind == Kind::Symbol) {
+            int part=-1,previous=-1;
+            QColor partFill;
+            QPainterPath fillPath;
+            for (const auto &edge : item.edges) {
+                const int next=edge.style.value("part").toInt();
+                if (next!=part) {
+                    if (partFill.isValid())painter->fillPath(map.map(fillPath),partFill);
+                    part=next;
+                    partFill=QColor(edge.style.value("partFill").toString());
+                    fillPath={};previous=-1;
+                }
+                if (previous!=edge.from) fillPath.moveTo(item.nodes.at(edge.from));
+                const auto segment = item.edgePath(edge);
+                if (!segment.isEmpty()) fillPath.connectPath(segment);
+                previous=edge.to;
+            }
+            if (partFill.isValid())painter->fillPath(map.map(fillPath),partFill);
+        } else if (item.isFilled()) painter->fillPath(map.map(item.localPath()),item.fill);
+        for (const auto &edge : item.edges) {
+            auto style=item.lineStyle;
+            for (auto it=edge.style.begin();it!=edge.style.end();++it) style[it.key()]=it.value();
+            QColor color(style.value("stroke").toString(item.stroke.name(QColor::HexArgb)));
+            color.setAlphaF(color.alphaF()*qBound(0.0,style.value("opacity").toDouble(1),1.0));
+            const double width=style.value("width").toDouble(item.width);
+            const QString pattern=style.value("pattern").toString();
+            const QString cap=style.value("cap").toString();
+            QPen pen(color,width,Qt::SolidLine,cap=="round"?Qt::RoundCap:cap=="square"?Qt::SquareCap:Qt::FlatCap);
+            const QMap<QString,QList<qreal>> rhythms{
+                {"dash",{6,4}},{"dense",{3,2}},{"loose",{6,9}},{"dot",{0.15,3}},
+                {"dashdot",{7,3,1,3}},{"dashdotdot",{7,3,1,3,1,3}}};
+            if (width>0 && rhythms.contains(pattern)) {
+                auto rhythm=rhythms.value(pattern);
+                for (auto &v : rhythm) v *= (96./72.)/width;
+                pen.setDashPattern(rhythm);
+            }
+            if (width>0 && pattern.isEmpty() && style.contains("absoluteDash")) {
+                QList<qreal> rhythm;
+                for (auto value : style.value("absoluteDash").toArray()) rhythm.append(value.toDouble()/width);
+                if (!rhythm.isEmpty()) pen.setDashPattern(rhythm);
+            }
+            const auto path=map.map(item.edgePath(edge));
+            const double capExtension=pen.capStyle()==Qt::FlatCap?0:width*(pattern=="double"?1.35:0.5);
+            const auto shaft=shortenShaft(path,markerSetback(style,"start",capExtension),markerSetback(style,"end",capExtension));
+            painter->setBrush(Qt::NoBrush);
+            if (width>0 && pattern!="none") {
+                if (pattern=="double") {
+                    QPainterPathStroker outer,inner;
+                    outer.setWidth(width*2.7);inner.setWidth(width*0.75);
+                    outer.setCapStyle(pen.capStyle());inner.setCapStyle(pen.capStyle());
+                    painter->fillPath(outer.createStroke(shaft).subtracted(inner.createStroke(shaft)),color);
+                } else {
+                    painter->setPen(pen); painter->drawPath(shaft);
+                }
+            }
+            for (bool start : {false,true}) {
+                const auto marker=Item::markerPath(path,start,style);
+                if (marker.isEmpty()) continue;
+                const auto key=style.value(start?"start":"end").toString();
+                if (key.endsWith("Open") || key=="bar" || key=="hook") {
+                    painter->setPen(QPen(color,qMax(0.75,width),Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+                    painter->drawPath(marker);
+                } else painter->fillPath(marker,color);
+            }
+        }
+        painter->restore();
+        return;
     }
-
-    QPen pen(item.stroke, item.width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
-    painter->setPen(pen);
+    QPen pen(item.stroke, item.width, Qt::SolidLine, Qt::FlatCap, Qt::RoundJoin);
+    painter->setPen(item.width > 0 ? pen : QPen(Qt::NoPen));
     painter->setBrush(item.isFilled() ? QBrush(item.fill) : Qt::NoBrush);
-    const QPainterPath path = item.localPath();
-    painter->drawPath(path);
+    const QPainterPath path = map.map(item.localPath());
+    if (item.kind==Kind::Arrow) {
+        const double length=path.length();
+        painter->drawPath(shortenShaft(path,0,qMin(13.0,length*0.32)*0.85));
+    } else painter->drawPath(path);
 
-    const QPainterPath ink = item.localInk();
+    const QPainterPath ink = map.map(item.localInk());
     if (!ink.isEmpty()) {
         painter->setPen(Qt::NoPen);
         painter->setBrush(QBrush(item.stroke));
@@ -376,33 +459,27 @@ QJsonObject Document::toJson(bool withSelection) const
     for (const Item &item : items)
         array.append(item.toJson(withSelection));
     QJsonObject object;
-    object[QStringLiteral("version")] = 2;
-    object[QStringLiteral("board")] = QJsonObject{{QStringLiteral("w"), board.width()},
-                                                 {QStringLiteral("h"), board.height()}};
-    object[QStringLiteral("items")] = array;
-    object[QStringLiteral("artboards")] = artboards;
+    object["items"] = array;
+    writeLayers(object);
     return object;
 }
 
 void Document::fromJson(const QJsonObject &object)
 {
     items.clear();
+    m_groups.clear();
     selection.clear();
-    artboards = object.value(QStringLiteral("artboards")).toArray();
-    const QJsonObject boardObject = object.value(QStringLiteral("board")).toObject();
-    if (!boardObject.isEmpty()) {
-        board.setWidth(boardObject.value(QStringLiteral("w")).toDouble(900));
-        board.setHeight(boardObject.value(QStringLiteral("h")).toDouble(520));
-        board.moveTopLeft(QPointF(0, 0));
-    }
+    QSet<QString> ids;
     for (const QJsonValue &value : object.value(QStringLiteral("items")).toArray()) {
         Item item = Item::fromJson(value.toObject());
-        if (item.id.isEmpty())
+        if (item.id.isEmpty() || ids.contains(item.id))
             item.id = nextId();
+        ids.insert(item.id);
         if (item.selected)
             selection.insert(item.id);
         items.append(item);
     }
+    readLayers(object);
     refreshZ();
 }
 
@@ -426,17 +503,27 @@ void Document::resetHistory()
 
 QJsonObject Document::state() const
 {
-    return QJsonObject{{QStringLiteral("items"), toJson(true).value(QStringLiteral("items"))},
-                       {QStringLiteral("selection"), selectionJson()}};
+    auto snapshot = toJson(false);
+    snapshot["selection"] = selectionJson();
+    if (!m_layerSelection.isEmpty()) {
+        auto ids=m_layerSelection.values();
+        ids.sort();
+        snapshot["layerSelection"]=QJsonArray::fromStringList(ids);
+    }
+    return snapshot;
 }
 
 void Document::load(const QJsonObject &state)
 {
-    fromJson(QJsonObject{{QStringLiteral("items"), state.value(QStringLiteral("items"))}});
+    fromJson(state);
     QVector<QString> ids;
     for (const QJsonValue &value : state.value(QStringLiteral("selection")).toArray())
         ids.append(value.toString());
-    setSelection(ids);
+    if (state.contains("layerSelection")) {
+        QStringList layers;
+        for (const auto &value:state.value("layerSelection").toArray()) layers.append(value.toString());
+        selectLayers(layers);
+    } else setSelection(ids);
 }
 
 void Document::pushState()
@@ -444,7 +531,11 @@ void Document::pushState()
     const QJsonObject current = state();
     if (m_cursor >= 0 && m_cursor < m_history.size()) {
         // 只有选择变化时不产生新步骤，只刷新当前状态里的选择集
-        if (m_history.at(m_cursor).value(QStringLiteral("items")) == current.value(QStringLiteral("items"))) {
+        auto previous = m_history.at(m_cursor);
+        previous["selection"] = current.value("selection");
+        if (current.contains("layerSelection")) previous["layerSelection"]=current.value("layerSelection");
+        else previous.remove("layerSelection");
+        if (previous == current) {
             m_history[m_cursor] = current;
             return;
         }

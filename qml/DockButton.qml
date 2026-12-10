@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 
 // 底部工具坞按钮：40×40，选中为深紫圆底白图标
 Item {
@@ -6,6 +7,9 @@ Item {
     property string icon: ""
     property bool on: false
     property string tip: ""
+    ToolTip.visible: hover.hovered && tip.length > 0
+    ToolTip.delay: 450
+    ToolTip.text: tip
     signal clicked()
 
     implicitWidth: 40

@@ -30,7 +30,7 @@ def need(op, **fields):
 
 
 def main():
-    exe = ROOT / "build/ninja/Trace.exe"
+    exe = Path(os.environ["TRACE_TEST_EXE"]).resolve() if os.environ.get("TRACE_TEST_EXE") else ROOT / "build/ninja/Trace.exe"
     if not exe.exists():
         exe = ROOT / "release/Trace.exe"
     with tempfile.TemporaryDirectory() as temp:
@@ -108,6 +108,26 @@ def main():
             need("open", path=str(project))
             assert len(need("list")["items"]) == count
             print(f"save/open: {count} 个对象往返一致")
+
+            need("new")
+            a = need("add", type="rect", w=40, h=30)["id"]
+            b = need("add", type="ellipse", w=40, h=30)["id"]
+            need("select", ids=[a, b])
+            need("group")
+            c = need("add", type="rect", x=30, w=60, h=20)["id"]
+            need("select", ids=[a, b, c])
+            need("group")
+            need("copy")
+            copied = [item for item in need("list")["items"] if item["selected"]]
+            assert len(copied) == 3 and len({item["group"] for item in copied}) == 2
+            hierarchy = base / "groups.trace"
+            need("save", path=str(hierarchy))
+            board = json.loads(hierarchy.read_text(encoding="utf-8"))["boards"][0]
+            assert len(board["groups"]) == 4
+            assert sum(bool(group["parent"]) for group in board["groups"].values()) == 2
+            need("open", path=str(hierarchy))
+            assert len(need("list")["items"]) == 6
+            print("groups: 嵌套编组、复制和保存重开通过")
 
             examples = sorted((ROOT / "examples").glob("*.trace"))
             assert examples, "缺少示例工程"

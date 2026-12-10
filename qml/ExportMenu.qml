@@ -5,6 +5,7 @@ import QtQuick.Dialogs
 // 导出下拉：格式 · 范围 · 位图 DPI
 Card {
     id: root
+    objectName: "exportOptions"
     width: 268
     height: content.implicitHeight + 24
     radius: 16
@@ -12,10 +13,29 @@ Card {
     elevation: 1.4
 
     property QtObject backend
+    property QtObject settings
     property string format: "svg"
-    property string scope: "all"
+    property string scope: "content"
+    property bool transparentBackground: false
+    property rect exportCrop: Qt.rect(0,0,0,0)
+    signal cropRequested()
+    function chooseFile(rect) {
+        exportCrop = rect
+        const destination = backend.exportDestination(settings.exportFolder, settings.exportNaming, suffix())
+        saveDialog.currentFolder = destination.folder
+        saveDialog.selectedFile = destination.file
+        saveDialog.open()
+    }
+    onVisibleChanged: {
+        if (!visible || !settings) return
+        format = settings.exportFormat
+        dpi = settings.exportDpi
+        scope = "content"
+        transparentBackground = format !== "jpg" && settings.exportTransparent
+    }
     property int dpi: 192
     signal closed()
+    signal feedback(string message)
 
     function suffix() { return format === "jpg" ? "jpg" : format; }
 
@@ -48,7 +68,10 @@ Card {
                         color: root.format === modelData[1] ? "#FFFFFF" : "#514A64"
                     }
                     HoverHandler { id: fmtHover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: root.format = modelData[1] }
+                    TapHandler { onTapped: {
+                        root.format = modelData[1]
+                        if (root.format === "jpg") root.transparentBackground = false
+                    } }
                 }
             }
         }
@@ -58,7 +81,7 @@ Card {
             Layout.fillWidth: true
             spacing: 6
             Repeater {
-                model: [["全部", "all"], ["选区", "selection"], ["内容", "content"]]
+                model: [["自动裁切", "content"], ["框选范围", "crop"], ["选中图形", "selection"]]
                 delegate: Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 30
@@ -75,7 +98,13 @@ Card {
                         color: root.scope === modelData[1] ? "#FFFFFF" : "#514A64"
                     }
                     HoverHandler { id: scopeHover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: root.scope = modelData[1] }
+                    TapHandler { onTapped: {
+                        root.scope = modelData[1]
+                        if (root.scope === "selection") {
+                            root.transparentBackground = true
+                            if (root.format === "jpg") root.format = "png"
+                        }
+                    } }
                 }
             }
         }
@@ -101,14 +130,26 @@ Card {
             Item { Layout.fillWidth: true }
         }
 
+        PreferenceSwitch {
+            Layout.fillWidth: true
+            text: "透明背景"
+            checked: root.transparentBackground
+            enabled: root.format !== "jpg"
+            onToggled: root.transparentBackground = checked
+        }
+
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 34
             radius: 17
             color: Theme.ink
-            Text { anchors.centerIn: parent; text: "选择位置并导出"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: "#FFFFFF" }
+            Text { anchors.centerIn: parent; text: root.scope === "crop" ? "在画布上框选" : "选择位置并导出"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: "#FFFFFF" }
             HoverHandler { cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: saveDialog.open() }
+            TapHandler { onTapped: {
+                if (root.scope === "crop") root.cropRequested()
+                else if (root.scope === "selection" && !backend.hasSelection) root.feedback("请先选中要导出的图形")
+                else root.chooseFile(Qt.rect(0,0,0,0))
+            } }
         }
     }
 
@@ -118,7 +159,7 @@ Card {
         defaultSuffix: root.suffix()
         nameFilters: ["导出文件 (*." + root.suffix() + ")"]
         onAccepted: {
-            backend.exportFile(selectedFile, root.scope, root.dpi);
+            root.feedback(backend.exportFile(selectedFile, root.scope, root.dpi, root.transparentBackground, root.exportCrop) ? "已导出" : "导出失败，请检查路径和范围");
             root.closed();
         }
     }

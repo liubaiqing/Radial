@@ -32,5 +32,11 @@ Item {
         border.width: root.stroke.a > 0 ? 1 : 0
         border.color: root.stroke
         clip: true
+        MouseArea {
+            z: -1
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onWheel: wheel => wheel.accepted = true
+        }
     }
 }

@@ -1,8 +1,10 @@
 #pragma once
 
+#include "core/item.h"
 #include <QPointF>
 #include <QQuickPaintedItem>
 #include <QVariantMap>
+#include <optional>
 
 namespace trace {
 
@@ -12,6 +14,12 @@ class Backend;
 class BoardItem : public QQuickPaintedItem
 {
     Q_OBJECT
+    Q_PROPERTY(QPointF viewOrigin READ viewOrigin WRITE setViewOrigin NOTIFY viewChanged)
+    Q_PROPERTY(qreal viewScale READ viewScale WRITE setViewScale NOTIFY viewChanged)
+    Q_PROPERTY(bool fineTune READ fineTune WRITE setFineTune NOTIFY fineTuneChanged)
+    Q_PROPERTY(int polygonSides MEMBER m_polygonSides)
+    Q_PROPERTY(bool locked MEMBER m_locked NOTIFY lockedChanged)
+    Q_PROPERTY(bool dragging READ dragging NOTIFY draggingChanged)
     Q_PROPERTY(trace::Backend *backend READ backend WRITE setBackend NOTIFY backendChanged)
     Q_PROPERTY(QString tool READ tool WRITE setTool NOTIFY toolChanged)
     Q_PROPERTY(QString pendingSymbol READ pendingSymbol WRITE setPendingSymbol NOTIFY pendingSymbolChanged)
@@ -21,6 +29,13 @@ public:
     explicit BoardItem(QQuickItem *parent = nullptr);
 
     void paint(QPainter *painter) override;
+    bool contains(const QPointF &point) const override;
+    QPointF viewOrigin() const { return m_viewOrigin; }
+    qreal viewScale() const { return m_viewScale; }
+    bool fineTune() const { return m_fineTune; }
+    void setFineTune(bool value);
+    void setViewOrigin(QPointF origin);
+    void setViewScale(qreal scale);
 
     Backend *backend() const { return m_backend; }
     void setBackend(Backend *backend);
@@ -36,35 +51,78 @@ public:
     Q_INVOKABLE void finishPendingPath();
 
 signals:
+    void viewChanged();
+    void lockedChanged();
+    void draggingChanged();
     void backendChanged();
     void toolChanged();
+    void objectMenuRequested(const QPointF &localPoint);
     void textRequested(const QPointF &scenePoint);
-    void placementRequested(const QPointF &scenePoint);
+    void drawingFinished();
     void interactionFinished();
     void pendingSymbolChanged();
     void snapEnabledChanged();
+    void fineTuneChanged();
     void pendingPathChanged(int count);
 
 protected:
     void mousePressEvent(QMouseEvent *event) override;
+    void mouseUngrabEvent() override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
-    void mouseDoubleClickEvent(QMouseEvent *event) override;
     void hoverMoveEvent(QHoverEvent *event) override;
+    void hoverLeaveEvent(QHoverEvent *event) override;
 
 private:
     QPointF snap(const QPointF &point) const;
-    void finishShape(const QPointF &start, const QPointF &end);
+    double unitsPerPixel() const;
+    void selectObjectOrGroup(const QString &id);
+    void beginPointDrag(const Item &item, QPointF pivot, QPointF click);
+    void updatePointDrag(QPointF scenePoint);
+    void finishPointDrag(bool commit);
+    Item componentAt(QPointF position) const;
+    bool pathTool() const;
+    bool drawingTool() const;
+    std::optional<Item> curveItem(const QPolygonF &points, const QPolygonF &handles) const;
+    QPolygonF pointsThrough(QPointF end, bool dragging) const;
+    std::optional<Item> pathItem(const QPolygonF &points) const;
+    std::optional<Item> dragItem(QPointF end) const;
+    bool pickTransformHandle(QPointF point);
+    void updateTransform(Qt::KeyboardModifiers modifiers);
 
+    // Keep geometry bounds across camera changes. The view transform does not
+    // change them and should never walk the geometry to rebuild them.
+    QVector<QRectF> m_renderBounds;
+    QPointF m_viewOrigin;
+    qreal m_viewScale=1;
     Backend *m_backend = nullptr;
     QString m_tool = QStringLiteral("select");
     QString m_pendingSymbol;
+    int m_polygonSides=5;
+    std::optional<QPointF> m_lastPlacement;
     bool m_snap = false;
+    bool m_fineTune = false;
+    bool m_locked = false;
+    bool m_localDrag = false;
+    int m_curveHandle = 0;
+    int m_handleEdge = -1;
+    Item m_pointDragOriginal;
+    QPointF m_pointDragOrigin, m_pointDragClick, m_pointDragLast;
+    bool m_pointDragChanged = false;
     QPointF m_press;
+    std::optional<QPointF> m_rightPress;
     QPointF m_cursor;
     bool m_dragging = false;
+    bool m_marquee = false;
+    int m_rx = 0, m_ry = 0;
+    int m_geometryHandle = -1;
+    QPointF m_transformCenter;
+    QRectF m_box;
+    QVector<Item> m_original;
     bool m_moved = false;
+    bool m_pointerOnBoard = false;
     bool m_dragSnapshotTaken = false;
+    QPolygonF m_handles;
     QVector<QPointF> m_pending;   // 折线 / 曲线已落点
 
 public:
@@ -72,7 +130,7 @@ public:
     const QVector<QPointF> &pending() const { return m_pending; }
     QPointF dragStart() const { return m_press; }
     QPointF dragCursor() const { return m_cursor; }
-    bool dragging() const { return m_dragging; }
+    bool dragging() const { return m_dragging || m_localDrag; }
 };
 
 } // namespace trace

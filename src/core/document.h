@@ -2,6 +2,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QHash>
 #include <QPainter>
 #include <QRectF>
 #include <QSet>
@@ -18,12 +19,10 @@ public:
     Document();
 
     QVector<Item> items;
-    QRectF board{0, 0, 900, 520};
-    QJsonArray artboards;
     QSet<QString> selection;
 
     // ---- 绘制 ----
-    void paint(QPainter *painter, bool withSelection) const;
+    void paint(QPainter *painter, const QRectF &visible, const QVector<QRectF> &bounds) const;
     void paintItem(QPainter *painter, const Item &item) const;
 
     // ---- 查询 ----
@@ -31,6 +30,7 @@ public:
     const Item *find(const QString &id) const;
     QVector<Item *> selectedItems();
     QRectF selectionBounds() const;
+    QRectF contentBounds() const;
     Item *hitTest(const QPointF &point, double tolerance = 6.0);
     QVector<QString> hitTestAll(const QPointF &point, double tolerance = 6.0);
     QString nextId();
@@ -49,6 +49,25 @@ public:
     void refreshZ();
     QStringList groupSelected();
     QString ungroupSelected();
+    struct LayerRow {
+        QString id, parent, label, kind;
+        int depth=0;
+        bool group=false, expanded=false, selected=false;
+        bool hidden=false, locked=false, effectivelyHidden=false, effectivelyLocked=false;
+    };
+    QVector<LayerRow> layerRows() const;
+    bool hasLayer(const QString &id) const { return m_groups.contains(id) || find(id); }
+    bool isVisible(const Item &item) const;
+    bool isEditable(const Item &item) const;
+    QString outerGroup(const QString &id) const;
+    QStringList layerItems(const QString &id) const;
+    void selectLayers(const QStringList &ids);
+    bool setLayerFlag(const QString &id,const QString &flag,bool value);
+    bool renameLayer(const QString &id,const QString &name);
+    bool moveLayer(const QString &id,const QString &target,const QString &placement);
+    bool removeLayers(const QStringList &ids);
+    void setItemGroup(const QString &id,const QString &group);
+    QStringList copySelectedFrom(const Document &source,QPointF offset);
 
     // ---- 序列化 ----
     QJsonObject toJson(bool withSelection = false) const;
@@ -68,6 +87,21 @@ public:
     QString lastHint;
 
 private:
+    struct LayerGroup {
+        QString name, parent;
+        bool hidden=false, locked=false, expanded=true;
+    };
+    QHash<QString,LayerGroup> m_groups;
+    QHash<QString,QStringList> m_layerOrder;
+    QSet<QString> m_layerSelection;
+    QString layerParent(const QString &id) const;
+    QStringList selectedLayers(const QStringList &ids) const;
+    void restackLayers(const QStringList &ids,const QString &mode);
+    void syncLayerOrder();
+    void writeLayers(QJsonObject &object) const;
+    void readLayers(const QJsonObject &object);
+    void refreshLayerSelection();
+    QString newGroupName() const;
     int m_serial = 1;
     QVector<QJsonObject> m_history;
     int m_cursor = -1;

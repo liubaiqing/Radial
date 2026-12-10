@@ -1,5 +1,8 @@
 import QtQuick
 import QtQuick.Window
+import QtQuick.Layouts
+import QtCore
+import QtQuick.Controls as Controls
 
 Window {
     id: window
@@ -13,34 +16,252 @@ Window {
     color: "transparent"
 
     // ---- 界面状态（业务真相在 C++ 后端，这里只放纯界面状态）----
-    property int zoomPercent: 100
+    property real zoomPercent: 100
+    property real panX: 0
+    property real panY: 0
+    property bool spaceDown: false
+    Settings {
+        id: prefs
+        objectName: "tracePreferences"
+        property alias snap: window.snapOn
+        property bool wheelZoom: false
+        property int hold: 240
+        property int gap: 320
+        property url exportFolder: ""
+        property string exportNaming: "timestamp"
+        property string exportFormat: "svg"
+        property int exportDpi: 192
+        property bool exportTransparent: false
+        property string shortcutOverrides: "{}"
+        property string recentProjects: "[]"
+    }
+    readonly property var shortcutDefinitions: [
+        {id:"select", label:"选择工具", group:"绘图", key:Qt.Key_V},
+        {id:"pen", label:"折线工具", group:"绘图", key:Qt.Key_P},
+        {id:"text", label:"文字工具", group:"绘图", key:Qt.Key_T},
+        {id:"rect", label:"矩形工具", group:"绘图", key:Qt.Key_M},
+        {id:"ellipse", label:"椭圆工具", group:"绘图", key:Qt.Key_L},
+        {id:"hand", label:"抓手工具", group:"绘图", key:Qt.Key_H},
+        {id:"zoomIn", label:"放大", group:"画布", key:Qt.ControlModifier | Qt.Key_Equal, repeats:true},
+        {id:"zoomOut", label:"缩小", group:"画布", key:Qt.ControlModifier | Qt.Key_Minus, repeats:true},
+        {id:"fit", label:"适合画板内容", group:"画布", key:Qt.ControlModifier | Qt.Key_0, repeats:true},
+        {id:"actual", label:"实际大小", group:"画布", key:Qt.ControlModifier | Qt.Key_1, repeats:true},
+        {id:"new", label:"新建工程", group:"工程", key:Qt.ControlModifier | Qt.Key_N},
+        {id:"open", label:"打开工程", group:"工程", key:Qt.ControlModifier | Qt.Key_O},
+        {id:"save", label:"保存工程", group:"工程", key:Qt.ControlModifier | Qt.Key_S},
+        {id:"saveAs", label:"另存工程", group:"工程", key:Qt.ControlModifier | Qt.ShiftModifier | Qt.Key_S},
+        {id:"settings", label:"设置", group:"工程", key:Qt.ControlModifier | Qt.Key_Comma},
+        {id:"undo", label:"撤销", group:"编辑", key:Qt.ControlModifier | Qt.Key_Z},
+        {id:"redo", label:"重做", group:"编辑", key:Qt.ControlModifier | Qt.ShiftModifier | Qt.Key_Z, alternate:Qt.ControlModifier | Qt.Key_Y},
+        {id:"copy", label:"复制", group:"编辑", key:Qt.ControlModifier | Qt.Key_C},
+        {id:"cut", label:"剪切", group:"编辑", key:Qt.ControlModifier | Qt.Key_X},
+        {id:"paste", label:"粘贴", group:"编辑", key:Qt.ControlModifier | Qt.Key_V},
+        {id:"duplicate", label:"创建副本", group:"编辑", key:Qt.ControlModifier | Qt.Key_D},
+        {id:"group", label:"编组", group:"编辑", key:Qt.ControlModifier | Qt.Key_G},
+        {id:"ungroup", label:"取消编组", group:"编辑", key:Qt.ControlModifier | Qt.ShiftModifier | Qt.Key_G},
+        {id:"selectAll", label:"全选", group:"编辑", key:Qt.ControlModifier | Qt.Key_A},
+        {id:"remove", label:"删除", group:"编辑", key:Qt.Key_Delete},
+        {id:"search", label:"搜索元件", group:"编辑", key:Qt.ControlModifier | Qt.Key_K}
+    ]
+    readonly property var shortcutOverrides: {
+        try {
+            return JSON.parse(prefs.shortcutOverrides) || {};
+        } catch (error) {
+            return {};
+        }
+    }
+    readonly property var configuredShortcuts: {
+        const result = {};
+        for (const entry of shortcutDefinitions) {
+            const saved = shortcutOverrides[entry.id];
+            result[entry.id] = saved && rkey.canAssignShortcut(saved) ? saved : entry.key;
+        }
+        return result;
+    }
+    function actionForShortcut(combo) {
+        return shortcutDefinitions.find(entry => configuredShortcuts[entry.id] === combo ||
+                (configuredShortcuts[entry.id] === entry.key && entry.alternate === combo));
+    }
+    function assignShortcut(id, key, modifiers) {
+        const combo = rkey.shortcutCombination(key, modifiers);
+        if (!rkey.canAssignShortcut(combo))
+            return "此按键由三环手势、画布导航或系统使用，请选择其他组合。";
+        const conflict = actionForShortcut(combo);
+        if (conflict && conflict.id !== id)
+            return "此快捷键已用于「" + conflict.label + "」。";
+        const overrides = Object.assign({}, shortcutOverrides);
+        if (shortcutDefinitions.find(entry => entry.id === id).key === combo)
+            delete overrides[id];
+        else
+            overrides[id] = combo;
+        prefs.shortcutOverrides = JSON.stringify(overrides);
+        return "";
+    }
+    function shortcutLabel(id) {
+        const entry = shortcutDefinitions.find(candidate => candidate.id === id);
+        const combo = configuredShortcuts[id];
+        return rkey.shortcutText(combo) + (combo === entry.key && entry.alternate
+               ? " / " + rkey.shortcutText(entry.alternate) : "");
+    }
+    function runShortcut(id) {
+        switch (id) {
+        case "zoomIn": zoomBy(1.25); break;
+        case "zoomOut": zoomBy(0.8); break;
+        case "fit": case "actual": resetView(id === "fit"); break;
+        case "settings": preferences.open(); break;
+        case "new": fileMenu.create(); break;
+        case "open": fileMenu.chooseProjectFile(); break;
+        case "save": case "saveAs": fileMenu.save(id === "saveAs"); break;
+        case "undo": editor.undo(); break;
+        case "redo": editor.redo(); break;
+        case "copy": case "cut": case "paste":
+            editor.command({op: {copy:"clipCopy", cut:"clipCut", paste:"clipPaste"}[id]}); break;
+        case "duplicate": editor.command({op:"copy", dx:16, dy:16}); break;
+        case "group": case "ungroup": editor.command({op:id}); break;
+        case "selectAll": case "remove": {
+            const all = id === "selectAll";
+            const ids = editor.command({op:"list"}).items.filter(i => !i.locked && i.visible !== false && (all || i.selected)).map(i => i.id);
+            editor.command({op:all ? "select" : "remove", ids:ids});
+            break;
+        }
+        case "search": searchPanel.refresh(""); openPanel = "search"; break;
+        default: currentTool = id;
+        }
+    }
+    PreferencesDialog {
+        id: preferences
+        settings: prefs
+        backend: editor
+        shortcutSource: window
+        onClosed: root.forceActiveFocus()
+    }
+    function resetView(fit) {
+        zoomPercent = 100
+        panX = panY = 0
+        if (!fit || work.width <= 0 || work.height <= 0) return
+        const bounds = editor.contentBounds()
+        if (bounds.width <= 0 || bounds.height <= 0) return
+        const scale = Math.min(1, (work.width-40)/bounds.width, (work.height-40)/bounds.height)
+        zoomPercent = Math.max(1, scale*100)
+        panX = -(bounds.x+bounds.width/2)*zoomPercent/100
+        panY = -(bounds.y+bounds.height/2)*zoomPercent/100
+    }
+    function zoomBy(factor, x = 0, y = 0) {
+        const next = Math.max(1, Math.min(1600, zoomPercent * factor))
+        panX = x + (panX - x) * next / zoomPercent
+        panY = y + (panY - y) * next / zoomPercent
+        zoomPercent = next
+    }
+    onClosing: function(close) {
+        if (editor.dirty() && !editor.flushDraft()) {
+            close.accepted = false
+            showHint = "草稿保存失败，请先另存工程"
+        } else if (!editor.dirty()) editor.flushDraft()
+    }
+    onOpenPanelChanged: {
+        if (openPanel !== "file" && fileMenu.visible) fileMenu.close()
+        layersOn = openPanel === "layers"
+        appearanceOn = openPanel === "style"
+        if (!["text","search"].includes(openPanel) && !preferences.visible) root.forceActiveFocus()
+    }
+    Connections {
+        target: editor
+        function onHintChanged() { window.showHint = editor.hint }
+        function onDocumentReplaced() {
+            deletePrompt.close()
+            objectMenu.close()
+            boardItem.cancelPending()
+            layersPanel.resetInteraction()
+            editor.clearPartSelection()
+            window.croppingExport = false
+            strokePopup.close()
+            window.openPanel = ""
+            window.resetView(false)
+            window.currentTool = "select"
+        }
+        function onBoardsChanged() {
+            if (deletePrompt.boardIndex >= 0) deletePrompt.close()
+            objectMenu.close()
+            layersPanel.resetInteraction()
+            strokePopup.close()
+            lineColor.close()
+            window.resetView(true)
+        }
+        function onPartPreviewChanged() { window.partSelection = editor.partInfo() }
+        function onChanged() {
+            window.partSelection = editor.partInfo()
+            window.objectSelection = editor.selectionInfo()
+            if (!window.strokeConfig && strokePopup.visible) strokePopup.close()
+            if (window.inspectorTab==="layers") layersPanel.refresh()
+            if (window.appearanceOn && !editor.hasSelection) window.openPanel = ""
+        }
+    }
+    property bool croppingExport: false
     property string currentTool: "select"
     property string activeRing: ""
     property bool snapOn: false
-    property bool gridOn: true
     property bool layersOn: false
     property bool appearanceOn: false
     property bool hasSelection: editor.hasSelection
     property var pendingTextPoint: Qt.point(0, 0)
     property point cursorPos: Qt.point(800, 500)
-    property bool boardBusy: false
+    property bool boardBusy: boardItem.dragging
     property string showHint: ""
     property string openPanel: ""
+    readonly property bool floatingPanelOpen: ["export", "search", "text"].includes(openPanel)
+    property int heldModifiers: 0
+    readonly property bool shiftHeld: (heldModifiers & Qt.ShiftModifier) !== 0
+    readonly property bool ctrlHeld: (heldModifiers & Qt.ControlModifier) !== 0
+    readonly property bool altHeld: (heldModifiers & Qt.AltModifier) !== 0
+    readonly property bool showModifierHint: heldModifiers !== 0 && !preferences.visible && !polygonPrompt.visible &&
+        !deletePrompt.visible && !floatingPanelOpen && !objectMenu.visible && !fileMenu.visible && !layersPanel.menuOpen &&
+        !boardNavigation.menuOpen && !croppingExport && !strokePopup.visible && !lineColor.visible &&
+        (!ringHost.opened || ringHost.pinned) && !ringHost.curveMenu &&
+        (!activeFocusItem || activeFocusItem.cursorPosition === undefined)
+    property string inspectorTab: "style"
+    property bool inspectorOpen: true
+    property var partSelection: ({})
+    property var objectSelection: ({})
+    readonly property string rotationText: objectSelection.count === 1
+        ? "∠ " + Number(Number(objectSelection.rotation).toFixed(2)) + "°" : ""
+    readonly property var strokeConfig: boardItem.fineTune ? partSelection.style : objectSelection.outlineStyle
+    function editStroke(fields) {
+        return boardItem.fineTune ? editor.editPart(fields) : editor.editObjectStroke(fields)
+    }
+    function previewStroke(fields) {
+        editor.previewPropertyAdjustment(boardItem.fineTune ? "part" : "outline",fields)
+    }
+    function placeComponent(name) {
+        boardItem.pendingSymbol = name
+        currentTool = "place"
+        showHint = "已取用「" + name + "」，移动查看预览，单击或拖动后松开放置。Esc 取消。"
+    }
+    function showStroke(part, source) {
+        if (!strokeConfig) return
+        const p=source.mapToItem(root,0,source.height+7)
+        strokeEditor.mode=part
+        strokePopup.x=Math.min(root.width-strokePopup.width-12,Math.max(12,p.x))
+        strokePopup.y=Math.min(root.height-strokePopup.height-14,p.y)
+        strokePopup.open()
+    }
     property var selfTestResults: []
+    readonly property bool settingsOpen: preferences.visible
+    readonly property point ringCenterProbe: Qt.point(ringHost.ringOrigin.x+ringHost.ringSize/2,ringHost.ringOrigin.y+ringHost.ringSize/2)
     property bool ringOpenedProbe: ringHost.opened
 
-    onActiveChanged: if (!active) ringHost.cancel()
+    onActiveChanged: if (!active) {
+        if (ringHost.pinned) ringHost.pinnedKeyDown = false
+        else ringHost.cancel()
+        spaceDown = false
+        heldModifiers = 0
+    }
     onShowHintChanged: if (showHint !== "") hintTimer.restart()
     Timer {
         id: hintTimer
         interval: 2600
         onTriggered: window.showHint = ""
     }
-    property string documentName: "棱镜色散研究"
-    property string documentTag: "插图 03"
-    property string artboardLabel: "画板 1 / 1"
-    property int boardWidth: 900
-    property int boardHeight: 520
+    property string documentName: editor.documentName
 
     // 离屏截图与自动化测试用：直接在指针处展开某个环
     function openDemoRing(name, x, y) {
@@ -66,6 +287,11 @@ Window {
     }
     function startSelfTest() { selfTestResults = runSelfTest(); }
     function cancelRingProbe() { ringHost.cancel(); }
+    function curveChoicePoint(index) {
+        const angle = (ringHost.curveBoundary(index)+ringHost.curveBoundary(index+1))/2
+        const radius = 190 * ringHost.scaleFactor
+        return Qt.point(ringCenterProbe.x+Math.sin(angle)*radius,ringCenterProbe.y-Math.cos(angle)*radius)
+    }
 
     // 自检：覆盖三环状态机、扇区执行、转鼓、切割、编组。--selftest 时调用
     function runSelfTest() {
@@ -90,6 +316,31 @@ Window {
         ringHost.endPress();
         check("松键执行切换工具", window.currentTool === "arrow", window.currentTool);
 
+        ringHost.cancel();
+        ringHost.beginPress();
+        ringHost.openRing();
+        const center = window.ringCenterProbe;
+        const diagonal = Math.SQRT1_2;
+        ringHost.moveTo(Qt.point(center.x + 106*diagonal,center.y - 106*diagonal));
+        check("悬停曲线即展开二级轮盘",ringHost.curveMenu && ringHost.curveIndex === -1);
+        ringHost.moveTo(Qt.point(center.x + 174*diagonal,center.y - 174*diagonal));
+        check("两级扇区的间隙保持展开",ringHost.curveMenu && ringHost.curveIndex === -1);
+        ringHost.moveTo(window.curveChoicePoint(1));
+        ringHost.endPress();
+        check("松开 R 选中悬停的三次贝塞尔",window.currentTool === "cubic" && !ringHost.opened);
+        ringHost.beginPress();
+        ringHost.openRing();
+        const newCenter = window.ringCenterProbe;
+        ringHost.moveTo(Qt.point(newCenter.x + 106*diagonal,newCenter.y - 106*diagonal));
+        ringHost.moveTo(Qt.point(newCenter.x + 106,newCenter.y));
+        check("离开曲线时收起二级轮盘",!ringHost.curveMenu);
+        ringHost.endPress();
+        check("离开曲线后松键仍可选择主扇区",window.currentTool === "line");
+        ringHost.togglePinned("main",Qt.point(350,350));
+        ringHost.execute("main",ringHost.mainEntries[1]);
+        ringHost.selectCurve(3);
+        check("固定轮盘选曲线后保持主环",window.currentTool === "arc" && ringHost.pinned && !ringHost.curveMenu);
+
         // 轻点一次再长按 → 元件环
         ringHost.cancel();
         ringHost.beginPress();
@@ -102,6 +353,7 @@ Window {
         // 连点两次再长按 → 对象环（需选区）
         editor.command({ op: "new" });
         const rect = editor.command({ op: "add", type: "rect", x: 100, y: 100, w: 200, h: 160 });
+        editor.command({op:"add",type:"ellipse",x:20,y:20,w:30,h:30})
         editor.command({ op: "select", ids: [rect.id] });
         ringHost.cancel();
         ringHost.beginPress(); ringHost.endPress();
@@ -110,13 +362,13 @@ Window {
         check("两次轻点进对象环", ringHost.opened && ringHost.ringName === "object", ringHost.ringName);
         ringHost.digit(0);
         ringHost.endPress();
-        check("对象环置顶可用", true, "");
+        check("对象环置顶可用", editor.command({op:"list"}).items.slice(-1)[0].id === rect.id, "");
 
         // 转鼓：滚一格产生 ±1 位移
         ringHost.ringName = "library";
         ringHost.subject = "化学";
         ringHost.openRing();
-        ringHost.shift = 0; ringHost.shiftTo = 0; ringHost.shifting = false;
+        ringHost.shift = 0; ringHost.shiftTo = 0;
         ringHost.wheel(-120);
         check("转鼓滚动产生位移", Math.abs(ringHost.shiftTo) >= 1, ringHost.shiftTo);
 
@@ -131,9 +383,64 @@ Window {
         check("环固定在按下点不随指针移动",
               originBefore.x === originAfter.x && originBefore.y === originAfter.y,
               originBefore.x + "," + originBefore.y + " -> " + originAfter.x + "," + originAfter.y);
-        check("指针移动仍能命中扇区", ringHost.hot >= 0, ringHost.hot);
+        check("正上方命中选择", ringHost.hot === 0, ringHost.hot);
+        const directions = [[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]];
+        for (const kind of ["main","object","library"]) {
+            ringHost.ringName = kind;
+            if (kind === "library") { ringHost.pickSubject("物理"); ringHost.shift = 3; }
+            const center = Qt.point(ringHost.ringOrigin.x + ringHost.ringSize/2, ringHost.ringOrigin.y + ringHost.ringSize/2);
+            for (let i=0; i<8; ++i) {
+                const p = directions[i];
+                ringHost.moveTo(Qt.point(center.x+p[0]*100, center.y+p[1]*100));
+                const expected = kind === "library" ? [3,4,8,9,10,0,1,2][i] : i;
+                check(kind+" 方位 "+(i+1),ringHost.hot === expected,ringHost.hot);
+            }
+            const boundary = Math.PI / 8;
+            ringHost.moveTo(Qt.point(center.x + 115 * Math.sin(boundary), center.y - 115 * Math.cos(boundary)));
+            check(kind+" 扇区间隙不命中", ringHost.hot === -1, ringHost.hot);
+            ringHost.moveTo(center);
+            check(kind+" 环心取消", ringHost.hot === -1, ringHost.hot);
+        }
         ringHost.cancel();
         ringHost.cancel();
+
+        // Halfway through one step the gate separates two different entries.
+        ringHost.ringName = "library";
+        ringHost.pickSubject("物理");
+        ringHost.openRing();
+        ringHost.shift = 0.5;
+        const gateCenter = window.ringCenterProbe;
+        const nearGate = (angle) => Qt.point(gateCenter.x + 115*Math.sin(angle), gateCenter.y - 115*Math.cos(angle));
+        ringHost.moveTo(nearGate(9*Math.PI/8 - 0.08));
+        const incoming = ringHost.hot;
+        ringHost.moveTo(nearGate(9*Math.PI/8));
+        check("滚动中的出入口间隙不命中", ringHost.hot === -1, ringHost.hot);
+        ringHost.moveTo(nearGate(0));
+        check("移动中的扇区间隙不命中", ringHost.hot === -1, ringHost.hot);
+        ringHost.moveTo(nearGate(9*Math.PI/8 + 0.08));
+        check("出入口两侧对应进出元件", incoming === 8 && ringHost.hot === 5, incoming + "/" + ringHost.hot);
+        ringHost.shift = -0.5;
+        ringHost.moveTo(nearGate(9*Math.PI/8 + 0.08));
+        check("反向滚动跨过出入口", ringHost.hot === ringHost.entries.length - 1, ringHost.hot);
+        ringHost.cancel();
+
+        for (const kind of ["main", "object", "library"]) {
+            ringHost.ringName = kind;
+            if (kind === "library") ringHost.pickSubject("物理");
+            ringHost.openRing();
+            ringHost.wheel(120);
+            check(kind + " 滚轮推动轮盘", ringHost.shiftTo === 1, ringHost.shiftTo);
+            ringHost.shift = 1.5;
+            const count = ringHost.entries.length;
+            check(kind + " 进度随滚动连续变化", Math.abs(ringHost.scrollProgress - 1.5 / count) < 0.0001, ringHost.scrollProgress);
+            const top = window.ringCenterProbe;
+            ringHost.shift = 1;
+            ringHost.moveTo(Qt.point(top.x, top.y - 100));
+            check(kind + " 转动后上方命中编号 02", ringHost.hot === 1, ringHost.hot);
+            ringHost.shift = count;
+            check(kind + " 循环回起点时清空进度", ringHost.scrollProgress === 0, ringHost.scrollProgress);
+            ringHost.cancel();
+        }
 
         // 切割
         editor.command({ op: "new" });
@@ -150,12 +457,23 @@ Window {
         check("编组成功", editor.command({ op: "group" }).ok, "");
         check("取消编组成功", editor.command({ op: "ungroup" }).ok, "");
 
-        // 画板
-        const before = editor.command({ op: "artboard" }).artboards.length;
-        editor.command({ op: "artboard", name: "自查画板", rect: [40, 40, 400, 300] });
-        check("新建画板", editor.command({ op: "artboard" }).artboards.length === before + 1, "");
-
-        // 导出四种格式
+        editor.addBoard()
+        check("新增独立画板", editor.boardCount===2 && editor.activeBoard===1 && editor.itemCount===0, "")
+        editor.command({op:"add",type:"rect",x:-120,y:-80,w:40,h:30})
+        editor.switchBoard(0)
+        check("画板切换保留各自图形", editor.itemCount===2, "")
+        check("四个领域",ringHost.subjects.join("/") === "常用/物理/数学/化学","")
+        editor.command({op:"select",ids:ids})
+        editor.command({op:"clipCopy"})
+        editor.command({op:"clipPaste"})
+        check("粘贴多选",editor.itemCount===4,"")
+        editor.undo()
+        check("撤销保留其他画板",editor.itemCount===2 && editor.boardCount===2,"")
+        check("工程保存",editor.saveFile(editor.draftUrl()) && !editor.dirty(),"")
+        check("工程重开",editor.openFile(editor.draftUrl()) && editor.itemCount===2 && editor.boardCount===2,"")
+        editor.switchBoard(1)
+        check("负坐标图形跨画板保存",editor.itemCount===1 && editor.contentBounds().x < -100 && !editor.dirty(),"")
+        editor.switchBoard(0)
         const dir = editor.draftFolder() + "/";
         const formats = ["svg", "pdf", "png", "jpg"];
         for (let i = 0; i < formats.length; ++i) {
@@ -174,11 +492,52 @@ Window {
         if (items.length > index)
             editor.command({ op: "select", ids: [items[index].id] });
     }
+    function showProjectMenu() {
+        if (openPanel === "file") {
+            fileMenu.close()
+            return
+        }
+        openPanel = "file"
+        fileMenu.openUnder(docPill)
+    }
     function demoPanel(name) {
-        if (name === "style")
-            stylePanel.refresh();
-        else if (name === "layers")
-            layersPanel.refresh();
+        if (name === "curve-menu") {
+            ringHost.ringName = "main"
+            ringHost.anchor = Qt.point(width * .4, height * .5)
+            ringHost.openRing()
+            ringHost.openCurves()
+            return
+        }
+        if (name === "board-menu") {
+            if (editor.boardCount < 2) editor.addBoard()
+            editor.switchBoard(0)
+            boardNavigation.openMenu()
+            return
+        }
+        if (name === "file") {
+            showProjectMenu()
+            return
+        }
+        if (name === "object-menu") {
+            Qt.callLater(() => objectMenu.openAt(Qt.point(work.x + work.width * 0.60,
+                                                          work.y + work.height * 0.35)))
+            return
+        }
+        if (name === "stroke" || name === "line-color") {
+            const selected=editor.command({op:"add",type:"rect",x:78,y:125,w:240,h:150,width:0.8*4/3,fill:"transparent"})
+            editor.selectPart(selected.id)
+            Qt.callLater(function(){
+                if (name === "stroke") window.showStroke(2,stylePanel.strokeButtons)
+                else lineColor.begin(Theme.artInk,1)
+            })
+            return
+        }
+        if (name === "settings" || name === "settings-export" || name === "settings-shortcuts") {
+            preferences.category = name === "settings-shortcuts" ? 3 : name === "settings-export" ? 2 : 0
+            preferences.open()
+            return
+        }
+        if (name === "style" || name === "layers") { inspectorOpen=true; inspectorTab=name; stylePanel.refresh();layersPanel.refresh();return }
         window.openPanel = name;
     }
     function demoCut(x1, y1, x2, y2) {
@@ -189,70 +548,124 @@ Window {
             editor.command({ op: "update", id: selected[1].id, x: selected[1].x + 26 });
     }
 
-    readonly property real fitScale: Math.min((root.width - 92 - 218) / boardWidth,
-                                              (root.height - 76 - 132) / boardHeight,
-                                              1.0)
-
     Rectangle {
         id: root
         anchors.fill: parent
         radius: 12
-        color: Theme.workspace
+        color: "transparent"
+        Rectangle { anchors.fill: parent; radius: 12; z: -3; color: Theme.board }
         clip: true
         border.width: 1
         border.color: "#DCD8E8"
         focus: true
-        Component.onCompleted: forceActiveFocus()
+        Component.onCompleted: { window.resetView(true); forceActiveFocus(); if (editor.hint.includes("草稿")) window.showHint = editor.hint }
+
+        function inspectorEditor() {
+            const input = window.activeFocusItem
+            if (!input || input.cursorPosition === undefined) return null
+            for (let parent = input.parent; parent; parent = parent.parent)
+                if (parent === inspector) return input
+            return null
+        }
+
+        function finishInspectorEdit() {
+            if (inspectorEditor()) forceActiveFocus()
+        }
 
         Keys.onPressed: function (event) {
-            if (event.isAutoRepeat)
+            const k = event.key
+            if (preferences.visible || objectMenu.visible || fileMenu.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible || boardNavigation.menuOpen || layersPanel.menuOpen || (window.activeFocusItem && window.activeFocusItem.cursorPosition !== undefined && k !== Qt.Key_Escape)) return
+            const shift = event.modifiers & Qt.ShiftModifier
+            const combo = rkey.shortcutCombination(k, event.modifiers)
+            if (!window.boardBusy && !ringHost.curveMenu && (!ringHost.opened || ringHost.pinned)) {
+                if (k === Qt.Key_Space && !event.modifiers) {
+                    window.spaceDown = true
+                    event.accepted = true
+                    return
+                }
+                if (!event.isAutoRepeat && (event.modifiers & ~Qt.ShiftModifier) === 0 &&
+                        [Qt.Key_Left,Qt.Key_Right,Qt.Key_Up,Qt.Key_Down].includes(k) && editor.hasSelection) {
+                    const step = shift ? 10 : 1
+                    editor.command({op:"nudge",dx:k===Qt.Key_Left?-step:k===Qt.Key_Right?step:0,dy:k===Qt.Key_Up?-step:k===Qt.Key_Down?step:0})
+                    event.accepted = true
+                    return
+                }
+                const command = window.actionForShortcut(combo)
+                if (command && (!event.isAutoRepeat || command.repeats)) {
+                    window.runShortcut(command.id)
+                    event.accepted = true
+                    return
+                }
+            }
+            if (event.isAutoRepeat || (window.boardBusy && k !== Qt.Key_Escape && k !== Qt.Key_Return && k !== Qt.Key_Enter))
                 return;
             // R 键由 C++ 的应用级事件过滤器转发（见 Connections rkey），此处不再处理
+            if (ringHost.curveMenu) {
+                if (k === Qt.Key_Escape) ringHost.dismissCurve()
+                else if (k === Qt.Key_Return || k === Qt.Key_Enter) ringHost.selectCurve(ringHost.curveIndex)
+                else if (k >= Qt.Key_1 && k <= Qt.Key_4) ringHost.selectCurve(k - Qt.Key_1)
+                else if ([Qt.Key_Left, Qt.Key_Up, Qt.Key_Right, Qt.Key_Down].includes(k)) {
+                    const direction = k === Qt.Key_Left || k === Qt.Key_Up ? -1 : 1
+                    ringHost.curveKeyboard = true
+                    ringHost.curveIndex = ringHost.curveIndex < 0 ? 0 : (ringHost.curveIndex + 4 + direction) % 4
+                }
+                event.accepted = true
+                return
+            }
             if (event.key === Qt.Key_Escape) {
+                if (window.floatingPanelOpen) {
+                    window.openPanel = ""
+                    event.accepted = true
+                    return
+                }
+                if (ringHost.pinned) {
+                    ringHost.cancel()
+                    event.accepted = true
+                    return
+                }
+                if (window.croppingExport) { window.croppingExport=false; event.accepted=true; return }
                 ringHost.cancel();
                 boardItem.cancelPending();
+                editor.clearPartSelection();
                 window.currentTool = "select";
                 boardItem.pendingSymbol = "";
                 window.openPanel = "";
                 event.accepted = true;
                 return;
             }
-            if (event.key === Qt.Key_K && (event.modifiers & Qt.ControlModifier)) {
-                searchPanel.refresh("");
-                window.openPanel = "search";
-                event.accepted = true;
-                return;
+            if (!window.boardBusy && ringHost.opened && !ringHost.pinned) {
+                const command = window.actionForShortcut(combo)
+                if (command && ["undo","redo","search"].includes(command.id)) {
+                    window.runShortcut(command.id)
+                    event.accepted = true
+                    return
+                }
             }
-            if (ringHost.opened && event.key >= Qt.Key_1 && event.key <= Qt.Key_8) {
+            if (ringHost.opened && !(event.modifiers & ~Qt.KeypadModifier) && event.key >= Qt.Key_1 && event.key <= Qt.Key_8) {
                 ringHost.digit(event.key - Qt.Key_1);
                 event.accepted = true;
                 return;
             }
-            if (ringHost.opened && event.key === Qt.Key_Tab) {
-                ringHost.cycleSubject((event.modifiers & Qt.ShiftModifier) !== 0);
+            if ((k === Qt.Key_Tab || k === Qt.Key_Backtab) && !(event.modifiers & ~Qt.ShiftModifier)) {
+                if (ringHost.activeRing === "library") ringHost.cycleSubject(k === Qt.Key_Backtab || shift)
+                else if (!window.boardBusy && !window.croppingExport && !window.openPanel &&
+                         !strokePopup.visible && !lineColor.visible) boardItem.fineTune = !boardItem.fineTune
+                else return
                 event.accepted = true;
                 return;
             }
-            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                boardItem.finishPendingPath();
+            if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & ~Qt.KeypadModifier)) {
+                if (ringHost.pinned && ringHost.keyboardSelection && ringHost.hot >= 0) {
+                    ringHost.execute(ringHost.ringName, ringHost.entries[ringHost.hot]);
+                    ringHost.keyboardSelection = false;
+                } else boardItem.finishPendingPath();
                 event.accepted = true;
                 return;
             }
-            if (event.key === Qt.Key_Z && (event.modifiers & Qt.ControlModifier)) {
-                if (event.modifiers & Qt.ShiftModifier)
-                    editor.redo();
-                else
-                    editor.undo();
-                event.accepted = true;
-            }
+
         }
         Keys.onReleased: function (event) {
-            if (event.isAutoRepeat)
-                return;
-            if (event.key === Qt.Key_R) {
-                ringHost.endPress();
-                event.accepted = true;
-            }
+            if (!event.isAutoRepeat && event.key === Qt.Key_Space) window.spaceDown = false
         }
 
         HoverHandler {
@@ -261,18 +674,19 @@ Window {
 
         Connections {
             target: rkey
+            function onOutsideTextEditorPressed() { root.finishInspectorEdit() }
+            function onModifierChanged(modifier, held) {
+                window.heldModifiers = held ? window.heldModifiers | modifier : window.heldModifiers & ~modifier
+            }
             function onPressed() {
+                if (preferences.visible || objectMenu.visible || fileMenu.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible || boardNavigation.menuOpen || layersPanel.menuOpen || (!ringHost.pinned &&
+                        (strokePopup.visible || lineColor.visible || window.openPanel || window.croppingExport))) return
                 ringHost.moveTo(window.cursorPos);
                 ringHost.beginPress();
             }
             function onReleased() {
                 ringHost.endPress();
             }
-        }
-
-        DotBackground {
-            anchors.fill: parent
-            gridVisible: window.gridOn
         }
 
         // 顶栏拖拽区（在胶囊之下，只在空白处生效）
@@ -284,6 +698,38 @@ Window {
             onPressed: window.startSystemMove()
         }
 
+        TraceDialog {
+            id: deletePrompt
+            objectName: "deletePrompt"
+            property int boardIndex: -1
+            property url projectFile: ""
+            property string targetName: ""
+            title: boardIndex < 0 ? "删除工程？" : "删除画板？"
+            confirmText: "删除"
+            cancellable: true
+            destructive: true
+            contentItem: Text {
+                text: {
+                    if (deletePrompt.boardIndex >= 0)
+                        return "删除「" + deletePrompt.targetName + "」及其中的所有内容。" +
+                               (editor.boardCount === 1 ? "工程会保留一张空白画板。" : "")
+                    const path = deletePrompt.projectFile.toString()
+                    return "删除「" + deletePrompt.targetName + "」及其所有画板。" +
+                           (path ? "已保存的工程文件会移入系统回收站，未保存的修改会丢失。"
+                                 : "当前未保存的内容将被丢弃。")
+                }
+                font.family: Theme.sans
+                font.pixelSize: Theme.labelSize
+                color: Theme.ink
+                wrapMode: Text.Wrap
+            }
+            onAccepted: {
+                if (boardIndex >= 0) editor.deleteBoard(boardIndex)
+                else if (editor.deleteProject(projectFile)) fileMenu.forget(projectFile)
+            }
+            onClosed: root.forceActiveFocus()
+        }
+
         // ---- 文档胶囊 ----
         DocPill {
             id: docPill
@@ -292,12 +738,19 @@ Window {
             anchors.leftMargin: 22
             anchors.topMargin: 22
             documentName: window.documentName
-            documentTag: window.documentTag
             canUndo: editor.canUndo
             canRedo: editor.canRedo
             onUndoClicked: editor.undo()
             onRedoClicked: editor.redo()
-            onMenuClicked: window.openPanel = (window.openPanel === "file" ? "" : "file")
+            menuOpen: window.openPanel === "file"
+            onMenuClicked: window.showProjectMenu()
+            onDeleteClicked: {
+                window.openPanel = ""
+                deletePrompt.boardIndex = -1
+                deletePrompt.projectFile = editor.currentFile()
+                deletePrompt.targetName = window.documentName
+                deletePrompt.open()
+            }
         }
 
         // ---- 视图与导出 ----
@@ -308,10 +761,10 @@ Window {
             anchors.top: parent.top
             anchors.topMargin: 22
             zoomPercent: window.zoomPercent
-            onZoomOutClicked: window.zoomPercent = Math.max(60, window.zoomPercent - 10)
-            onZoomInClicked: window.zoomPercent = Math.min(140, window.zoomPercent + 10)
-            onZoomResetClicked: window.zoomPercent = 100
-            onFitClicked: window.zoomPercent = 100
+            onZoomOutClicked: window.zoomBy(0.8)
+            onZoomInClicked: window.zoomBy(1.25)
+            onZoomResetClicked: window.resetView(false)
+            onFitClicked: window.resetView(true)
             onExportClicked: window.openPanel = (window.openPanel === "export" ? "" : "export")
         }
 
@@ -330,174 +783,400 @@ Window {
         // ---- 画板 ----
         Item {
             id: work
+            z: -1
             anchors.fill: parent
-            anchors.leftMargin: 92
-            anchors.rightMargin: 218
-            anchors.topMargin: 90
-            anchors.bottomMargin: 144
 
-            Item {
-                id: sheet
-                width: window.boardWidth
-                height: window.boardHeight
-                anchors.centerIn: parent
-                scale: window.fitScale * window.zoomPercent / 100
-                transformOrigin: Item.Center
+            // The rail occupies part of the horizontal space above the canvas.
+            readonly property real quickBarLimit: Math.max(0, Math.min(width, quickView.x-x-12))
+            function quickBarX(barWidth) {
+                return Math.max(0, quickBarLimit - barWidth)
+            }
 
-                Rectangle {
-                    anchors.fill: board
-                    anchors.margins: -1
-                    anchors.topMargin: 6
-                    radius: 2
-                    color: "#0F1430"
-                    opacity: 0.10
+            readonly property real viewScale: window.zoomPercent / 100
+            readonly property point viewOrigin: Qt.point(width/2+window.panX, height/2+window.panY)
+            Board {
+                id: boardItem
+                objectName: "drawingViewport"
+                anchors.fill: parent
+                viewScale: work.viewScale
+                viewOrigin: work.viewOrigin
+                backend: editor
+                tool: window.currentTool
+                snapEnabled: window.snapOn
+                onFineTuneChanged: window.showHint = fineTune ? "分段微调模式" : "通用粗调模式"
+                onObjectMenuRequested: function(localPoint) {
+                    window.openPanel = ""
+                    strokePopup.close()
+                    objectMenu.openAt(boardItem.mapToItem(root, localPoint.x, localPoint.y))
+                }
+                onTextRequested: function (point) {
+                    window.pendingTextPoint = point;
+                    window.openPanel = "text";
+                    window.currentTool = "select";
+                }
+                onDrawingFinished: window.currentTool = "select"
+            }
+            MouseArea {
+                id: cropArea
+                anchors.fill: parent
+                z: 2
+                visible: window.croppingExport
+                cursorShape: Qt.CrossCursor
+                property point startPoint
+                property point endPoint
+                onPressed: mouse => {
+                    startPoint = Qt.point(mouse.x,mouse.y)
+                    endPoint = startPoint
+                }
+                onPositionChanged: mouse => {
+                    if (pressed) endPoint = Qt.point(mouse.x,mouse.y)
+                }
+                onReleased: mouse => {
+                    const a = boardItem.toScene(startPoint)
+                    const b = boardItem.toScene(Qt.point(mouse.x,mouse.y))
+                    const crop = Qt.rect(Math.min(a.x,b.x),Math.min(a.y,b.y),Math.abs(a.x-b.x),Math.abs(a.y-b.y))
+                    if (crop.width > 0 && crop.height > 0) {
+                        window.croppingExport = false
+                        exportMenu.chooseFile(crop)
+                    }
                 }
                 Rectangle {
-                    id: board
+                    visible: cropArea.pressed
+                    x: Math.min(cropArea.startPoint.x,cropArea.endPoint.x)
+                    y: Math.min(cropArea.startPoint.y,cropArea.endPoint.y)
+                    width: Math.abs(cropArea.startPoint.x-cropArea.endPoint.x)
+                    height: Math.abs(cropArea.startPoint.y-cropArea.endPoint.y)
+                    color: "#246441D6"
+                    border.color: Theme.accent
+                }
+            }
+
+            Card {
+                id: edgeQuick
+                objectName: "edgeQuickBar"
+                z: 4
+                y: inspector.y + 5
+                x: work.quickBarX(width)
+                width: Math.min(568, work.quickBarLimit)
+                height: 50
+                visible: !!window.partSelection.id
+                RowLayout {
                     anchors.fill: parent
-                    color: Theme.board
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 16
+                    spacing: 12
 
-                    Board {
-                        id: boardItem
-                        anchors.fill: parent
-                        backend: editor
-                        tool: window.currentTool
-                        snapEnabled: window.snapOn
-                        onTextRequested: function (point) {
-                            window.pendingTextPoint = point;
-                            window.openPanel = "text";
-                            window.currentTool = "select";
-                        }
-                        onPlacementRequested: function (point) {
-                            if (boardItem.pendingSymbol === "")
-                                return;
-                            editor.command({ op: "add", type: boardItem.pendingSymbol,
-                                             x: point.x, y: point.y });
-                            boardItem.pendingSymbol = "";
-                            window.currentTool = "select";
-                        }
-                    }
-                }
-
-                // 画板名与尺寸
-                Row {
-                    anchors.bottom: parent.top
-                    anchors.bottomMargin: 10
-                    anchors.left: parent.left
-                    anchors.right: parent.right
                     Text {
-                        text: "画板 01　/　光学示意图"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        elide: Text.ElideRight
+                        text: window.partSelection.node >= 0 ? "节点 P"+String(window.partSelection.node+1).padStart(2,"0") :
+                          window.partSelection.label+"  /  边 "+String(window.partSelection.edge+1).padStart(2,"0")
                         font.family: Theme.sans
-                        font.pixelSize: 11
-                        font.weight: Font.DemiBold
-                        color: "#4B425C"
-                        opacity: 0.75
+                        font.pixelSize: 14; font.bold: true; color: Theme.ink
                     }
-                    Item { width: parent.width - 300; height: 1 }
+                    StrokeButtons {
+                        id: quickStroke
+                        Layout.preferredWidth: 220
+                        Layout.preferredHeight: 38
+                        visible: !!window.partSelection.style
+                        active: strokePopup.visible ? strokeEditor.mode : -1
+                        onPicked: part => window.showStroke(part,quickStroke)
+                    }
                     Text {
-                        text: window.boardWidth + " × " + window.boardHeight + " px"
-                        font.family: Theme.mono
-                        font.pixelSize: 11
-                        color: "#625D76"
-                        opacity: 0.75
+                        text: window.partSelection.style ? ((window.partSelection.style.width||0)*0.75).toFixed(2)+" pt" : window.partSelection.node>=0 ?
+                              Number(window.partSelection.x).toFixed(1)+" , "+Number(window.partSelection.y).toFixed(1) : ""
+                        font.family: Theme.mono; font.pixelSize: 13; color: Theme.inkSoft
                     }
-                }
-
-                AttrBar {
-                    anchors.bottom: board.top
-                    anchors.bottomMargin: 32
-                    anchors.right: board.right
-                    visible: window.hasSelection
-                    objectName: editor.selectionLabel
-                    objectSize: editor.selectionSize
-                    fillColor: editor.selectionFill === "无" ? Theme.artFill : editor.selectionFill
-                    multi: editor.selectedCount > 1
-                    selectionCount: editor.selectedCount
-                    onCopyClicked: editor.command({ op: "copy", dx: 16, dy: 16 })
-                    onGroupClicked: window.showHint = editor.command({ op: "group" }).ok
-                                    ? "已编组" : "请先选中两个以上对象"
-                    onStyleClicked: {
-                        stylePanel.refresh();
-                        window.openPanel = "style";
+                    Text {
+                        visible: window.rotationText !== ""
+                        text: window.rotationText
+                        font.family: Theme.mono; font.pixelSize: 12; color: Theme.inkSoft
+                        Accessible.name: "旋转角度 " + text
                     }
                 }
             }
-        }
 
-        LeftRail {
-            anchors.left: parent.left
-            anchors.leftMargin: 23
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.verticalCenterOffset: -7
-            snapOn: window.snapOn
-            gridOn: window.gridOn
-            layersOn: window.layersOn
-            appearanceOn: window.appearanceOn
-            onLayersToggled: {
-                window.layersOn = !window.layersOn;
-                window.openPanel = window.layersOn ? "layers" : "";
-                if (window.layersOn)
-                    layersPanel.refresh();
-            }
-            onAppearanceToggled: {
-                window.appearanceOn = !window.appearanceOn;
-                if (window.appearanceOn) {
+            AttrBar {
+                objectName: "selectionQuickBar"
+                z: 3
+                y: inspector.y + 5
+                x: work.quickBarX(width)
+                width: Math.min(implicitWidth, work.quickBarLimit)
+                visible: window.hasSelection && !window.partSelection.id
+                selectionName: editor.selectionLabel
+                objectSize: editor.selectionSize
+                rotationText: window.rotationText
+                property var current: { const s = editor.selectionSize; return editor.selectionInfo() }
+                locked: boardItem.locked
+                onLockClicked: boardItem.locked = !boardItem.locked
+                strokeWidth: current.width === undefined ? 0 : current.width
+                strokeColor: current.strokeName || "transparent"
+                fillColor: current.hasFill ? current.fillName : "transparent"
+                multi: editor.selectedCount > 1
+                selectionCount: editor.selectedCount
+                onCopyClicked: editor.command({ op: "copy", dx: 16, dy: 16 })
+                onGroupClicked: window.showHint = editor.command({ op: "group" }).ok
+                                ? "已编组" : "请先选中两个以上对象"
+                onStyleClicked: {
                     stylePanel.refresh();
-                    window.openPanel = "style";
-                } else {
-                    window.openPanel = "";
+                    window.inspectorTab = "style";
                 }
             }
-            onSnapToggled: window.snapOn = !window.snapOn
-            onGridToggled: window.gridOn = !window.gridOn
         }
 
-        KeysPanel {
-            id: keysPanel
+        MouseArea {
+            anchors.fill: parent
+            z: -0.5
+            enabled: (!ringHost.opened || ringHost.pinned) && !window.croppingExport
+            property point origin
+            property bool grabbing: window.spaceDown || window.currentTool === "hand"
+            acceptedButtons: Qt.MiddleButton | (grabbing ? Qt.LeftButton : Qt.NoButton)
+            cursorShape: pressed ? Qt.ClosedHandCursor : grabbing ? Qt.OpenHandCursor : Qt.ArrowCursor
+            onPressed: mouse => { origin = Qt.point(mouse.x-window.panX, mouse.y-window.panY) }
+            onPositionChanged: mouse => {
+                if (pressed) { window.panX = mouse.x-origin.x; window.panY = mouse.y-origin.y }
+            }
+            onWheel: wheel => {
+                if ((wheel.modifiers & Qt.AltModifier) &&
+                        !(wheel.modifiers & (Qt.ControlModifier | Qt.MetaModifier))) {
+                    // Qt on Windows reports Alt + vertical scroll on the horizontal axis.
+                    const angle = wheel.angleDelta.y || wheel.angleDelta.x
+                    const pixels = wheel.pixelDelta.y || wheel.pixelDelta.x
+                    if (!window.boardBusy)
+                        editor.rotateSelection(angle / 8 || pixels / 4)
+                } else if (wheel.modifiers & Qt.ControlModifier || prefs.wheelZoom)
+                    window.zoomBy(Math.pow(1.2,wheel.angleDelta.y/120),wheel.x-work.x-work.width/2,wheel.y-work.y-work.height/2)
+                else if (wheel.modifiers & Qt.ShiftModifier) window.panX += wheel.angleDelta.y/2
+                else {
+                    window.panX += wheel.pixelDelta.x || wheel.angleDelta.x/2
+                    window.panY += wheel.pixelDelta.y || wheel.angleDelta.y/2
+                }
+                wheel.accepted = true
+            }
+        }
+        Card {
+            id: quickView
+            objectName: "canvasQuickRail"
+            width: 48; height: 87
             anchors.right: parent.right
-            anchors.rightMargin: 44
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.verticalCenterOffset: -7
-            activeRing: ringHost.activeRing
+            anchors.rightMargin: window.inspectorOpen ? inspector.width + 37 : 23
+            anchors.top: inspector.top
+            radius: width/2
+            Column {
+                anchors.centerIn: parent
+                spacing: 3
+                IconButton {
+                    objectName: "toggleInspector"
+                    icon: window.inspectorOpen ? "sidebar-hide" : "sidebar-show"
+                    tip: window.inspectorOpen ? "收起侧栏" : "展开侧栏"
+                    Accessible.name: tip
+                    onClicked: {
+                        if (window.inspectorOpen) layersPanel.resetInteraction()
+                        window.inspectorOpen = !window.inspectorOpen
+                        root.forceActiveFocus()
+                    }
+                }
+                Rectangle { width: 21; height: 1; anchors.horizontalCenter: parent.horizontalCenter; color: Theme.divider }
+                IconButton { icon:"magnet"; selected:window.snapOn; onClicked:window.snapOn=!window.snapOn }
+            }
+        }
+        Card {
+            width: 48; height: 82
+            anchors.top: quickView.bottom; anchors.topMargin: 8
+            anchors.horizontalCenter: quickView.horizontalCenter
+            radius: width/2; stroke: Theme.divider
+            Column {
+                anchors.centerIn: parent
+                spacing: 2
+                IconButton {
+                    objectName: "coarseMode"
+                    icon: "fullscreen"; tip: "通用粗调模式 · Tab"
+                    Accessible.name: tip
+                    selected: !boardItem.fineTune
+                    enabled: !window.boardBusy
+                    onClicked: { boardItem.fineTune = false; root.forceActiveFocus() }
+                }
+                IconButton {
+                    objectName: "fineMode"
+                    icon: "spline"; tip: "分段微调模式 · Tab"
+                    Accessible.name: tip
+                    selected: boardItem.fineTune
+                    enabled: !window.boardBusy
+                    onClicked: { boardItem.fineTune = true; root.forceActiveFocus() }
+                }
+            }
+        }
+        Card {
+            id: inspector
+            objectName: "inspectorPanel"
+            visible: window.inspectorOpen
+            anchors.right: parent.right; anchors.rightMargin: 23
+            anchors.top: parent.top; anchors.topMargin: 116
+            anchors.bottom: parent.bottom; anchors.bottomMargin: 123
+            width: 348; radius: 22; stroke: Theme.divider
+            Row {
+                x: 16; y: 14; spacing: 8
+                Repeater {
+                    model: ["属性","图层"]
+                    delegate: Rectangle {
+                        readonly property string key: index===0?"style":"layers"
+                        objectName: "inspectorTab-" + key
+                        width: 154; height: 34; radius: 17
+                        color: window.inspectorTab===key?Theme.inkToolbar:Theme.sector
+                        Text { anchors.centerIn: parent; text:modelData; font.family:Theme.sans; font.pixelSize:14; color:window.inspectorTab===parent.key?Theme.surface:Theme.ink }
+                        TapHandler {
+                            onTapped: {
+                                if (parent.key !== "layers") layersPanel.resetInteraction()
+                                window.inspectorTab=parent.key
+                                layersPanel.refresh()
+                                stylePanel.refresh()
+                                root.forceActiveFocus()
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle { x:16;y:61;width:316;height:1;color:Theme.divider }
+            Flickable {
+                visible: window.inspectorTab==="style"
+                x: 13; y: 72
+                width: 322; height: inspector.height-88
+                contentWidth:width
+                contentHeight: stack.height
+                clip:true
+                Column {
+                    id: stack
+                    width: parent.width
+                    spacing: 12
+                    StylePanel {
+                        id: stylePanel
+                        objectName: "objectPropertiesPanel"
+                        width: stack.width
+                        backend: editor
+                        pickerHost: root
+                        part: boardItem.fineTune ? window.partSelection : ({})
+                        stroke: window.strokeConfig
+                        activeStrokePart: strokePopup.visible ? strokeEditor.mode : -1
+                        visible: editor.hasSelection
+                        onStrokeEdited: fields => window.editStroke(fields)
+                        onStrokePresetRequested: part => window.showStroke(part,strokeButtons)
+                        onStrokeColorRequested: lineColor.begin(Qt.color(window.strokeConfig.stroke || "#000000"),
+                                                                 window.strokeConfig.opacity ?? 1)
+                    }
+                    Text {
+                        visible: window.inspectorTab==="style" && !editor.hasSelection
+                        text: "选择画板上的图形以查看属性"
+                        color:Theme.inkSoft;font.family:Theme.sans;font.pixelSize:14
+                    }
+                }
+            }
+            LayersPanel {
+                id: layersPanel
+                objectName: "layersPanel"
+                anchors.fill: parent
+                anchors.topMargin: 66
+                anchors.leftMargin: 13
+                anchors.rightMargin: 13
+                anchors.bottomMargin: 10
+                backend: editor
+                popupHost: root
+                visible: window.inspectorTab==="layers"
+                onCanvasFocusRequested: root.forceActiveFocus()
+                Component.onCompleted: refresh()
+            }
         }
 
-        StylePanel {
-            id: stylePanel
-            backend: editor
-            visible: window.openPanel === "style" && editor.hasSelection
-            anchors.right: keysPanel.left
-            anchors.rightMargin: 16
-            anchors.top: parent.top
-            anchors.topMargin: 200
-            onClosed: window.openPanel = ""
+        ColorPicker {
+            id:lineColor
+            parent:root
+            x:inspector.x-width-10
+            y:inspector.y+190
+            onPreviewStarted: editor.beginPropertyAdjustment()
+            onColorPreviewed: (value,opacity) => window.previewStroke({stroke:value.toString(),opacity:opacity})
+            onPreviewFinished: keep => editor.finishPropertyAdjustment(keep)
+            onClosed:root.forceActiveFocus()
         }
-
-        LayersPanel {
-            id: layersPanel
-            backend: editor
-            visible: window.openPanel === "layers"
-            anchors.left: parent.left
-            anchors.leftMargin: 92
-            anchors.top: parent.top
-            anchors.topMargin: 120
-            onClosed: window.openPanel = ""
-            Component.onCompleted: refresh()
+        Controls.Popup {
+            id: strokePopup
+            parent: root
+            padding: 0
+            width: 412
+            height: strokeEditor.implicitHeight
+            focus: true
+            modal: true
+            dim: false
+            closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
+            background: Rectangle { color:"transparent" }
+            contentItem: StrokeEditor {
+                id: strokeEditor
+                config: window.strokeConfig || ({})
+                onCommit: fields => window.editStroke(fields)
+                onAdjustmentStarted: editor.beginPropertyAdjustment()
+                onAdjustmentPreview: fields => window.previewStroke(fields)
+                onAdjustmentFinished: keep => editor.finishPropertyAdjustment(keep)
+            }
+            onClosed: { editor.finishPropertyAdjustment(false); root.forceActiveFocus() }
         }
 
         FileMenu {
             id: fileMenu
+            parent: root
             backend: editor
-            examples: editor.examples()
-            visible: window.openPanel === "file"
-            anchors.left: parent.left
-            anchors.leftMargin: 22
-            anchors.top: parent.top
-            anchors.topMargin: 86
-            onClosed: window.openPanel = ""
+            settings: prefs
+            shortcutLabel: id => window.shortcutLabel(id)
+            onSettingsRequested: preferences.open()
+            onExportRequested: window.openPanel = "export"
+            onClosed: if (window.openPanel === "file") window.openPanel = ""
+        }
+
+        ObjectMenu {
+            id: objectMenu
+            parent: root
+            backend: editor
+            shortcutLabel: id => window.shortcutLabel(id)
+            onRequested: function(operation, option) {
+                switch (operation) {
+                case "layer": editor.command({op:"layer", mode:option}); break
+                case "align": editor.command({op:"align", axis:option}); break
+                case "flip": editor.command({op:"flip"}); break
+                case "properties":
+                    window.inspectorOpen = true
+                    window.inspectorTab = "style"
+                    stylePanel.refresh()
+                    break
+                case "export":
+                    window.openPanel = "export"
+                    exportMenu.scope = "selection"
+                    break
+                default: window.runShortcut(operation)
+                }
+            }
+            onClosed: root.forceActiveFocus()
+        }
+
+        // 普通卡片与 Qt Popup 一样先消费外部点击，再收起。
+        MouseArea {
+            id: panelDismissArea
+            anchors.fill: parent
+            z: 210
+            visible: window.floatingPanelOpen
+            acceptedButtons: Qt.AllButtons
+            onClicked: window.openPanel = ""
+            onWheel: wheel => wheel.accepted = true
         }
 
         ExportMenu {
             id: exportMenu
+            z: panelDismissArea.z + 1
+            settings: prefs
+            onCropRequested: {
+                window.openPanel = ""
+                window.croppingExport = true
+                window.showHint = "拖动框选导出范围，Esc 取消"
+                root.forceActiveFocus()
+            }
+            onFeedback: message => window.showHint = message
             backend: editor
             visible: window.openPanel === "export"
             anchors.right: windowButtons.left
@@ -509,22 +1188,22 @@ Window {
 
         SearchPanel {
             id: searchPanel
+            z: panelDismissArea.z + 1
             backend: editor
             visible: window.openPanel === "search"
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
             anchors.topMargin: 120
             onPicked: function (name) {
-                boardItem.pendingSymbol = name;
-                window.currentTool = "place";
-                window.openPanel = "";
-                window.showHint = "已取用「" + name + "」，在画板单击放置。Esc 取消。";
+                window.placeComponent(name)
+                window.openPanel = ""
             }
             onClosed: window.openPanel = ""
         }
 
         TextPanel {
             id: textPanel
+            z: panelDismissArea.z + 1
             visible: window.openPanel === "text"
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
@@ -540,15 +1219,49 @@ Window {
             onCancelled: window.openPanel = ""
         }
 
+        TraceDialog {
+            id: polygonPrompt
+            parent: root
+            objectName: "polygonPrompt"
+            title: "标准正多边形"
+            cancellable: true
+            confirmText: "取用"
+            contentItem: Column {
+                spacing: 10
+                bottomPadding: 16
+                Text {
+                    text: "边数"
+                    color: Theme.ink
+                    font.family: Theme.sans
+                    font.pixelSize: 14
+                }
+                NumberField {
+                    id: polygonSides
+                    objectName: "polygonSidesInput"
+                    fieldLabel: "正多边形边数"
+                    onScrubValue: next => value = next
+                    from: 3; to: editor.maxPolygonSides; value: 5
+                }
+            }
+            onOpened: polygonSides.forceActiveFocus()
+            onAccepted: {
+                boardItem.polygonSides = polygonSides.value
+                window.placeComponent("标准正多边形")
+            }
+            onClosed: root.forceActiveFocus()
+        }
+
         RingHost {
+            holdMs: prefs.hold
+            tapWindowMs: prefs.gap
             id: ringHost
             backend: editor
             objectsSelected: editor.hasSelection
             busy: window.boardBusy
             onToolPicked: function (tool) { window.currentTool = tool }
             onComponentRequested: function (symbol) {
-                boardItem.pendingSymbol = symbol;
-                window.currentTool = "place";
+                if (symbol === "标准正多边形") polygonPrompt.open()
+                else window.placeComponent(symbol)
             }
             onObjectRequested: function (action) {
                 if (action === "left" || action === "center")
@@ -568,68 +1281,123 @@ Window {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 132
-            width: hintText.implicitWidth + 24
-            height: 32
-            radius: 16
+            width: hintText.implicitWidth + 40
+            height: 46
+            radius: height/2
             color: "#F1EEF9"
             Text {
                 id: hintText
+                objectName: "operationToastText"
                 anchors.centerIn: parent
                 text: window.showHint
                 font.family: Theme.sans
-                font.pixelSize: 12
+                font.pixelSize: 15
+                font.weight: Font.DemiBold
                 color: "#514A64"
             }
         }
 
-        ToolDock {
+        KeysPanel {
+            id: ringDock
+            z: ringHost.pinned ? ringHost.z + 1 : 0
+            width: Math.min(650,root.width-496)
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 48
-            currentTool: window.currentTool
-            onToolSelected: function (tool) { window.currentTool = tool }
+            activeRing: ringHost.activeRing
+            onRingClicked: function(name) {
+                if (window.boardBusy || window.croppingExport) return
+                root.forceActiveFocus()
+                ringHost.togglePinned(name, Qt.point(work.x + work.width / 2, work.y + work.height / 2))
+            }
         }
 
         PageTag {
+            id: boardNavigation
+            objectName: "boardNavigation"
             anchors.left: parent.left
             anchors.leftMargin: 28
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 47
-            label: window.artboardLabel
-            onAddClicked: {
-                const board = editor.command({ op: "info" });
-                const count = editor.command({ op: "artboard" }).artboards.length;
-                editor.command({ op: "artboard",
-                                 name: "画板 " + (count + 1),
-                                 rect: [60 + count * 24, 40 + count * 24, 780, 440] });
-                window.artboardLabel = "画板 " + (count + 1) + " / " + (count + 1);
-                window.showHint = "已新建画板 " + (count + 1);
+            boardCount: editor.boardCount
+            activeBoard: editor.activeBoard
+            onChooseBoard: index => editor.switchBoard(index)
+            onAddClicked: editor.addBoard()
+            onDeleteClicked: {
+                window.openPanel = ""
+                deletePrompt.boardIndex = editor.activeBoard
+                deletePrompt.targetName = "画板 " + (editor.activeBoard + 1)
+                deletePrompt.open()
             }
+            onMenuClosed: root.forceActiveFocus()
         }
 
-        HelpChip {
+        Card {
+            id: modifierHint
+            objectName: "modifierHint"
+            visible: window.showModifierHint
             anchors.right: parent.right
             anchors.rightMargin: 32
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 47
-            onClicked: window.openPanel = (window.openPanel === "help" ? "" : "help")
-        }
-
-        HelpPanel {
-            id: helpPanel
-            visible: window.openPanel === "help"
-            anchors.right: parent.right
-            anchors.rightMargin: 32
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 110
-            onClosed: window.openPanel = ""
+            width: Math.min(278, (root.width-ringDock.width)/2 - 44)
+            height: hintRow.implicitHeight + 20
+            radius: 18
+            stroke: Theme.divider
+            RowLayout {
+                id: hintRow
+                anchors.fill: parent
+                anchors.margins: 10
+                spacing: 8
+                Rectangle {
+                    Layout.preferredWidth: keyLabel.implicitWidth+14
+                    Layout.preferredHeight: 24
+                    radius: 7
+                    color: Theme.sector
+                    Text {
+                        id: keyLabel
+                        anchors.centerIn: parent
+                        text: window.altHeld && !window.ctrlHeld ? "Alt" :
+                              window.ctrlHeld && window.shiftHeld ? "Ctrl + Shift" : window.ctrlHeld ? "Ctrl" : "Shift"
+                        color: Theme.ink
+                        font.family: Theme.mono
+                        font.pixelSize: 12
+                    }
+                }
+                Text {
+                    objectName: "modifierHintText"
+                    Layout.fillWidth: true
+                    wrapMode: Text.WrapAnywhere
+                    text: window.altHeld && !window.ctrlHeld ? (window.hasSelection ? "滚轮旋转选中图形" : "选中图形后滚轮旋转") :
+                          window.ctrlHeld && window.shiftHeld && !boardItem.fineTune ? "绕中心等比缩放" :
+                          window.ctrlHeld ? (boardItem.fineTune ? "滚轮缩放" : "滚轮缩放 · 绕中心拉伸") :
+                          boardItem.fineTune ? "点击多选 · 方向键移动 10 px" :
+                          "拖角等比 · 点击多选"
+                    color: Theme.inkSoft
+                    font.family: Theme.sans
+                    font.pixelSize: 13
+                }
+            }
         }
     }
 
     // ---- 无边框窗口的边缘缩放命中带 ----
     component ResizeHandle: MouseArea {
-        property int edges: 0
-        onPressed: window.startSystemResize(edges)
+        required property int edges
+        readonly property bool horizontal: (edges & (Qt.LeftEdge | Qt.RightEdge)) !== 0
+        readonly property bool vertical: (edges & (Qt.TopEdge | Qt.BottomEdge)) !== 0
+
+        z: 20
+        enabled: window.visibility === Window.Windowed
+        hoverEnabled: true
+        acceptedButtons: Qt.LeftButton
+        cursorShape: {
+            if (!horizontal) return Qt.SizeVerCursor
+            if (!vertical) return Qt.SizeHorCursor
+            return edges === (Qt.TopEdge | Qt.LeftEdge) || edges === (Qt.BottomEdge | Qt.RightEdge)
+                ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
+        }
+        onPressed: mouse => { mouse.accepted = window.startSystemResize(edges) }
     }
 
     ResizeHandle { edges: Qt.LeftEdge; anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 6 }

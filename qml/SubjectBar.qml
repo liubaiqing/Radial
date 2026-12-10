@@ -30,8 +30,9 @@ Rectangle {
             Repeater {
                 model: root.subjects
                 delegate: Rectangle {
+                    objectName: "ringSubject-" + modelData
                     implicitHeight: 32
-                    implicitWidth: Math.max(52, label.implicitWidth + 24)
+                    implicitWidth: Math.floor((flick.width - 9)/4)
                     Layout.preferredHeight: 32
                     Layout.preferredWidth: implicitWidth
                     radius: 16
@@ -47,10 +48,7 @@ Rectangle {
                     }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     TapHandler {
-                        onTapped: {
-                            root.current = modelData;
-                            root.picked(modelData);
-                        }
+                        onTapped: root.picked(modelData)
                     }
                 }
             }

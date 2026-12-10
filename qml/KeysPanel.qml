@@ -1,65 +1,42 @@
 import QtQuick
-import QtQuick.Layouts
+import QtQuick.Controls as Controls
 
-// 右侧三行手势提示：202 × 294（规范 §2），每行 98
-Card {
+Rectangle {
     id: root
-    width: 202
-    height: 294
-    radius: 22
-    stroke: "transparent"
-    elevation: 1.2
-
+    width: 650
+    height: 70
+    radius: 35
+    color: Theme.inkToolbar
     property string activeRing: ""
-
-    Column {
+    signal ringClicked(string name)
+    Row {
         anchors.fill: parent
+        anchors.margins: 8
         Repeater {
             model: [
-                { key: "main", icon: "mouse-pointer-2", title: "操作环", hint: "长按 R" },
-                { key: "library", icon: "component", title: "元件环", hint: "轻点 R 一次，再长按 R" },
-                { key: "object", icon: "layers", title: "对象环", hint: "快点 R 两次，再长按 R" }
+                {key:"main",title:"操作环",hint:"长按 R"},
+                {key:"library",title:"元件环",hint:"轻点 R 一次，再长按"},
+                {key:"object",title:"对象环",hint:"轻点 R 两次，再长按"}
             ]
-            delegate: Item {
-                width: parent.width
-                height: 98
-                Rectangle {
-                    visible: index > 0
-                    width: parent.width - 28
-                    height: 1
-                    color: "#E5E0EF"
-                    anchors.horizontalCenter: parent.horizontalCenter
+            Controls.Button {
+                id: chip
+                required property var modelData
+                objectName: "ringStatus-" + modelData.key
+                width: (root.width-16)/3
+                height: root.height-16
+                text: modelData.title
+                Accessible.description: modelData.hint + "，点击固定或收起"
+                onClicked: root.ringClicked(modelData.key)
+                background: Rectangle {
+                    radius: height/2
+                    color: root.activeRing === chip.modelData.key || chip.hovered ? Theme.toolSelected : "transparent"
+                    border.color: chip.visualFocus ? Theme.ringCenterSub : "transparent"
                 }
-                ColumnLayout {
-                    anchors.left: parent.left
-                    anchors.leftMargin: 18
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 7
-                    RowLayout {
-                        spacing: 9
-                        Icon {
-                            Layout.alignment: Qt.AlignVCenter
-                            Layout.preferredWidth: 17
-                            Layout.preferredHeight: 17
-                            name: modelData.icon
-                            color: root.activeRing === modelData.key ? "#7040C9" : Theme.gestureIcon
-                        }
-                        Text {
-                            Layout.alignment: Qt.AlignVCenter
-                            text: modelData.title
-                            font.family: Theme.sans
-                            font.pixelSize: 19
-                            font.weight: Font.DemiBold
-                            color: root.activeRing === modelData.key ? "#7040C9" : Theme.inkToolbar
-                        }
-                    }
-                    Text {
-                        text: modelData.hint
-                        font.family: Theme.sans
-                        font.pixelSize: 15
-                        color: "#675D7E"
-                    }
+                contentItem: Item {
+                    Text { x: 10; y: 0; text: chip.text; font.family: Theme.sans; font.weight: Font.DemiBold; font.pixelSize: 14; color: Theme.surface }
+                    Text { x: 10; y: 23; text: chip.modelData.hint; font.family: Theme.sans; font.pixelSize: 11; color: Theme.ringCenterSub }
                 }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
             }
         }
     }
