@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trace · 曲线二级轮盘</title>
+<style>
+:root { color-scheme: light; --ink:#2A2246; --soft:#635D7E; --accent:#6441D6; --line:#DDDAEC; --idle:#F2EFF9; --hot:#DCD0FF; --dark:#312744; font: 15px/1.65 "Microsoft YaHei UI", "Noto Sans SC", sans-serif; }
+* { box-sizing:border-box }
+body { margin:0; background:#f8f6fc; color:var(--ink) }
+main { max-width:1280px; margin:auto; padding:32px 36px 42px }
+header { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:20px }
+h1 { font-size:27px; margin:0; line-height:1.25 }
+header p { margin:5px 0 0; color:var(--soft) }
+button { font:inherit; font-size:13px; border:1px solid var(--line); border-radius:24px; color:var(--ink); background:white; padding:8px 16px; cursor:pointer; white-space:nowrap }
+button:hover { background:var(--idle) }
+button:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+.stage { background:white; border:1px solid var(--line); border-radius:22px; overflow:hidden; position:relative }
+.stage:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+.stage svg { display:block; width:100%; max-height:540px }
+.ring-bg { fill:var(--idle) }
+.core { fill:var(--dark) }
+.svg-label { fill:var(--ink); font-size:13px }
+.fan { cursor:pointer }
+.fan:hover .ring-bg, .fan.active .ring-bg { fill:var(--hot) }
+.fan:focus-visible { outline:none }
+.fan:focus-visible .ring-bg, .fan.active .ring-bg { stroke:#AD97E3; stroke-width:1.7 }
+#rightGroup text { pointer-events:none }
+#rightGroup path { vector-effect:non-scaling-stroke }
+#subs[hidden], #modeTip[hidden] { display:none }
+.curve-glyph { pointer-events:none }
+#modeTip { pointer-events:none }
+#paper path.curve { fill:none; stroke:#2A2246; stroke-width:3; stroke-linecap:round; stroke-linejoin:round }
+#paper .helper { fill:none; stroke:#9C87CB; stroke-width:1.5; stroke-dasharray:4 4 }
+#paper .anchor { fill:white; stroke:var(--accent); stroke-width:2 }
+#paper .handle { fill:#DCD0FF; stroke:var(--accent); stroke-width:1.5 }
+.notes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:16px }
+.notes article { background:white; border:1px solid var(--line); border-radius:14px; padding:13px 16px }
+.notes h2 { font-size:15px; margin:0 0 3px }
+.notes p { margin:0; font-size:13px; color:var(--soft) }
+footer { margin-top:15px; color:var(--soft); font-size:13px }
+kbd { padding:0 4px; border:1px solid var(--line); border-radius:4px; background:white; font:inherit }
+@media(max-width:760px) { main { padding:20px 14px } header { align-items:flex-start; flex-direction:column } .notes { grid-template-columns:1fr } }
+</style>
+<main>
+<header>
+<div><h1>曲线二级轮盘</h1><p>在操作环点选「曲线」，从外侧四个扇区选择绘制方式。</p></div>
+<button id="toggle" aria-controls="subs" aria-expanded="true">收起二级菜单</button>
+</header>
+<div class="stage" id="stage" tabindex="0" aria-label="曲线操作演示">
+<svg viewBox="0 0 1120 465" role="group" aria-label="曲线二级轮盘交互原型">
+<rect x="25" y="30" width="493" height="405" rx="16" fill="#FCFBFE" stroke="#DDDAEC"/>
+<text id="modeTitle" x="54" y="75" fill="#2A2246" font-size="18" font-weight="600"></text>
+<text id="modeHelp" x="54" y="104" fill="#635D7E" font-size="13"></text>
+<g id="paper" transform="translate(53 140)"></g>
+<text id="modeFooter" x="54" y="385" fill="#635D7E" font-size="13"></text>
+<text id="drawStatus" x="54" y="411" fill="#6441D6" font-size="13" role="status">选择模式</text>
+<g id="rightGroup">
+<g id="ring"></g>
+<circle class="core" cx="702" cy="306" r="40"/>
+<text x="702" y="303" fill="white" font-size="13" text-anchor="middle">操作环</text>
+<text x="702" y="321" fill="#E7DAFA" font-size="10" text-anchor="middle">曲线</text>
+<g id="subs"></g>
+<g id="modeTip" role="tooltip" hidden>
+<rect width="150" height="45" rx="9" fill="#312744"/>
+<text id="tipLabel" x="75" y="17" fill="white" font-size="12" text-anchor="middle"></text>
+<text id="tipDescription" x="75" y="34" fill="#E7DAFA" font-size="12" text-anchor="middle"></text>
+</g>
+</g>
+</svg>
+</div>
+
+<section class="notes">
+<article><h2>二次贝塞尔曲线</h2><p>先点起点，再交替指定控制点和终点。每段只用一个控制点，上段终点自动作为下一段起点。保留一笔拖出的快捷画法。</p></article>
+<article><h2>三次贝塞尔曲线</h2><p>单击添加锚点，按住拖动可同时拉出切线控制杆。路径建好后，选中任意锚点可显示并调整其控制杆。内部锚点可联动进出方向，也可分别调整形成尖角。</p></article>
+<article><h2>过点样条</h2><p>依次点击曲线实际要经过的位置。加入新点时实时预览最新曲线，完成后可拖动经过点重新调整路径。</p></article>
+<article><h2>三点圆弧</h2><p>依次点起点、弧上点、终点。三点生成一段，下一段沿用上一段终点，只需再点弧上点和终点。三点共线时提示调整，保留已经完成的弧段。</p></article>
+</section>
+<footer>四种模式都可连续增加锚点。按 <kbd>Enter</kbd> 或在画布上单击右键，完成当前路径并回到选择模式。<kbd>Esc</kbd> 取消本次绘制。实时显示曲线和描边，控制杆与辅助点仅供编辑。</footer>
+<script>
+const svgNS = "http://www.w3.org/2000/svg";
+const create = (parent, tag, attrs, value) => {
+    const element = document.createElementNS(svgNS, tag);
+    for (const [name, val] of Object.entries(attrs)) element.setAttribute(name, val);
+    if (value !== undefined) element.textContent = value;
+    parent.appendChild(element);
+    return element;
+};
+const paper = document.getElementById("paper");
+const tabs = [];
+const choices = [
+    {name:"二次贝塞尔曲线", description:"单点控制曲线形状", short:"二次贝塞尔", help:"一个控制点塑造一段，两段可共享端点。", footer:"示例中有三个锚点，两段曲线各有一个控制点。",
+     path:"M15 185 Q100 -25 205 105 Q310 240 418 54", guides:"M15 185 L100 -25 L205 105 L310 240 L418 54", anchors:[[15,185],[205,105],[418,54]], controls:[[100,-25],[310,240]]},
+    {name:"三次贝塞尔曲线", description:"多切线控制柄细调", short:"三次贝塞尔", help:"拖出切线控制杆，分别控制一段曲线的两端。", footer:"示例选中了中间锚点，显示它的入柄和出柄。",
+     path:"M16 184 C76 200 110 100 178 100 C246 100 246 197 311 167 C366 142 369 55 420 52", guides:"M110 100 H246", anchors:[[16,184],[178,100],[311,167],[420,52]], controls:[[110,100],[246,100]], active:1},
+    {name:"过点样条", description:"任意锚点绘制曲线", short:"过点样条", help:"依次点选曲线要经过的位置，自动平滑连接。", footer:"实线经过每个锚点，拖动某个锚点可以改形。",
+     path:"M16 169 C44 136 77 63 130 70 C183 77 197 168 251 157 C305 146 309 74 352 72 C383 71 394 101 420 110", anchors:[[16,169],[130,70],[251,157],[352,72],[420,110]]},
+    {name:"三点圆弧", description:"三点确定一个圆", short:"三点圆弧", help:"每段使用三点，上一段终点直接用作下一段起点。", footer:"示例用两个圆弧段连续绘制，共享中间锚点。",
+     path:"M18 156 A98 98 0 0 1 213 156 A98 98 0 0 0 408 156", anchors:[[18,156],[213,156],[408,156]], controls:[[115.5,67.89],[310.5,244.11]]}
+];
+const glyphs = [
+    {curve:"M3 20 Q15 -3 29 20", guide:"M3 20 L15 -3 L29 20", points:[[3,20],[29,20]], handles:[[15,-3]]},
+    {curve:"M2 20 C11 20 21 4 30 4", guide:"M2 20 H11 M21 4 H30", points:[[2,20],[30,4]], handles:[[11,20],[21,4]]},
+    {curve:"M2 19 C6 13 8 6 13 8 S19 22 24 17 Q28 13 30 5", points:[[2,19],[13,8],[24,17],[30,5]]},
+    {curve:"M3 20 A13 13 0 0 1 29 20", points:[[3,20],[29,20]], handles:[[16,7]]}
+];
+const point = (r, angle) => [702 + r * Math.sin(angle), 306 - r * Math.cos(angle)];
+const shape = (inner, outer, start, end) => {
+    const k = 0.017;
+    const p = (r,a) => point(r,a).join(" ");
+    return "M"+p(outer,start+k)+" A"+outer+" "+outer+" 0 0 1 "+p(outer,end-k)
+        +" Q"+p(outer,end)+" "+p(outer-5,end)+" L"+p(inner+5,end)
+        +" Q"+p(inner,end)+" "+p(inner,end-k)+" A"+inner+" "+inner+" 0 0 0 "+p(inner,start+k)
+        +" Q"+p(inner,start)+" "+p(inner+5,start)+" L"+p(outer-5,start)
+        +" Q"+p(outer,start)+" "+p(outer,start+k)+" Z";
+};
+const labels=["选择","曲线","直线","箭头","文字","切割","椭圆","折线"];
+const symbols=["↖","∿","―","↗","T","✂","○","⌁"];
+const ring = document.getElementById("ring");
+const subs = document.getElementById("subs");
+const toggle = document.getElementById("toggle");
+const modeTip = document.getElementById("modeTip");
+const tipLabel = document.getElementById("tipLabel");
+let tipTimer;
+const hideTip = () => {
+    clearTimeout(tipTimer);
+    modeTip.toggleAttribute("hidden",true);
+};
+const showTip = (choice, y, delay) => {
+    hideTip();
+    tipTimer = setTimeout(() => {
+        tipLabel.textContent = choice.name;
+        document.getElementById("tipDescription").textContent = choice.description;
+        modeTip.setAttribute("transform",`translate(917 ${y-22.5})`);
+        modeTip.toggleAttribute("hidden",false);
+    }, delay);
+};
+const stage = document.getElementById("stage");
+const drawStatus = document.getElementById("drawStatus");
+let drawing = false;
+const finishDrawing = () => {
+    drawing = false;
+    drawStatus.textContent = "选择模式";
+    setOpen(false);
+};
+const setOpen = open => {
+    hideTip();
+    subs.toggleAttribute("hidden",!open);
+    toggle.textContent=open?"收起二级菜单":"展开二级菜单";
+    toggle.setAttribute("aria-expanded",String(open));
+    parentFan.classList.toggle("active",open);
+    parentFan.setAttribute("aria-expanded",String(open));
+};
+const bindButton = (element, fn) => {
+    element.addEventListener("click", fn);
+    element.addEventListener("keydown", e => {
+        if (e.key==="Enter" || e.key===" ") { e.preventDefault(); fn(); }
+    });
+};
+const step = Math.PI/4;
+let parentFan;
+labels.forEach((label,index)=>{
+    const angle=index*step;
+    const g=create(ring,"g",index===1?{class:"fan",role:"button",tabindex:0,"aria-label":"展开曲线工具","aria-expanded":"true"}:{});
+    create(g,"path",{class:"ring-bg",d:shape(57,143,angle-step/2+.025,angle+step/2-.025)});
+    const [x,y]=point(99,angle);
+    create(g,"text",{x,y:y-5,fill:"#6441D6","font-size":22,"text-anchor":"middle"},symbols[index]);
+    create(g,"text",{x,y:y+15,class:"svg-label","text-anchor":"middle"},label);
+    if(index===1){parentFan=g;bindButton(g,()=>setOpen(subs.hasAttribute("hidden")));}
+});
+choices.forEach((choice,index)=>{
+    const start=step/2 + index*step/4, end=start+step/4;
+    const g=create(subs,"g",{class:"fan",role:"button",tabindex:0,"aria-label":choice.name});
+    create(g,"path",{class:"ring-bg",d:shape(153,216,start+.012,end-.012)});
+    const [x,y]=point(184,(start+end)/2);
+    const glyph=glyphs[index];
+    const icon=create(g,"g",{class:"curve-glyph",transform:`translate(${x-12} ${y-8}) scale(.75)`});
+    if(glyph.guide) create(icon,"path",{d:glyph.guide,fill:"none",stroke:"#9C87CB","stroke-width":.8,"stroke-dasharray":"2 2"});
+    create(icon,"path",{d:glyph.curve,fill:"none",stroke:"#51359B","stroke-width":1.65,"stroke-linecap":"round"});
+    glyph.points.forEach(([cx,cy])=>create(icon,"rect",{x:cx-1.6,y:cy-1.6,width:3.2,height:3.2,fill:"white",stroke:"#51359B","stroke-width":1}));
+    (glyph.handles||[]).forEach(([cx,cy])=>create(icon,"circle",{cx,cy,r:1.8,fill:"white",stroke:"#6441D6","stroke-width":1}));
+    tabs.push(g);
+    bindButton(g,()=>{
+        select(index);
+        setOpen(false);
+        drawing = true;
+        drawStatus.textContent = "绘制中 · 按 Enter 或右键完成";
+        stage.focus();
+    });
+    g.addEventListener("pointerenter",()=>{
+        tabs.forEach((tab,i)=>tab.classList.toggle("active",i===index));
+        showTip(choice,y,400);
+    });
+    g.addEventListener("pointerleave",()=>{
+        hideTip();
+        tabs.forEach((tab,i)=>tab.classList.toggle("active",i===selected));
+    });
+    g.addEventListener("focus",()=>{
+        if(g.matches(":focus-visible")) showTip(choice,y,0);
+    });
+    g.addEventListener("blur",hideTip);
+});
+let selected=1;
+function select(index) {
+    selected=index;
+    const choice=choices[index];
+    tabs.forEach((tab,i)=>tab.classList.toggle("active",i===index));
+    document.getElementById("modeTitle").textContent=choice.name;
+    document.getElementById("modeHelp").textContent=choice.help;
+    document.getElementById("modeFooter").textContent=choice.footer;
+    paper.replaceChildren();
+    if(choice.guides) create(paper,"path",{class:"helper",d:choice.guides});
+    create(paper,"path",{class:"curve",d:choice.path});
+    (choice.controls||[]).forEach(([cx,cy])=>create(paper,"circle",{class:"handle",cx,cy,r:4}));
+    choice.anchors.forEach(([x,y],i)=>create(paper,"rect",{class:"anchor",x:x-4,y:y-4,width:8,height:8,style:i===choice.active?"fill:#DCD0FF":""}));
+}
+toggle.addEventListener("click",()=>setOpen(subs.hasAttribute("hidden")));
+document.addEventListener("keydown",e=>{
+    if (e.defaultPrevented) return;
+    if (e.key === "Escape" && !subs.hasAttribute("hidden")) {
+        setOpen(false);
+        toggle.focus();
+    } else if (drawing && (e.key === "Enter" || e.key === "Escape")) {
+        e.preventDefault();
+        finishDrawing();
+    }
+});
+stage.addEventListener("contextmenu",e=>{
+    if (!drawing) return;
+    e.preventDefault();
+    finishDrawing();
+});
+stage.addEventListener("click",e=>{if(!e.target.closest(".fan"))setOpen(false);});
+select(1);
+setOpen(true);
+</script>
+</main>
+</html>
