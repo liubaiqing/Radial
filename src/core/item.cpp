@@ -537,6 +537,24 @@ QRectF Item::sceneBounds() const
     return localToScene().mapRect(local);
 }
 
+// Match the property panel's geometric dimensions. Selection bounds include
+// constant screen/pen padding, which must not enter the resize ratio.
+QRectF Item::fragmentDimensions() const
+{
+    QPainterPath mask;
+    mask.addPolygon(QPolygonF(clip));
+    mask.closeSubpath();
+    const auto map=localToScene();
+    auto path=localPath();
+    if (isLinework() || kind==Kind::Symbol) {
+        QPainterPathStroker stroker;
+        stroker.setWidth(qMax(0.001,width));
+        path=stroker.createStroke(path);
+    }
+    const auto bounds=map.map(path.intersected(mask)).boundingRect();
+    return bounds.isEmpty() ? map.map(QPolygonF(clip)).boundingRect() : bounds;
+}
+
 QRectF Item::selectionBounds() const
 {
     if (clip.isEmpty())

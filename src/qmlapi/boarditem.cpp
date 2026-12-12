@@ -257,10 +257,13 @@ namespace {
 constexpr double handleReach=8;
 QRectF selectionFrame(const Document &document,const Item *item,double unit)
 {
+    if (item && !item->clip.isEmpty()) return item->fragmentDimensions();
     // Keep the middle resize handles clear of a horizontal or vertical line.
     const auto pad=(item && item->isLinework() ? 10 : 5)*unit;
     return document.selectionBounds().adjusted(-pad,-pad,pad,pad);
 }
+
+const QPoint handleSides[]={{-1,-1},{0,-1},{1,-1},{1,0},{1,1},{0,1},{-1,1},{-1,0}};
 
 QVector<QPointF> boxHandles(const QRectF &box)
 {
@@ -273,7 +276,32 @@ QVector<QPointF> boxHandles(const QRectF &box)
 
 bool BoardItem::pickTransformHandle(QPointF point)
 {
-    const auto &document=m_backend->document();
+    auto &document=m_backend->document();
+    if (document.separateCutFrames()) {
+        // Resolve nearby handles by distance, preferring the front layer on ties.
+        double nearest=handleReach*unitsPerPixel();
+        QString picked;
+        int index=0;
+        for (auto it=document.items.crbegin();it!=document.items.crend();++it) {
+            if (!it->selected) continue;
+            const auto handles=boxHandles(it->fragmentDimensions());
+            for (int i=0;i<handles.size();++i) {
+                const auto distance=QLineF(point,handles[i]).length();
+                if (distance>=nearest) continue;
+                nearest=distance;
+                picked=it->id;
+                index=i;
+            }
+        }
+        if (picked.isEmpty()) return false;
+        document.setSelection({picked});
+        const auto *piece=document.find(picked);
+        m_box=piece->fragmentDimensions();
+        m_transformCenter=piece->geometryCenter();
+        m_rx=handleSides[index].x();
+        m_ry=handleSides[index].y();
+        return true;
+    }
     const auto *item=document.selection.size()==1 ? document.find(*document.selection.cbegin()) : nullptr;
     if (document.selection.isEmpty()) return false;
     if (m_fineTune && item) {
@@ -284,7 +312,7 @@ bool BoardItem::pickTransformHandle(QPointF point)
     const auto box=document.selectionBounds();
     const auto frame=selectionFrame(document,item,unit);
     const auto path=item && item->clip.isEmpty() ? item->scenePath() : QPainterPath{};
-    m_box=path.isEmpty() ? box : path.boundingRect();
+    m_box=item && !item->clip.isEmpty() ? frame : (path.isEmpty() ? box : path.boundingRect());
     m_transformCenter=item ? item->geometryCenter() : box.center();
     double nearest=handleReach*unit;
     if (!m_fineTune && item) {
@@ -298,14 +326,13 @@ bool BoardItem::pickTransformHandle(QPointF point)
         }
     }
     const auto handles=boxHandles(frame);
-    static const QPoint sides[]={{-1,-1},{0,-1},{1,-1},{1,0},{1,1},{0,1},{-1,1},{-1,0}};
     for (int i=0;i<handles.size();++i) {
         const double distance=QLineF(handles.at(i),point).length();
         if (distance>=nearest) continue;
         nearest=distance;
         m_geometryHandle=-1;
-        m_rx=sides[i].x();
-        m_ry=sides[i].y();
+        m_rx=handleSides[i].x();
+        m_ry=handleSides[i].y();
     }
     return m_geometryHandle>=0 || m_rx || m_ry;
 }
@@ -651,11 +678,22 @@ void BoardItem::paint(QPainter *painter)
                 }
             }
         } else {
-            const auto box=selectionFrame(document,target,unit);
-            painter->setPen(border);
-            painter->setBrush(Qt::NoBrush);
-            painter->drawRect(box);
-            for (const auto &p:boxHandles(box)) square(p);
+            auto drawFrame=[&](const QRectF &box) {
+                painter->setPen(border);
+                painter->setBrush(Qt::NoBrush);
+                painter->drawRect(box);
+                for (const auto &p:boxHandles(box)) square(p);
+            };
+            if (document.separateCutFrames()) {
+                int index=0;
+                for (const auto &piece:document.items) {
+                    if (!piece.selected) continue;
+                    const QColor ink(index++ % 2 ? "#226BA5" : "#6441D6");
+                    border.setColor(ink);
+                    handle.setColor(ink);
+                    drawFrame(piece.fragmentDimensions());
+                }
+            } else drawFrame(selectionFrame(document,target,unit));
             if (!m_fineTune && target) {
                 const auto center=target->geometryCenter();
                 for (const auto &tip:target->geometryHandles()) {
@@ -753,6 +791,10 @@ void BoardItem::selectObjectOrGroup(const QString &id)
 {
     Document &document = m_backend->document();
     const Item *target = document.find(id);
+    if (target && target->selected && document.separateCutFrames()) {
+        document.setSelection({id});
+        return;
+    }
     if (!target || target->selected)
         return;
 

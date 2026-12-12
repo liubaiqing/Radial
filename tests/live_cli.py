@@ -177,6 +177,20 @@ def main():
             need("undo")
             need("select",id="square")
             piece=need("cut",x1=47,y1=-50,x2=47,y2=130)["ids"][0]
+            # After cutting, the two inner handles are only 6 px apart. Drag the left one.
+            neighbor=next(i for i in need("list")["items"] if i["id"]!=piece)
+            need("ui",action="drag",x=ox+44,y=oy+47,x2=ox+19,y2=oy+47)
+            assert need("selection")["ids"]==[piece]
+            assert need("selection")["selection"]["w"]<35
+            assert need("get",id=neighbor["id"])["item"]["x"]==neighbor["x"]
+            assert "linear" not in need("get",id=neighbor["id"])["item"]
+            need("undo")
+            need("undo")
+            need("redo")
+            need("ui",action="drag",x=ox+72,y=oy+30,x2=ox+102,y2=oy+30)
+            assert need("selection")["ids"]==[neighbor["id"]]
+            assert need("get",id=piece)["item"]["x"]==-3
+            need("undo")
             fragment_path=str(base/"fragment.trace")
             need("save",path=fragment_path)
             need("open",path=fragment_path)

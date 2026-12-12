@@ -25,6 +25,7 @@ public:
     using CutPieces = QHash<QString, QPair<Item,Item>>;
     CutPieces cutPreview(QPointF a,QPointF b,double gap) const;
     QStringList applyCut(const CutPieces &pieces);
+    bool separateCutFrames() const { return m_cutSelection && selection.size()>1; }
     void paint(QPainter *painter, const QRectF &visible, const QVector<QRectF> &bounds,
                const CutPieces &preview = {}) const;
     void paintItem(QPainter *painter, const Item &item) const;
@@ -98,6 +99,7 @@ private:
     QHash<QString,LayerGroup> m_groups;
     QHash<QString,QStringList> m_layerOrder;
     QSet<QString> m_layerSelection;
+    bool m_cutSelection=false;
     QString layerParent(const QString &id) const;
     QStringList selectedLayers(const QStringList &ids) const;
     void restackLayers(const QStringList &ids,const QString &mode);

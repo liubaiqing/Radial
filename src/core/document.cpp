@@ -177,6 +177,7 @@ void Document::remove(const QString &id)
 
 void Document::setSelection(const QVector<QString> &ids)
 {
+    m_cutSelection=false;
     const QSet<QString> requested(ids.cbegin(),ids.cend());
     selection.clear();
     m_layerSelection.clear();
@@ -189,6 +190,7 @@ void Document::setSelection(const QVector<QString> &ids)
 
 void Document::toggleSelection(const QString &id)
 {
+    m_cutSelection=false;
     m_layerSelection.clear();
     for (Item &item : items) {
         if (item.id != id || !isEditable(item))
@@ -203,6 +205,7 @@ void Document::toggleSelection(const QString &id)
 
 void Document::clearSelection()
 {
+    m_cutSelection=false;
     for (Item &item : items)
         item.selected = false;
     selection.clear();
@@ -329,6 +332,7 @@ QStringList Document::applyCut(const CutPieces &pieces)
     }
     syncLayerOrder();
     setSelection(ids);
+    m_cutSelection=true;
     return ids;
 }
 
@@ -592,6 +596,7 @@ QJsonObject Document::toJson(bool withSelection) const
 void Document::fromJson(const QJsonObject &object)
 {
     items.clear();
+    m_cutSelection=false;
     m_groups.clear();
     selection.clear();
     QSet<QString> ids;
@@ -630,6 +635,7 @@ QJsonObject Document::state() const
 {
     auto snapshot = toJson(false);
     snapshot["selection"] = selectionJson();
+    if (separateCutFrames()) snapshot["cutSelection"]=true;
     if (!m_layerSelection.isEmpty()) {
         auto ids=m_layerSelection.values();
         ids.sort();
@@ -649,6 +655,7 @@ void Document::load(const QJsonObject &state)
         for (const auto &value:state.value("layerSelection").toArray()) layers.append(value.toString());
         selectLayers(layers);
     } else setSelection(ids);
+    m_cutSelection=state.value("cutSelection").toBool();
 }
 
 void Document::pushState()
@@ -658,6 +665,7 @@ void Document::pushState()
         // 只有选择变化时不产生新步骤，只刷新当前状态里的选择集
         auto previous = m_history.at(m_cursor);
         previous["selection"] = current.value("selection");
+        previous["cutSelection"]=current.value("cutSelection");
         if (current.contains("layerSelection")) previous["layerSelection"]=current.value("layerSelection");
         else previous.remove("layerSelection");
         if (previous == current) {

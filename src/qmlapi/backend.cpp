@@ -555,24 +555,6 @@ void Backend::addDrawnItem(Item item)
     finishOk(QStringLiteral("已添加 %1").arg(id));
 }
 
-// Match the property panel's geometric dimensions. Selection bounds include
-// constant screen/pen padding, which must not enter the resize ratio.
-static QRectF fragmentDimensions(const Item &item)
-{
-    QPainterPath mask;
-    mask.addPolygon(QPolygonF(item.clip));
-    mask.closeSubpath();
-    const auto map=item.localToScene();
-    auto path=item.localPath();
-    if (item.isLinework() || item.kind==Kind::Symbol) {
-        QPainterPathStroker stroker;
-        stroker.setWidth(qMax(0.001,item.width));
-        path=stroker.createStroke(path);
-    }
-    const auto bounds=map.map(path.intersected(mask)).boundingRect();
-    return bounds.isEmpty() ? map.map(QPolygonF(item.clip)).boundingRect() : bounds;
-}
-
 QVariantMap Backend::applyUpdate(const QVariantMap &request)
 {
     const QString id = request.value(QStringLiteral("id")).toString();
@@ -603,7 +585,7 @@ QVariantMap Backend::applyUpdate(const QVariantMap &request)
     if (!next.clip.isEmpty() && fields.value("sceneDimensions").toBool() &&
         (fields.contains("w") || fields.contains("h"))) {
         // Scale the visible fragment and its mask together about the same corner.
-        const auto box=fragmentDimensions(next);
+        const auto box=next.fragmentDimensions();
         const auto w=fields.value("w",box.width()).toDouble();
         const auto h=fields.value("h",box.height()).toDouble();
         if (box.isEmpty() || !qIsFinite(w) || !qIsFinite(h) || w<=0 || h<=0)
@@ -1475,7 +1457,7 @@ QVariantMap Backend::selectionInfo() const
         info["rotation"]=item.rotationDegrees();
         info["proportional"]=item.preservesProportions();
         if (!item.clip.isEmpty()) {
-            const auto box=fragmentDimensions(item);
+            const auto box=item.fragmentDimensions();
             info["w"]=box.width();
             info["h"]=box.height();
             info.remove("sides");

@@ -128,6 +128,7 @@ struct Item {
     QRectF localBounds() const;
     QRectF sceneBounds() const;
     QRectF selectionBounds() const;
+    QRectF fragmentDimensions() const;
     QString label() const;
     QFont resolvedFont() const;
     bool isFilled() const { return fill.alpha() > 0; }
