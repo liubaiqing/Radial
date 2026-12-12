@@ -14,7 +14,7 @@ Item {
     property int activeStrokePart: -1
     readonly property alias strokeButtons: strokePresets
     readonly property bool single: info.count === 1
-    readonly property bool box: ["rect","ellipse"].includes(info.type)
+    readonly property bool box: ["rect","ellipse"].includes(info.type) || !!info.clip?.length
     readonly property bool textObject: ["text","formula"].includes(info.type)
     readonly property bool hasNode: (part.node ?? -1) >= 0
     readonly property bool partStroke: !!part.style && !!stroke

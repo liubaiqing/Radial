@@ -61,7 +61,7 @@ bool applyStrokeFields(QJsonObject &style,const QVariantMap &fields)
 
 void applyFields(Item &item, const QVariantMap &request)
 {
-    if (!item.edges.isEmpty()) {
+    if (!item.edges.isEmpty() || !item.clip.isEmpty()) {
         const double w=request.value("w",item.w).toDouble();
         const double h=request.value("h",item.h).toDouble();
         const double size=request.value("size",item.size).toDouble();
@@ -69,6 +69,7 @@ void applyFields(Item &item, const QVariantMap &request)
         const double sy=(item.h>0?h/item.h:1)*(item.kind==Kind::Symbol && item.size>0?size/item.size:1);
         if (qIsFinite(sx) && qIsFinite(sy) && sx>0 && sy>0 && (sx!=1 || sy!=1)) {
             const auto map=QTransform::fromScale(sx,sy);
+            for (auto &p:item.clip) p=map.map(p);
             for (auto &p:item.nodes) p=map.map(p);
             for (auto &edge:item.edges) {edge.c1=map.map(edge.c1);edge.c2=map.map(edge.c2);}
         }
@@ -554,6 +555,24 @@ void Backend::addDrawnItem(Item item)
     finishOk(QStringLiteral("已添加 %1").arg(id));
 }
 
+// Match the property panel's geometric dimensions. Selection bounds include
+// constant screen/pen padding, which must not enter the resize ratio.
+static QRectF fragmentDimensions(const Item &item)
+{
+    QPainterPath mask;
+    mask.addPolygon(QPolygonF(item.clip));
+    mask.closeSubpath();
+    const auto map=item.localToScene();
+    auto path=item.localPath();
+    if (item.isLinework() || item.kind==Kind::Symbol) {
+        QPainterPathStroker stroker;
+        stroker.setWidth(qMax(0.001,item.width));
+        path=stroker.createStroke(path);
+    }
+    const auto bounds=map.map(path.intersected(mask)).boundingRect();
+    return bounds.isEmpty() ? map.map(QPolygonF(item.clip)).boundingRect() : bounds;
+}
+
 QVariantMap Backend::applyUpdate(const QVariantMap &request)
 {
     const QString id = request.value(QStringLiteral("id")).toString();
@@ -581,7 +600,22 @@ QVariantMap Backend::applyUpdate(const QVariantMap &request)
             m_selectedEdge=m_selectedNode=-1;
         }
     }
-    if ((fields.contains("w") || fields.contains("h")) && next.w>0 && next.h>0) {
+    if (!next.clip.isEmpty() && fields.value("sceneDimensions").toBool() &&
+        (fields.contains("w") || fields.contains("h"))) {
+        // Scale the visible fragment and its mask together about the same corner.
+        const auto box=fragmentDimensions(next);
+        const auto w=fields.value("w",box.width()).toDouble();
+        const auto h=fields.value("h",box.height()).toDouble();
+        if (box.isEmpty() || !qIsFinite(w) || !qIsFinite(h) || w<=0 || h<=0)
+            return {{"ok",false},{"error",QStringLiteral("尺寸必须大于零")}};
+        QTransform scale;
+        scale.translate(box.left(),box.top());
+        scale.scale(w/box.width(),h/box.height());
+        scale.translate(-box.left(),-box.top());
+        next.transformInScene(scale);
+        fields.remove("w");
+        fields.remove("h");
+    } else if ((fields.contains("w") || fields.contains("h")) && next.w>0 && next.h>0) {
         const double scaleX=std::hypot(next.linear.m11(),next.linear.m12());
         const double scaleY=std::hypot(next.linear.m21(),next.linear.m22());
         if (fields.value("sceneDimensions").toBool()) {
@@ -1439,7 +1473,13 @@ QVariantMap Backend::selectionInfo() const
             continue;
         QVariantMap info = item.toJson(true).toVariantMap();
         info["rotation"]=item.rotationDegrees();
-        if (item.w>0 && item.h>0) {
+        info["proportional"]=item.preservesProportions();
+        if (!item.clip.isEmpty()) {
+            const auto box=fragmentDimensions(item);
+            info["w"]=box.width();
+            info["h"]=box.height();
+            info.remove("sides");
+        } else if (item.w>0 && item.h>0) {
             info["w"]=item.w*std::hypot(item.linear.m11(),item.linear.m12());
             info["h"]=item.h*std::hypot(item.linear.m21(),item.linear.m22());
         }

@@ -157,6 +157,41 @@ def main():
             assert not command("ui",action="click",x=-4,y=100)["ok"]
             print("workspace: 视图、偏好、快捷键、轮盘、窗口绘制与截图通过")
             need("new")
+            for name in names:
+                need("new")
+                need("add",type=name,id="shape",x=0,y=0)
+                assert need("selection")["selection"]["proportional"]==("标准" in name),name
+                pieces=need("cut",x1=20,y1=-150,x2=20,y2=150)["ids"]
+                for piece in pieces:
+                    need("select",id=piece)
+                    fragment=need("selection")["selection"]
+                    assert not fragment["proportional"] and "标准" not in fragment["label"],name
+            need("new")
+            view=need("view",action="set",zoom=100,panX=0,panY=0,panel="closed",fineTune=False)
+            ox,oy=view["origin"]
+            need("tool",action="set",name="select")
+            need("add",type="标准正方形",id="square",x=0,y=0)
+            need("ui",action="drag",x=ox+101,y=oy+101,x2=ox+141,y2=oy+101)
+            square=need("selection")["selection"]
+            assert square["w"]>94 and abs(square["w"]-square["h"])<1e-6
+            need("undo")
+            need("select",id="square")
+            piece=need("cut",x1=47,y1=-50,x2=47,y2=130)["ids"][0]
+            fragment_path=str(base/"fragment.trace")
+            need("save",path=fragment_path)
+            need("open",path=fragment_path)
+            need("select",id=piece)
+            view=need("view",action="set",zoom=100,panX=0,panY=0,panel="closed")
+            ox,oy=view["origin"]
+            before=need("selection")["selection"]
+            need("ui",action="drag",x=ox+49,y=oy+47,x2=ox+84,y2=oy+47)
+            after=need("selection")["selection"]
+            assert after["w"]>before["w"]+25 and abs(after["h"]-before["h"])<1e-6,(before,after)
+            need("update",id=piece,h=150,sceneDimensions=True)
+            stretched=need("selection")["selection"]
+            assert abs(stretched["w"]-after["w"])<1e-6 and abs(stretched["h"]-150)<0.1,stretched
+            need("new")
+            print("resize: 标准图形、菱形、切片重开后的外框和属性拉伸通过")
             need("add",type="ellipse",id="disc",x=0,y=0,w=100,h=100,fill="#6543dc")
             # The extension x+y=10 passes through the box but misses the circle.
             assert not command("cut",x1=10,y1=0,x2=0,y2=10)["ok"]

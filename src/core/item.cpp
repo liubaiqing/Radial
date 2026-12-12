@@ -180,12 +180,12 @@ bool Item::setPolygonSides(int count)
 
 bool Item::preservesProportions() const
 {
-    return !geometryEdited && (shape.startsWith(QStringLiteral("标准")) || shape==QStringLiteral("菱形"));
+    return clip.isEmpty() && !geometryEdited && shape.contains(QStringLiteral("标准"));
 }
 
 bool Item::isCircle() const
 {
-    return !geometryEdited && shape==QStringLiteral("标准圆形");
+    return preservesProportions() && shape==QStringLiteral("标准圆形");
 }
 
 QPointF Item::geometryCenter() const
@@ -216,6 +216,8 @@ QPointF Item::geometryCenter() const
 
 QVector<QPointF> Item::geometryHandles() const
 {
+    // Source-shape rods may be outside the visible portion after a cut.
+    if (!clip.isEmpty()) return {};
     const auto path=localPath();
     const auto map=localToScene();
     const auto bounds=path.isEmpty() ? localBounds() : path.boundingRect();
@@ -553,7 +555,10 @@ QRectF Item::selectionBounds() const
 QString Item::label() const
 {
     if (!name.isEmpty()) return name;
-    if (!shape.isEmpty()) return shape;
+    if (!shape.isEmpty()) {
+        if (!clip.isEmpty()) return QString(shape).remove(QStringLiteral("标准"))+QStringLiteral("切片");
+        return shape;
+    }
     if (kind == Kind::Symbol)
         return symbol.isEmpty() ? QStringLiteral("元件") : symbol;
     if (kind == Kind::Text || kind == Kind::Formula)

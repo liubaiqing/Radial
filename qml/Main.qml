@@ -306,7 +306,10 @@ Window {
         function onPartPreviewChanged() { window.partSelection = editor.partInfo() }
         function onChanged() {
             window.partSelection = editor.partInfo()
-            window.objectSelection = editor.selectionInfo()
+            const selection = editor.selectionInfo()
+            if (window.objectSelection.id !== selection.id || window.objectSelection.count !== selection.count)
+                boardItem.locked = false
+            window.objectSelection = selection
             if (!window.strokeConfig && strokePopup.visible) strokePopup.close()
             if (window.inspectorTab==="layers") layersPanel.refresh()
             if (window.appearanceOn && !editor.hasSelection) window.openPanel = ""
@@ -1112,7 +1115,8 @@ Window {
                 objectSize: editor.selectionSize
                 rotationText: window.rotationText
                 property var current: { const s = editor.selectionSize; return editor.selectionInfo() }
-                locked: boardItem.locked
+                fixedRatio: current.count===1 && !!current.proportional
+                locked: fixedRatio || boardItem.locked
                 onLockClicked: boardItem.locked = !boardItem.locked
                 strokeWidth: current.width === undefined ? 0 : current.width
                 strokeColor: current.strokeName || "transparent"

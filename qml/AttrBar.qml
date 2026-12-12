@@ -18,6 +18,7 @@ Card {
     property color strokeColor: Theme.artInk
     property real strokeWidth: 1.5
     property bool locked: false
+    property bool fixedRatio: false
     signal lockClicked()
     property bool multi: false
     property int selectionCount: 0
@@ -67,8 +68,8 @@ Card {
             text: root.locked ? "等比" : "自由"
             color: Theme.accent
             font.pixelSize: 12
-            TapHandler { onTapped: root.lockClicked() }
-            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            TapHandler { enabled: !root.fixedRatio; onTapped: root.lockClicked() }
+            HoverHandler { enabled: !root.fixedRatio; cursorShape: Qt.PointingHandCursor }
         }
         RowLayout {
             Layout.alignment: Qt.AlignVCenter

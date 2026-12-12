@@ -59,7 +59,7 @@
 | `project {action:"delete",path,confirm:true}` | 仅限当前已保存工程，path 必须与 info 返回值完全一致，成功移入回收站。不会弹出二次确认 |
 | `artboard {action:"delete",index,confirm:true}` | 删除指定画板。删除最后一张后保留空白画板 |
 | `catalog` | subjects 为元件分类，可传 query 搜索或 name 获取 preview。数学图形使用 help.mathShapes 中的中文名作为 add.type，正多边形 sides 为 3–256 |
-| `selection` | 返回选中对象 ids 和首个对象的 selection 属性 |
+| `selection` | 返回选中对象 ids 和首个对象的 selection 属性。proportional 表示图形自身的比例约束。切片可用 update 指定 sceneDimensions:true 及 w 或 h 来单独调整可见尺寸 |
 | `rotate {degrees}` | 以选区中心相对旋转。绝对角度使用 update 的 rotation |
 | `transform {matrix:[a,b,c,d,dx,dy]}` | 对选区施加可逆场景变换，坐标计算见下文 |
 
