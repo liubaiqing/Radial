@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 from pipe_client import send  # noqa: E402
 
-PIPE = "Trace.IntegrationTest"
+PIPE = f"Trace.IntegrationTest.{os.getpid()}"
 
 
 def command(op, **fields):
@@ -56,11 +56,106 @@ def main():
 
             assert info["protocol"] == 2
             assert info["application"] == "迹线 Trace"
+            assert set(info["operations"].split()) == set(info["usage"])
             catalog = info["categories"]
             names = [name for group in catalog.values() for name in group]
             assert len(names) == len(set(names)), "元件名重复"
             print(f"help: {len(names)} 个母版 / {len(catalog)} 个分类 / {len(info['common'])} 个常用")
 
+            need("new")
+            def title_edit(text, end):
+                controls = need("ui", action="inspect")["controls"]
+                title = next(c for c in controls if c["name"]=="projectTitle")
+                need("ui", action="double", x=title["x"], y=title["y"])
+                assert any(c["name"]=="projectNameEditor" for c in need("ui",action="inspect")["controls"])
+                need("ui",action="text",text=text)
+                if end=="outside":
+                    need("ui",action="click",x=410,y=340)
+                else:
+                    need("ui",action="key",key=end)
+
+            title_edit("光谱草图", "Return")
+            assert need("info")["name"]=="光谱草图"
+            title_edit("丢弃", "Esc")
+            assert need("info")["name"]=="光谱草图"
+            title_edit("光谱二稿", "outside")
+            assert need("info")["name"]=="光谱二稿"
+            need("renameProject",name="  光谱实验  ")
+            assert need("info")["dirty"] and not command("renameProject",name="  ")["ok"]
+            project_path=str(base/"other.trace")
+            need("save",path=project_path)
+            need("new")
+            need("open",path=project_path)
+            assert need("info")["name"]=="光谱实验" and not need("info")["dirty"]
+            assert not command("project",action="delete",path=project_path)["ok"]
+            assert Path(project_path).exists()
+            assert need("project",action="fileInfo",path=project_path)["file"]["exists"]
+            assert need("project",action="destination",folder=temp,naming="project-board",format="svg")["destination"]["name"]=="光谱实验-画板1.svg"
+            print("rename: 双击、Enter、Esc、失焦、工程名持久化、删除保护通过")
+
+            need("artboard",action="add")
+            assert not command("artboard",action="delete",index=1)["ok"]
+            assert need("artboard",action="delete",index=1,confirm=True)["boardCount"]==1
+            names=need("catalog")["subjects"]["数学"]
+            assert len(names)==11
+            for name in names:
+                need("add",type=name,sides=7)
+            assert need("list")["items"][-1]["sides"]==7
+            assert not command("add",type="标准正多边形",sides=2)["ok"]
+            assert not command("add",type="不存在的图形")["ok"]
+            need("new")
+            for form in ["quadratic","cubic","arc","spline"]:
+                curve=need("add",type="curve",form=form,points=[[0,0],[30,20],[60,0],[80,-20],[100,0]])
+                assert len(curve["item"]["edges"])==(2 if form in ["quadratic","arc"] else 4)
+            assert not command("add",type="curve",form="arc",points=[[0,0],[1,0],[2,0]])["ok"]
+            need("new")
+            need("add",id="box",type="rect",x=10,y=20,w=60,h=40)
+            need("stroke",fields={"width":3,"pattern":"dash","cap":"round","end":"triangle"})
+            assert need("part",id="box",edge=0,fields={"width":5})["part"]["style"]["width"]==5
+            assert need("part",id="box",edge=1)["part"]["style"]["width"]==3
+            assert need("part",id="box",node=0,fields={"x":19,"y":31})["part"]["nodes"][0]==[19,31]
+            assert not command("part",id="box",edge=90)["ok"]
+            need("rotate",degrees=20)
+            need("transform",matrix=[1,0,0,1,10,20])
+            assert need("selection")["ids"]==["box"]
+            assert not command("transform",matrix=[0,0,0,0,0,0])["ok"]
+            need("layers",action="rename",id="box",name="试样")
+            assert need("layers",action="flag",id="box",flag="locked",value=True)["layers"][0]["locked"]
+            need("layers",action="flag",all=True,flag="locked",value=False)
+            need("add",id="circle",type="标准圆形")
+            need("layers",action="move",id="box",target="circle",placement="before")
+            need("layers",action="select",ids=["box","circle"])
+            need("group")
+            group=next(row for row in need("layers")["layers"] if row["group"])
+            need("layers",action="flag",id=group["id"],flag="expanded",value=False)
+            need("layers",action="move",id="circle",placement="root")
+            need("layers",action="delete",ids=["circle"])
+            assert need("info")["count"]==1
+            print("geometry: 11 种数学元件、四类曲线、节点、描边、变换和图层管理通过")
+
+            need("new")
+            assert need("view",action="set",zoom=200,panX=41,panY=38,panel="layers")["panel"]=="layers"
+            assert need("view",action="center")["panX"]==0
+            need("view",action="actual")
+            assert not command("settings",fields={"snapTolerance":0})["ok"]
+            assert "snap" in need("settings")["values"]
+            assert need("shortcuts")["bindings"]
+            assert need("ring",action="open",name="library",subject="数学")["opened"]
+            need("ring",action="close")
+            common=need("ring",action="open",name="library",subject="常用")
+            entry=next(e for e in common["entries"] if e["action"]=="curve")
+            assert len(need("ring",action="pick",index=entry["index"])["curves"])==4
+            need("ring",action="curve",index=1)
+            assert need("tool")["name"]=="cubic"
+            need("ring",action="close")
+            need("tool",action="set",name="line")
+            need("ui",action="drag",x=360,y=350,x2=450,y2=460)
+            need("tool",action="finish")
+            assert need("info")["count"]==1
+            shot=base/"window.png"
+            assert need("snapshot",path=str(shot))["width"]>0 and shot.exists()
+            assert not command("ui",action="click",x=-4,y=100)["ok"]
+            print("workspace: 视图、偏好、快捷键、轮盘、窗口绘制与截图通过")
             need("new")
             prism = need("add", type="三棱镜", x=200, y=120, size=2.0)["id"]
             rect = need("add", type="rect", x=40, y=40, w=120, h=80)["id"]

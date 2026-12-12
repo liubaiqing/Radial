@@ -99,7 +99,8 @@ Item {
         const index = Math.floor(offset / step + (scrollable ? fraction : 0));
         const [start, end] = sectorAngles(index);
         const normalized = base + offset;
-        return normalized >= start && normalized <= end ? pieceEntry(index) : -1;
+        const entryIndex = pieceEntry(index);
+        return entries[entryIndex] && normalized >= start && normalized <= end ? entryIndex : -1;
     }
 
     function sectorPath(index) {

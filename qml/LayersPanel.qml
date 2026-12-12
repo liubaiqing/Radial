@@ -7,6 +7,8 @@ Item {
     property QtObject backend
     required property Item popupHost
     signal canvasFocusRequested()
+    readonly property alias layerMenu: contextMenu
+    readonly property alias deleteDialog: layerDelete
     readonly property bool menuOpen: contextMenu.visible || layerDelete.visible
     property var rows: []
     property string selectionAnchor: ""

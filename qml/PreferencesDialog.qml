@@ -7,14 +7,14 @@ TraceDialog {
     id: dialog
     title: "设置"
     width: Math.min(720, parent.width - 48)
-    height: Math.min(category === 3 ? 640 : 553, parent.height - 48)
+    height: Math.min(category >= 3 ? 640 : 553, parent.height - 48)
     property QtObject settings
     property QtObject backend
     property int category: 0
     property QtObject shortcutSource
     property string editingShortcut: ""
     property string shortcutError: ""
-    readonly property var categories: ["画布与导航", "R 键手势", "导出", "快捷键"]
+    readonly property var categories: ["画布与导航", "R 键手势", "导出", "快捷键", "参考线与吸附"]
     onCategoryChanged: { editingShortcut = ""; shortcutError = "" }
     onClosed: { editingShortcut = ""; shortcutError = "" }
 
@@ -114,12 +114,6 @@ TraceDialog {
                 spacing: 12
                 Heading { text: "画布与导航" }
                 Rule {}
-                PreferenceSwitch {
-                    Layout.fillWidth: true
-                    text: "绘图吸附"
-                    checked: dialog.settings.snap
-                    onToggled: dialog.settings.snap = checked
-                }
                 PreferenceSwitch {
                     Layout.fillWidth: true
                     text: "滚轮直接缩放"
@@ -342,6 +336,72 @@ TraceDialog {
                         }
                     }
                 }
+            }
+            ColumnLayout {
+                spacing: 8
+                Heading { text: "参考线与吸附" }
+                Rule {}
+                PreferenceSwitch {
+                    Layout.fillWidth: true
+                    implicitHeight: 32
+                    text: "智能参考线"
+                    checked: dialog.settings.guides
+                    onToggled: dialog.settings.guides = checked
+                }
+                PreferenceSwitch {
+                    Layout.fillWidth: true
+                    implicitHeight: 32
+                    text: "吸附总开关"
+                    checked: dialog.settings.snap
+                    onToggled: dialog.settings.snap = checked
+                }
+                PreferenceSwitch {
+                    Layout.fillWidth: true
+                    implicitHeight: 32
+                    text: "对齐点、边、中心与几何关系"
+                    checked: dialog.settings.snapPoints
+                    onToggled: dialog.settings.snapPoints = checked
+                }
+                PreferenceSwitch {
+                    Layout.fillWidth: true
+                    implicitHeight: 32
+                    text: "对齐网格"
+                    checked: dialog.settings.snapGrid
+                    onToggled: dialog.settings.snapGrid = checked
+                }
+                PreferenceSwitch {
+                    Layout.fillWidth: true
+                    implicitHeight: 32
+                    text: "对齐像素"
+                    checked: dialog.settings.snapPixels
+                    onToggled: dialog.settings.snapPixels = checked
+                }
+                RowLayout {
+                    Label { Layout.fillWidth: true; text: "吸附容差（屏幕 px）" }
+                    NumberField {
+                        fieldLabel: "吸附容差（屏幕 px）"
+                        from: 1; to: 24; stepSize: 1
+                        value: dialog.settings.snapTolerance
+                        onValueModified: dialog.settings.snapTolerance = value
+                        onScrubValue: value => dialog.settings.snapTolerance = value
+                    }
+                }
+                RowLayout {
+                    Label { Layout.fillWidth: true; text: "网格间距（画布 px）" }
+                    NumberField {
+                        fieldLabel: "网格间距（画布 px）"
+                        from: 1; to: 256; stepSize: 1
+                        value: dialog.settings.gridStep
+                        onValueModified: dialog.settings.gridStep = value
+                        onScrubValue: value => dialog.settings.gridStep = value
+                    }
+                }
+                Rule {}
+                Caption {
+                    Layout.fillWidth: true
+                    text: "优先级从高到低为锚点、对齐与等距等尺寸、15° 角度、网格、像素。关闭吸附仍可查看智能参考线。"
+                }
+                Item { Layout.fillHeight: true }
             }
         }
     }

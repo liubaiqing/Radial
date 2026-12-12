@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QPointF>
 
 namespace trace {
 
@@ -20,6 +21,8 @@ signals:
     void released();
     void modifierChanged(int modifier, bool held);
     void outsideTextEditorPressed();
+    void pointerPressed(QPointF position);
+    void pointerReleased();
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;

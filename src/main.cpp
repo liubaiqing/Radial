@@ -169,6 +169,7 @@ int main(int argc, char *argv[])
     if (engine.rootObjects().isEmpty())
         return 1;
 
+    cliServer.setWindow(qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()));
     if (!demoRing.isEmpty()) {
         QMetaObject::invokeMethod(engine.rootObjects().constFirst(), "openDemoRing",
                                   Q_ARG(QVariant, demoRing), Q_ARG(QVariant, QVariant()),
@@ -221,8 +222,8 @@ int main(int argc, char *argv[])
         const bool opened = root->property("ringOpenedProbe").toBool();
         // Move through the actual window overlay while R is held, then verify the executed tool.
         auto *testWindow = qobject_cast<QQuickWindow*>(root);
-        const QPointF east = root->property("ringCenterProbe").toPointF() + QPointF(110,0);
-        QMouseEvent move(QEvent::MouseMove,east,testWindow->mapToGlobal(east.toPoint()),Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+        const QPointF north = root->property("ringCenterProbe").toPointF() + QPointF(0,-110);
+        QMouseEvent move(QEvent::MouseMove,north,testWindow->mapToGlobal(north.toPoint()),Qt::NoButton,Qt::NoButton,Qt::NoModifier);
         QCoreApplication::sendEvent(testWindow,&move);
         QCoreApplication::processEvents();
         QKeyEvent up(QEvent::KeyRelease, Qt::Key_R, Qt::NoModifier, QStringLiteral("r"));
@@ -236,7 +237,7 @@ int main(int argc, char *argv[])
             QCoreApplication::sendEvent(root,&e);
         };
         auto check = [&](QString name,bool ok) { results.append(QVariantMap{{"name",name},{"ok",ok},{"detail",QString()}}); };
-        check("指向右侧并松 R 切换直线",root->property("currentTool").toString()=="line");
+        check("指向上方并松 R 使用选择",root->property("currentTool").toString()=="select");
         key(Qt::Key_1,Qt::ControlModifier);
         key(Qt::Key_Equal,Qt::ControlModifier);
         check("Ctrl zoom",root->property("zoomPercent").toDouble()==125);
@@ -328,6 +329,34 @@ int main(int argc, char *argv[])
             key(Qt::Key_Escape,Qt::NoModifier);
             mouse(QEvent::MouseButtonRelease,{790,420});
             check("Esc 取消拖动并还原端点",endpoints()==live);
+            const auto direction=live.last()-live.first();
+            mouse(QEvent::MouseButtonPress,{760,444});
+            mouse(QEvent::MouseMove,{820,492},Qt::LeftButton,Qt::ShiftModifier);
+            const auto locked=endpoints();
+            const auto change=locked.last()-live.first();
+            mouse(QEvent::MouseButtonRelease,{820,492},Qt::LeftButton,Qt::ShiftModifier);
+            check("Shift 拉伸斜线只改变长度且固定另一端",locked.first()==live.first() &&
+                  qAbs(direction.x()*change.y()-direction.y()*change.x())<1e-6 &&
+                  change.manhattanLength()>direction.manhattanLength() && endpoints()==locked);
+            backend.undo();
+            check("锁向拉伸可一步撤销",endpoints()==live);
+            // Rotate the pointer by 90 degrees before pressing Shift. The
+            // projection onto the old axis is zero, but the radius is unchanged.
+            mouse(QEvent::MouseButtonPress,{760,444});
+            mouse(QEvent::MouseMove,{606,610});
+            key(Qt::Key_Shift,Qt::ShiftModifier);
+            const auto perpendicular=endpoints();
+            mouse(QEvent::MouseButtonRelease,{606,610},Qt::LeftButton,Qt::ShiftModifier);
+            QKeyEvent shiftUp(QEvent::KeyRelease,Qt::Key_Shift,Qt::NoModifier);
+            QCoreApplication::sendEvent(root,&shiftUp);
+            check("垂直拖动后按 Shift 保留线长和原方向",perpendicular==live && endpoints()==live);
+            mouse(QEvent::MouseButtonPress,{760,444});
+            mouse(QEvent::MouseMove,{600,450},Qt::LeftButton,Qt::ShiftModifier);
+            const auto shortest=endpoints();
+            check("Shift 拖到固定端时仍能分辨两端",QLineF(shortest.first(),shortest.last()).length()>=
+                  qMin(10.,QLineF(live.first(),live.last()).length()));
+            key(Qt::Key_Escape,Qt::NoModifier);
+            mouse(QEvent::MouseButtonRelease,{600,450});
         } else check("绘制直线供拖动测试",false);
         key(Qt::Key_A,Qt::ControlModifier);
         key(Qt::Key_Delete,Qt::NoModifier);
@@ -432,10 +461,11 @@ int main(int argc, char *argv[])
         mouse(QEvent::MouseButtonRelease,initialCenter+shiftBy);
         check("长按环心后实时拖动",movedCenter==initialCenter+shiftBy &&
               root->property("ringCenterProbe").toPointF()==movedCenter);
-        const auto lineSector=movedCenter+QPointF(110,0);
-        drag(Qt::LeftButton,lineSector,lineSector);
+        root->setProperty("currentTool","line");
+        const auto selectSector=movedCenter+QPointF(0,-110);
+        drag(Qt::LeftButton,selectSector,selectSector);
         check("点选命令后轮盘保持固定",root->property("ringOpenedProbe").toBool() &&
-              root->property("currentTool").toString()=="line");
+              root->property("currentTool").toString()=="select");
         const auto panBefore=root->property("panX").toDouble();
         drag(Qt::MiddleButton,QPointF(60,240),QPointF(108,240));
         check("固定状态仍可在环外平移画布",root->property("panX").toDouble()==panBefore+48);
@@ -448,11 +478,12 @@ int main(int argc, char *argv[])
             const bool clicked=clickItem(QStringLiteral("ringSubject-")+subject);
             key(Qt::Key_1,Qt::NoModifier);
             key(Qt::Key_Return,Qt::NoModifier);
-            const auto names=subject==QStringLiteral("常用") ? backend.commonComponents()
-                                                           : catalog.value(subject).toStringList();
-            check(QStringLiteral("固定元件环点击切换到")+subject,clicked && subjectBoard && !names.isEmpty() &&
-                  subjectBoard->property("pendingSymbol").toString()==names.first() &&
-                  root->property("ringOpenedProbe").toBool());
+            const auto names=catalog.value(subject).toStringList();
+            const bool toolPicked=subject==QStringLiteral("常用")
+                ? root->property("currentTool").toString()=="pen"
+                : subjectBoard && !names.isEmpty() && subjectBoard->property("pendingSymbol").toString()==names.first();
+            check(QStringLiteral("固定元件环点击切换到")+subject,
+                  clicked && toolPicked && root->property("ringOpenedProbe").toBool());
         }
         root->setProperty("currentTool","line");
         key(Qt::Key_R,Qt::NoModifier);
@@ -600,12 +631,68 @@ int main(int argc, char *argv[])
             backend.command({{"op","new"}});
             root->setProperty("zoomPercent",100);
             const QSizeF normal(viewport->width(),viewport->height());
+            const QPointF screenCenter(normal.width()/2,normal.height()/2);
+            trace::Item viewSample;
+            viewSample.kind=trace::Kind::Rect;
+            viewSample.pos={4200,-1700};
+            viewSample.w=220; viewSample.h=110;
+            backend.addDrawnItem(viewSample);
+            const auto content=backend.document().contentBounds();
+            const auto centered=[&] {
+                return QLineF(viewport->viewOrigin()+content.center()*viewport->viewScale(),screenCenter).length()<0.01;
+            };
+            check("侧边适应窗口放大远处小图并居中",clickItem("fitWindow") && centered() &&
+                  viewport->viewScale()>1 && content.height()*viewport->viewScale()<normal.height());
+            const auto fitted=viewport->viewScale();
+            check("重回中心保留非整数缩放并显示绝对原点",clickItem("centerOrigin") &&
+                  viewport->viewScale()==fitted && viewport->viewOrigin()==screenCenter);
+            key(Qt::Key_0,Qt::ControlModifier);
+            check("Ctrl+0 与适应窗口一致",centered() && viewport->viewScale()==fitted);
+            viewSample.pos={-2500,3100};
+            backend.addDrawnItem(viewSample);
+            const auto all=backend.document().contentBounds();
+            check("适应窗口缩小并容纳所有图形",clickItem("fitWindow") && viewport->viewScale()<1 &&
+                  viewport->viewScale()*all.width()<=normal.width() &&
+                  viewport->viewScale()*all.height()<=normal.height() &&
+                  QLineF(viewport->viewOrigin()+all.center()*viewport->viewScale(),screenCenter).length()<0.01);
+            backend.command({{"op","new"}});
+            root->setProperty("zoomPercent",100);
+            const auto originPatch = [&] {
+                QImage frame(normal.toSize(), QImage::Format_ARGB32_Premultiplied);
+                frame.fill(Qt::white);
+                QPainter painter(&frame);
+                viewport->paint(&painter);
+                painter.end();
+                return frame.copy(QRect(viewport->viewOrigin().toPoint() - QPoint(24, 24), QSize(49, 49)));
+            };
+            const auto initialOrigin = viewport->viewOrigin();
+            const auto initialPatch = originPatch();
+            const QPoint patchCenter(24, 24);
+            bool symmetricDashes = true;
+            for (const QPoint &direction : {QPoint(1, 0), QPoint(-1, 0), QPoint(0, 1), QPoint(0, -1)}) {
+                for (int offset : {5, 10, 15, 20})
+                    symmetricDashes &= initialPatch.pixelColor(patchCenter + direction * offset).red() < 245;
+                for (int offset : {8, 13, 18, 23})
+                    symmetricDashes &= initialPatch.pixelColor(patchCenter + direction * offset) == QColor(Qt::white);
+            }
+            check("原点十字四臂等长，短线和间隔均匀", symmetricDashes);
+            root->setProperty("panX", 40);
+            root->setProperty("panY", -24);
+            root->setProperty("zoomPercent", 800);
+            check("原点标记随平移定位且缩放时尺寸固定",
+                  viewport->viewOrigin() == initialOrigin + QPointF(40, -24) &&
+                  viewport->toScene(viewport->viewOrigin()).isNull() &&
+                  initialPatch.pixelColor(24, 24) == QColor("#6441D6") &&
+                  initialPatch == originPatch() && backend.itemCount() == 0);
+            root->setProperty("panX", 0);
+            root->setProperty("panY", 0);
             root->setProperty("zoomPercent",1600);
             QCoreApplication::processEvents();
             check("1600% 时纹理尺寸只由视口决定",
                   viewport->viewScale()==16 && QSizeF(viewport->width(),viewport->height())==normal &&
                   viewport->textureSize().isEmpty());
-            const QPointF pixel(normal.width()/2,normal.height()/2);
+            // Keep the thin-line sampling region clear of the origin marker.
+            const QPointF pixel(normal.width()/2,normal.height()/2 + 35);
             const auto center=viewport->toScene(pixel);
             check("缩放后的屏幕坐标可逆",viewport->viewOrigin()+center*viewport->viewScale()==pixel);
             backend.command({{"op","add"},{"type","path"},{"x",center.x()-6},{"y",center.y()-3},
@@ -627,6 +714,56 @@ int main(int argc, char *argv[])
                 {"ok",solid>=10 && transition<=4},{"detail",QStringLiteral("实色像素 %1，过渡像素 %2").arg(solid).arg(transition)}});
             root->setProperty("zoomPercent",100);
         } else check("获取视口用于缩放验收",false);
+        if (viewport && exportOptions) {
+            backend.command({{"op","new"}});
+            root->setProperty("zoomPercent",200);
+            root->setProperty("panX",40);
+            trace::Item sample;
+            sample.kind=trace::Kind::Rect;
+            sample.pos=viewport->toScene({380,340});
+            sample.w=30; sample.h=20; sample.fill=Qt::red;
+            backend.addDrawnItem(sample);
+            root->setProperty("openPanel","export");
+            exportOptions->setProperty("scope","crop");
+            QMetaObject::invokeMethod(exportOptions,"cropRequested");
+            auto *crop=root->findChild<QQuickItem *>("exportCropPreview");
+            auto bounds=[&]() { return crop ? crop->property("bounds").toRectF() : QRectF(); };
+            const auto start=viewport->mapToScene(QPointF(300,260));
+            const auto end=start+QPointF(320,180);
+            drag(Qt::LeftButton,end,start);
+            const auto original=QRectF(viewport->toScene({300,260}),QSizeF(160,90));
+            check("导出框选反向拖动松手后保留预览",crop && crop->isVisible() && bounds()==original);
+            const auto preview=testWindow->grabWindow();
+            const auto pixelAt=[&](QPointF point) {
+                return preview.pixelColor((point*preview.devicePixelRatio()).toPoint());
+            };
+            check("预览仅压暗框外，框内隐藏选中中心点并保留原色",!preview.isNull() &&
+                  pixelAt(start+QPointF(110,100))==QColor(Qt::red) &&
+                  pixelAt(start+QPointF(40,40))==QColor(Qt::white) &&
+                  pixelAt(start-QPointF(40,40)).lightness()<210);
+            const auto right=end-QPointF(0,90);
+            mouse(QEvent::MouseButtonPress,right);
+            mouse(QEvent::MouseMove,right+QPointF(40,30));
+            check("拖动导出右边实时改变宽度",bounds()==original.adjusted(0,0,20,0));
+            mouse(QEvent::MouseButtonRelease,right+QPointF(40,30));
+            drag(Qt::LeftButton,start,start-QPointF(20,10));
+            const auto adjusted=original.adjusted(-10,-5,20,0);
+            check("拖动导出左上角保持对角固定",bounds()==adjusted);
+            drag(Qt::LeftButton,start+QPointF(90,50),start+QPointF(120,70));
+            const auto moved=adjusted.translated(15,10);
+            check("移动导出范围保留尺寸",bounds()==moved);
+            const auto path=scratch.filePath("crop-preview.png");
+            check("预览范围按画布坐标导出",backend.exportTo(path,"crop",96,false,bounds()) &&
+                  QImage(path).size()==moved.size().toSize() &&
+                  QImage(path).pixelColor(50,45)==QColor(Qt::red));
+            drag(Qt::LeftButton,{200,180},{280,220});
+            check("框外拖动可重新框选",bounds().size()==QSizeF(40,20));
+            key(Qt::Key_Escape,Qt::NoModifier);
+            check("Esc 退出导出预览并清空范围",!root->property("croppingExport").toBool() &&
+                  bounds().isEmpty() && !viewport->exportPreview());
+            root->setProperty("zoomPercent",100);
+            root->setProperty("panX",0);
+        }
         auto *edgeBar=root->findChild<QQuickItem *>("edgeQuickBar");
         auto *objectBar=root->findChild<QQuickItem *>("selectionQuickBar");
         auto *rail=root->findChild<QQuickItem *>("canvasQuickRail");
@@ -935,9 +1072,9 @@ int main(int argc, char *argv[])
               projectPrefs->property("recentProjects").toString().contains("menu-project.trace"));
         projectPrefs->setProperty("recentProjects",priorRecent);
         QMetaObject::invokeMethod(root,"cancelRingProbe");
-        const bool pinnedForCurve=clickItem("ringStatus-main");
+        const bool pinnedForCurve=clickItem("ringStatus-library") && clickItem(QStringLiteral("ringSubject-常用"));
         const auto curveCenter=root->property("ringCenterProbe").toPointF();
-        const auto parentAt=curveCenter+QPointF(85,-85);
+        const auto parentAt=curveCenter+QPointF(114,-37);
         QMouseEvent curveHover(QEvent::MouseMove,parentAt,parentAt,Qt::NoButton,Qt::NoButton,Qt::NoModifier);
         QCoreApplication::sendEvent(root,&curveHover);
         QCoreApplication::processEvents();
@@ -962,6 +1099,82 @@ int main(int argc, char *argv[])
                 painter.end();
                 return frame;
             };
+            if (auto *settings=root->findChild<QObject *>("tracePreferences")) {
+                const auto zoom=root->property("zoomPercent");
+                root->setProperty("zoomPercent",100);
+                const auto at=[&](double x,double y) {
+                    return viewport->mapToScene(viewport->viewOrigin()+QPointF(x,y)*viewport->viewScale());
+                };
+                auto rect=[&](double x,double y) {
+                    trace::Item item;
+                    item.kind=trace::Kind::Rect;
+                    item.pos={x,y};
+                    item.w=40; item.h=30; item.fill=Qt::blue;
+                    backend.addDrawnItem(item);
+                };
+                backend.command({{"op","new"}});
+                root->setProperty("currentTool","select");
+                rect(-160,-60); rect(0,-60); rect(-80,60);
+                const auto lastPos=[&] { return backend.document().items.last().pos; };
+                settings->setProperty("guides",true);
+                root->setProperty("snapOn",false);
+                mouse(QEvent::MouseButtonPress,at(-60,75));
+                auto verticalInGap=[&](int x) {
+                    const auto top=viewport->viewOrigin().toPoint()+QPoint(x-2,-20);
+                    const QRect strip(top,QSize(5,55));
+                    const auto visible=renderBoard().copy(strip);
+                    settings->setProperty("guides",false);
+                    const auto hidden=renderBoard().copy(strip);
+                    settings->setProperty("guides",true);
+                    return visible!=hidden;
+                };
+                mouse(QEvent::MouseMove,at(-137,75));
+                check("移动同宽图形时左右边和中心均显示垂直参考线",
+                      verticalInGap(-160) && verticalInGap(-140) && verticalInGap(-120));
+                mouse(QEvent::MouseMove,at(-57,-42));
+                const auto guided=renderBoard();
+                settings->setProperty("guides",false);
+                check("参考线独立显示，关闭吸附保持自由移动",guided!=renderBoard() && lastPos()==QPointF(-77,-57));
+                mouse(QEvent::MouseButtonRelease,at(-57,-42));
+                root->setProperty("snapOn",true);
+                drag(Qt::LeftButton,at(-57,-42),at(-62,-49));
+                check("吸附等间距与顶边，松手保留预览位置",lastPos()==QPointF(-80,-60));
+                root->setProperty("currentTool","rect");
+                settings->setProperty("guides",true);
+                mouse(QEvent::MouseButtonPress,at(-160,50));
+                mouse(QEvent::MouseMove,at(-118,82));
+                check("等宽吸附同时显示右侧垂直参考线",verticalInGap(-120));
+                mouse(QEvent::MouseButtonRelease,at(-118,82));
+                drag(Qt::LeftButton,at(70,50),at(113,82));
+                const auto size=backend.document().items.last().scenePath().boundingRect().size();
+                check("吸附等宽等高",size==QSizeF(40,30));
+                backend.command({{"op","new"}});
+                root->setProperty("currentTool","line");
+                drag(Qt::LeftButton,at(-90,30),at(10,33));
+                check("吸附水平角度",backend.itemCount()==1 && backend.document().items.last().points.last().y()==0);
+                settings->setProperty("snapGrid",true);
+                settings->setProperty("snapPixels",true);
+                settings->setProperty("snapTolerance",2);
+                root->setProperty("currentTool","rect");
+                mouse(QEvent::MouseButtonPress,at(-89,31));
+                check("锚点吸附优先于网格与像素",viewport->dragStart()==QPointF(-90,30));
+                mouse(QEvent::MouseMove,at(49,43.2));
+                check("网格吸附优先，超容差回退像素",viewport->dragCursor()==QPointF(48,43));
+                mouse(QEvent::MouseButtonRelease,at(49,43.2));
+                settings->setProperty("snapPixels",false);
+                settings->setProperty("snapPoints",false);
+                root->setProperty("zoomPercent",200);
+                root->setProperty("currentTool","line");
+                mouse(QEvent::MouseButtonPress,at(65,66));
+                check("放大两倍后吸附容差仍按屏幕像素判断",viewport->dragStart()==QPointF(64,66));
+                mouse(QEvent::MouseButtonRelease,at(65,66));
+                settings->setProperty("snapPoints",true);
+                settings->setProperty("snapGrid",false);
+                settings->setProperty("snapTolerance",6);
+                settings->setProperty("guides",true);
+                root->setProperty("snapOn",false);
+                root->setProperty("zoomPercent",zoom);
+            }
             const QPointF start=viewport->mapToScene(QPointF(215,265));
             const QPointF intermediate=viewport->mapToScene(QPointF(282,308));
             const QPointF end=viewport->mapToScene(QPointF(347,352));
@@ -993,6 +1206,9 @@ int main(int argc, char *argv[])
                 root->setProperty("currentTool","place");
                 mouse(QEvent::MouseButtonPress,start);
                 mouse(QEvent::MouseMove,intermediate);
+                auto *badge=root->findChild<QQuickItem *>("drawingNameBadge");
+                const auto named=[&] { return badge && badge->isVisible() && badge->property("name").toString()==symbol; };
+                const bool hasName=named();
                 const auto movingSymbol=renderBoard();
                 mouse(QEvent::MouseMove,end);
                 const auto lastPreview=renderBoard();
@@ -1001,6 +1217,9 @@ int main(int argc, char *argv[])
                 backend.command({{"op","select"},{"clear",true}});
                 check(QStringLiteral("元件 %1 放置预览与落笔一致").arg(symbol),live &&
                       backend.itemCount()==1 && backend.document().items.first().symbol==symbol && lastPreview==renderBoard());
+                const bool stillNamed=named();
+                key(Qt::Key_Return,Qt::NoModifier);
+                check(symbol+" 拖动与连续放置时显示元件名，退出后隐藏",hasName && stillNamed && !badge->isVisible());
             }
 
             backend.command({{"op","new"}});
@@ -1050,6 +1269,78 @@ int main(int argc, char *argv[])
                 check("三次贝塞尔单击两点也生成弧线",false);
             }
 
+            for (const auto &tool : QStringList{"curve","cubic","spline","arc","pen"}) {
+                backend.command({{"op","new"}});
+                root->setProperty("currentTool",tool);
+                auto *hint=root->findChild<QQuickItem *>("modifierHintText");
+                const bool hasHint=hint && hint->isVisible() && hint->property("text").toString().contains("Enter");
+                drag(Qt::LeftButton,start,start);
+                drag(Qt::LeftButton,intermediate,intermediate);
+                drag(Qt::LeftButton,end,end);
+                if (tool=="arc" || tool=="curve") drag(Qt::LeftButton,fourth,fourth);
+                key(Qt::Key_V,Qt::NoModifier);
+                const auto &items=backend.document().items;
+                const bool retained=items.size()==1 && (tool=="pen" ? items.first().points.size()==3 :
+                    items.first().edges.size()==((tool=="arc" || tool=="curve") ? 1 : 2));
+                check(tool+" 显示操作提示，切换选择仅保留已绘制段",hasHint && retained &&
+                      viewport->tool()=="select" && viewport->pending().isEmpty());
+                backend.undo();
+                check(tool+" 切换提交可一步撤销",backend.itemCount()==0);
+            }
+            backend.command({{"op","new"}});
+            root->setProperty("currentTool","pen");
+            drag(Qt::LeftButton,start,intermediate);
+            key(Qt::Key_Escape,Qt::NoModifier);
+            check("Esc 仍可放弃未提交的折线",backend.itemCount()==0 && viewport->pending().isEmpty());
+            const auto pickZoom=root->property("zoomPercent");
+            for (int zoom : {50,100,400}) {
+                backend.command({{"op","new"}});
+                root->setProperty("zoomPercent",zoom);
+                root->setProperty("currentTool","line");
+                drag(Qt::LeftButton,start,start+QPointF(160,0));
+                key(Qt::Key_Return,Qt::NoModifier);
+                const auto atDistance=[&](int dy) {
+                    return backend.document().hitTest(viewport->toScene(viewport->mapFromScene(start+QPointF(80,dy))),
+                                                       4/viewport->viewScale())!=nullptr;
+                };
+                check(QString("线身点击范围按屏幕像素计算 %1%").arg(zoom),atDistance(15) && atDistance(-15) && !atDistance(18) && !atDistance(-18));
+            }
+            root->setProperty("zoomPercent",pickZoom);
+            const bool previousFine=viewport->fineTune();
+            for (const auto &tool : QStringList{"arrow","pen"}) {
+                const bool arrow=tool=="arrow";
+                backend.command({{"op","new"}});
+                viewport->setFineTune(!arrow);
+                root->setProperty("currentTool",tool);
+                drag(Qt::LeftButton,start,intermediate);
+                if (!arrow) drag(Qt::LeftButton,intermediate,end);
+                key(Qt::Key_V,Qt::NoModifier);
+                const auto nodes=[&]() {
+                    if (backend.itemCount()!=1) return QPolygonF{};
+                    auto item=backend.document().items.first();
+                    item.ensureEdges();
+                    return item.localToScene().map(QPolygonF(item.nodes));
+                };
+                const auto before=nodes();
+                const auto dest=start-QPointF(28,50);
+                mouse(QEvent::MouseButtonPress,start,Qt::LeftButton,arrow ? Qt::ShiftModifier : Qt::NoModifier);
+                mouse(QEvent::MouseMove,dest,Qt::LeftButton,arrow ? Qt::ShiftModifier : Qt::NoModifier);
+                const auto free=nodes();
+                if (!arrow) key(Qt::Key_Shift,Qt::ShiftModifier);
+                const auto constrained=nodes();
+                mouse(QEvent::MouseButtonRelease,dest,Qt::LeftButton,Qt::ShiftModifier);
+                QKeyEvent releaseShift(QEvent::KeyRelease,Qt::Key_Shift,Qt::NoModifier);
+                QCoreApplication::sendEvent(root,&releaseShift);
+                bool valid=before.size()==(arrow ? 2 : 3) && constrained.size()==before.size() &&
+                           constrained==nodes() && (arrow || constrained!=free);
+                if (valid) {
+                    const auto a=before[0]-before[1], b=constrained[0]-before[1];
+                    valid=qAbs(a.x()*b.y()-a.y()*b.x())<1e-6 && b.manhattanLength()>a.manhattanLength();
+                    for (int i=1;i<before.size();++i) valid &= before[i]==constrained[i];
+                }
+                check(arrow ? "粗调按住 Shift 拖箭头起点锁向" : "微调折线拖动中按 Shift 立即锁向且其余节点不动",valid);
+            }
+            viewport->setFineTune(previousFine);
             const QVector<QPair<QString,trace::CurveForm>> modes{
                 {"curve",trace::CurveForm::Quadratic},{"cubic",trace::CurveForm::Cubic},
                 {"spline",trace::CurveForm::Spline},{"arc",trace::CurveForm::Arc}
@@ -1344,6 +1635,7 @@ int main(int argc, char *argv[])
                 QTimer::singleShot(385,&wait,&QEventLoop::quit);
                 wait.exec();
             };
+            if (!root->property("inspectorOpen").toBool()) clickItem("toggleInspector");
             const auto beforeNumberDrag=current();
             if (auto *widthField=visual("objectWidthInput");widthField && widthField->isVisible()) {
                 const auto point=midpoint(widthField);
@@ -1471,6 +1763,8 @@ int main(int argc, char *argv[])
             }
             const auto polygon=current();
             check("数学环正多边形先询问边数再放置",prompted && polygon.sides==7 && polygon.points.size()==8);
+            check("放置图形后侧栏保持收起", !root->property("inspectorOpen").toBool());
+            clickItem("toggleInspector");
             const auto *polygonField=root->findChild<QQuickItem *>("polygonSidesProperty");
             const bool fieldShown=polygonField && polygonField->isVisible() && polygonField->property("value").toInt()==7;
             const bool rejectedSides=!backend.command({{"op","update"},{"id",polygon.id},{"sides",2}}).value("ok").toBool();
@@ -1487,6 +1781,7 @@ int main(int argc, char *argv[])
             backend.command({{"op","new"}});
             check("画板绘制区域铺满窗口",viewport->mapToScene(QPointF())==QPointF() &&
                   viewport->size()==testWindow->size());
+            if (!root->property("inspectorOpen").toBool()) clickItem("toggleInspector");
             const auto camera=viewport->viewOrigin();
             const auto scaleBeforeSidebar=viewport->viewScale();
             check("侧栏可以收起，画布坐标和缩放保持不变",clickItem("toggleInspector") &&
@@ -1507,6 +1802,11 @@ int main(int argc, char *argv[])
             const auto back=addLayer(-200,"rect");
             const auto middle=addLayer(-100,"ellipse");
             const auto front=addLayer(0,"rect");
+            const auto hit = toWindow(backend.document().find(middle)->geometryCenter());
+            drag(Qt::LeftButton,hit,hit);
+            check("直接点击画布图形展开侧栏", root->property("inspectorOpen").toBool());
+            drag(Qt::LeftButton,QPointF(105,260),QPointF(105,260));
+            check("单击空白收起侧栏并清除选择", !root->property("inspectorOpen").toBool() && !backend.hasSelection());
             const auto ui=[&](const QString &name) {
                 return findVisualItem(findVisualItem,testWindow->contentItem(),name);
             };

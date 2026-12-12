@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <QFileInfo>
 #include <QJsonObject>
 #include <QObject>
@@ -39,6 +40,7 @@ public:
     Document &document() { return m_document; }
     const Document &document() const { return m_document; }
 
+    static std::optional<Item> curveItem(const QString &tool,const QPolygonF &points,const QPolygonF &handles);
     Q_INVOKABLE QVariantMap command(const QVariantMap &request);
     Q_INVOKABLE QVariantList searchComponents(const QString &query) const;
     Q_INVOKABLE QVariantMap componentCatalog() const;
@@ -157,6 +159,7 @@ private:
     QJsonObject m_saved;
     QUrl m_file;
     QTimer *m_draftTimer = nullptr;
+    QString m_customName;
     QString m_documentName = QStringLiteral("未命名工程");
     QString m_hint;
 };

@@ -3,6 +3,8 @@
 #include <QLocalServer>
 #include <QObject>
 
+class QQuickWindow;
+
 namespace trace {
 
 class Backend;
@@ -13,6 +15,7 @@ class CliServer : public QObject
     Q_OBJECT
 public:
     explicit CliServer(Backend *backend, QObject *parent = nullptr);
+    void setWindow(QQuickWindow *window) { m_window=window; }
     bool listen(const QString &name);
     QString errorString() const { return m_server.errorString(); }
     QString name() const { return m_server.serverName(); }
@@ -20,6 +23,8 @@ public:
 private:
     void handle(QLocalSocket *socket);
 
+    QVariantMap dispatch(QVariantMap request);
+    QQuickWindow *m_window=nullptr;
     Backend *m_backend;
     QLocalServer m_server;
 };

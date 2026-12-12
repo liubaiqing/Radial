@@ -97,11 +97,6 @@ TraceMenu {
     }
     MenuRule {}
     MenuEntry {
-        text: "在属性面板编辑"
-        symbol: "sliders-horizontal"
-        onTriggered: menu.requested("properties", "")
-    }
-    MenuEntry {
         objectName: "contextExportSelection"
         text: "导出选中图形…"
         symbol: "arrow-up-right"

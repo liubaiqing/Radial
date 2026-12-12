@@ -51,6 +51,9 @@ def polygon(points, close):
 
 
 EXTRA = {
+    "fit-window": "M4 3.5h16a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2ZM2 8h20M5 5.8h.2M8 5.8h.2M7 17l10-6M12.5 11H17v4M7 13v4h4.5",
+    "canvas-origin": circle(12,12,7.5)+" M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5 "+circle(12,12,1.5),
+    "smart-guides": "M12 1v2M12 6v1M12 17v1M12 21v2M1 12h2M6 12h1M17 12h1M21 12h2M12 8.5 15.5 12 12 15.5 8.5 12Z",
     "trash": "M3 6h18M5 6l1 14h12l1-14M9 6V4h6v2M10 10v6M14 10v6",
     "file": "M6 3h8l4 4v14H6z M14 3v5h4",
     "file-plus": "M6 3h8l4 4v14H6z M14 3v5h4 M9 14h6 M12 11v6",

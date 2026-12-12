@@ -69,16 +69,16 @@ Item {
         toolPicked(curveChoices[index].tool);
     }
     function openCurves() {
-        if (curveMenu) return;
+        if (curveMenu || curveEntryIndex < 0) return;
         shiftAnim.stop();
         for (let i=0; i<ring.visiblePieces; ++i) {
-            if (ring.pieceEntry(i) === 1) {
+            if (ring.pieceEntry(i) === curveEntryIndex) {
                 curveAngle = ring.pieceAngle(i);
                 break;
             }
         }
         curveMenu = true;
-        hot = 1;
+        hot = curveEntryIndex;
         curveKeyboard = keyboardSelection;
         curveIndex = keyboardSelection ? 0 : -1;
     }
@@ -103,13 +103,21 @@ Item {
 
     readonly property var mainEntries: [
         { label: "选择", icon: "mouse-pointer-2", action: "select" },
+        null,
+        null,
+        null,
+        { label: "文字", icon: "type", action: "text" },
+        { label: "切割", icon: "scissors", action: "cut" },
+        null,
+        null
+    ]
+
+    readonly property var commonTools: [
+        { label: "折线", icon: "pen-tool", action: "pen" },
         { label: "曲线", icon: "spline", action: "curve" },
         { label: "直线", icon: "minus", action: "line" },
         { label: "箭头", icon: "move-up-right", action: "arrow" },
-        { label: "文字", icon: "type", action: "text" },
-        { label: "切割", icon: "scissors", action: "cut" },
-        { label: "椭圆", icon: "circle", action: "ellipse" },
-        { label: "折线", icon: "pen-tool", action: "pen" }
+        { label: "椭圆", icon: "circle", action: "ellipse" }
     ]
 
     readonly property var objectEntries: [
@@ -124,11 +132,12 @@ Item {
     ]
 
     readonly property var libraryEntries: {
+        if (subject === "常用")
+            return commonTools;
         const list = [];
         if (!backend)
             return list;
-        const names = subject === "常用" ? backend.commonComponents()
-                                         : (backend.componentCatalog()[subject] || []);
+        const names = backend.componentCatalog()[subject] || [];
         for (let i = 0; i < names.length; ++i) {
             const preview = backend.componentPreview(names[i]);
             list.push({ label: names[i], icon: "component", action: "add:" + names[i],
@@ -141,7 +150,8 @@ Item {
                                  : ringName === "object" ? objectEntries
                                  : libraryEntries
 
-    readonly property bool canRotate: ringName === "library" ? entries.length > 8 : entries.length > 1
+    readonly property int curveEntryIndex: entries.findIndex(entry => entry && entry.action === "curve")
+    readonly property bool canRotate: ringName === "object" || entries.length > 8
     readonly property real scaleFactor: ringSize / 330
     readonly property point ringOrigin: {
         const half = ringSize / 2;
@@ -149,9 +159,9 @@ Item {
         const bottomPad = pinned ? 126 : 8;
         // 环固定在按下 R 时的位置，指针移动只切热区，不拖动环
         // Leave room for the submenu before hover so the target does not move.
-        const extent = ringName === "main" ? curveOuter * scaleFactor : half;
-        const x = Math.max(extent + 8, Math.min(host.width - extent - 8, anchor.x));
-        const y = Math.max(extent + topPad, Math.min(host.height - extent - bottomPad, anchor.y));
+        const rightExtent = ringName === "library" ? curveOuter * scaleFactor : half;
+        const x = Math.max(half + 8, Math.min(host.width - rightExtent - 8, anchor.x));
+        const y = Math.max(half + topPad, Math.min(host.height - half - bottomPad, anchor.y));
         return Qt.point(x - half, y - half);
     }
 
@@ -303,14 +313,15 @@ Item {
             objectRejected();
             return;
         }
-        if (name === "main" && entry.action === "curve")
+        if (!entry) return;
+        if (entry.action === "curve")
             openCurves();
-        else if (name === "main")
-            toolPicked(entry.action);
         else if (name === "object")
             objectRequested(entry.action);
+        else if (entry.action.startsWith("add:"))
+            componentRequested(entry.action.slice(4));
         else
-            componentRequested(entry.action.replace("add:", ""));
+            toolPicked(entry.action);
     }
 
     function moveTo(point) {
@@ -325,7 +336,7 @@ Item {
         }
         if (curveMenu) clearCurve();
         hot = entryIndexAtPoint(point);
-        if (ringName === "main" && hot === 1 && !shifting)
+        if (hot >= 0 && hot === curveEntryIndex && !shifting)
             openCurves();
     }
 
@@ -356,7 +367,7 @@ Item {
         keyboardSelection = true;
         const point = ring.pointAt(index * ring.step, Theme.ringIconRadius);
         hot = ring.entryIndexForPoint(point.x, point.y);
-        if (ringName === "main" && hot === 1)
+        if (hot >= 0 && hot === curveEntryIndex)
             openCurves();
     }
 
@@ -375,6 +386,7 @@ Item {
         if (ringName !== "library")
             return;
         shiftAnim.stop();
+        clearCurve();
         subject = name;
         shift = 0;
         shiftTo = 0;

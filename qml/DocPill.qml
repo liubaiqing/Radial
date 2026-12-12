@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls as Controls
 
 // 文档胶囊：478 × 54（规范 §2）
 Card {
@@ -9,6 +10,7 @@ Card {
     radius: height / 2
     stroke: "#DBD8E6"
 
+    signal renameRequested(string name)
     signal menuClicked()
     signal undoClicked()
     signal redoClicked()
@@ -38,16 +40,73 @@ Card {
 
         Sep { Layout.alignment: Qt.AlignVCenter }
 
-        Text {
+        Item {
+            objectName: "projectTitle"
             Layout.alignment: Qt.AlignVCenter
             Layout.fillWidth: true
-            Layout.leftMargin: 7
-            text: root.documentName
-            elide: Text.ElideMiddle
-            font.family: Theme.sans
-            font.pixelSize: 13
-            font.weight: Font.DemiBold
-            color: Theme.ink
+            Layout.preferredHeight: 34
+            Text {
+                id: titleLabel
+                anchors.fill: parent
+                anchors.margins: 7
+                verticalAlignment: Text.AlignVCenter
+                visible: !nameField.visible
+                text: root.documentName
+                elide: Text.ElideMiddle
+                font.family: Theme.sans
+                font.pixelSize: 13
+                font.weight: Font.DemiBold
+                color: Theme.ink
+            }
+            MouseArea {
+                anchors.fill: parent
+                visible: !nameField.visible
+                hoverEnabled: true
+                cursorShape: Qt.IBeamCursor
+                onDoubleClicked: {
+                    nameField.text=root.documentName
+                    nameField.visible=true
+                    nameField.forceActiveFocus()
+                    nameField.selectAll()
+                }
+                Controls.ToolTip.visible: containsMouse && visible
+                Controls.ToolTip.delay: 550
+                Controls.ToolTip.text: "双击重命名工程"
+            }
+            Rectangle {
+                anchors.fill: parent
+                visible: nameField.visible
+                color: Theme.surface
+                border.color: Theme.accent
+                radius: 9
+            }
+            TextInput {
+                id: nameField
+                objectName: "projectNameEditor"
+                Accessible.name: "工程名称"
+                anchors.fill: parent
+                anchors.margins: 7
+                visible: false
+                clip: true
+                font: titleLabel.font
+                color: Theme.ink
+                verticalAlignment: TextInput.AlignVCenter
+                selectByMouse: true
+                maximumLength: 160
+                function finish(commit) {
+                    if (!visible) return
+                    visible=false
+                    if (commit && text.trim() && text.trim()!==root.documentName)
+                        root.renameRequested(text.trim())
+                }
+                onAccepted: finish(true)
+                onActiveFocusChanged: if (!activeFocus) finish(true)
+                Keys.onEscapePressed: event => { finish(false); event.accepted=true }
+            }
+            Connections {
+                target: root
+                function onDocumentNameChanged() { nameField.finish(false) }
+            }
         }
         IconButton {
             objectName: "deleteProjectButton"

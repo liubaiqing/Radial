@@ -7,6 +7,7 @@ Item {
 
     required property QtObject backend
     required property Item pickerHost
+    readonly property alias colorPopup: picker
     property var info: ({})
     property var part: ({})
     property var stroke

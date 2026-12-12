@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(trace VERSION 0.2 LANGUAGES CXX)
+project(trace VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,6 +15,7 @@ qt_add_executable(trace WIN32
     src/core/documentlayers.cpp
     src/qmlapi/backend.cpp
     src/qmlapi/boarditem.cpp
+    src/qmlapi/snapping.cpp
     src/cli/server.cpp
     src/rkeyfilter.cpp
     src/services/formula.cpp)
@@ -70,6 +71,7 @@ qt_add_qml_module(trace
         qml/MenuEntry.qml
         qml/MenuRule.qml
         qml/ExportMenu.qml
+        qml/ExportCrop.qml
         qml/SearchPanel.qml)
 
 set_target_properties(trace PROPERTIES

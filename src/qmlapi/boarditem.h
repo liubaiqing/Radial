@@ -16,6 +16,7 @@ class BoardItem : public QQuickPaintedItem
     Q_OBJECT
     Q_PROPERTY(QPointF viewOrigin READ viewOrigin WRITE setViewOrigin NOTIFY viewChanged)
     Q_PROPERTY(qreal viewScale READ viewScale WRITE setViewScale NOTIFY viewChanged)
+    Q_PROPERTY(bool exportPreview READ exportPreview WRITE setExportPreview)
     Q_PROPERTY(bool fineTune READ fineTune WRITE setFineTune NOTIFY fineTuneChanged)
     Q_PROPERTY(int polygonSides MEMBER m_polygonSides)
     Q_PROPERTY(bool locked MEMBER m_locked NOTIFY lockedChanged)
@@ -23,6 +24,12 @@ class BoardItem : public QQuickPaintedItem
     Q_PROPERTY(trace::Backend *backend READ backend WRITE setBackend NOTIFY backendChanged)
     Q_PROPERTY(QString tool READ tool WRITE setTool NOTIFY toolChanged)
     Q_PROPERTY(QString pendingSymbol READ pendingSymbol WRITE setPendingSymbol NOTIFY pendingSymbolChanged)
+    Q_PROPERTY(bool smartGuides MEMBER m_guides)
+    Q_PROPERTY(bool snapPoints MEMBER m_points)
+    Q_PROPERTY(bool snapGrid MEMBER m_grid)
+    Q_PROPERTY(bool snapPixels MEMBER m_pixels)
+    Q_PROPERTY(int snapTolerance MEMBER m_tolerance)
+    Q_PROPERTY(int gridStep MEMBER m_gridStep)
     Q_PROPERTY(bool snapEnabled READ snapEnabled WRITE setSnapEnabled NOTIFY snapEnabledChanged)
 
 public:
@@ -32,6 +39,8 @@ public:
     bool contains(const QPointF &point) const override;
     QPointF viewOrigin() const { return m_viewOrigin; }
     qreal viewScale() const { return m_viewScale; }
+    bool exportPreview() const { return m_exportPreview; }
+    void setExportPreview(bool enabled) { m_exportPreview=enabled; update(); }
     bool fineTune() const { return m_fineTune; }
     void setFineTune(bool value);
     void setViewOrigin(QPointF origin);
@@ -49,6 +58,9 @@ public:
     Q_INVOKABLE QPointF toScene(const QPointF &local) const;
     Q_INVOKABLE void cancelPending();
     Q_INVOKABLE void finishPendingPath();
+    Q_INVOKABLE void setEndpointShift(bool held);
+    Q_PROPERTY(bool endpointDrag READ endpointDrag NOTIFY draggingChanged)
+    bool endpointDrag() const { return m_localDrag && m_endpointPivot.has_value(); }
 
 signals:
     void viewChanged();
@@ -56,6 +68,7 @@ signals:
     void draggingChanged();
     void backendChanged();
     void toolChanged();
+    void geometryPressed();
     void objectMenuRequested(const QPointF &localPoint);
     void textRequested(const QPointF &scenePoint);
     void drawingFinished();
@@ -74,16 +87,29 @@ protected:
     void hoverLeaveEvent(QHoverEvent *event) override;
 
 private:
-    QPointF snap(const QPointF &point) const;
+    QPointF snap(QPointF point, Qt::KeyboardModifiers modifiers = Qt::NoModifier);
+    void paintGuides(QPainter *painter) const;
+    void moveSelection();
+    bool m_guides=true, m_points=true, m_grid=false, m_pixels=false;
+    int m_tolerance=6, m_gridStep=8;
+    bool m_targetsReady=false;
+    QVector<QRectF> m_targets;
+    QPolygonF m_anchors;
+    QRectF m_moveBounds;
+    QVector<QLineF> m_guideLines;
+    QStringList m_guideLabels;
+    QPointF m_guidePosition;
     double unitsPerPixel() const;
     void selectObjectOrGroup(const QString &id);
     void beginPointDrag(const Item &item, QPointF pivot, QPointF click);
-    void updatePointDrag(QPointF scenePoint);
+    void commitPendingPath();
+    void updatePointDrag(QPointF scenePoint, bool shift);
+    std::optional<QPointF> m_endpointPivot;
+    QPointF m_pointPointer;
     void finishPointDrag(bool commit);
     Item componentAt(QPointF position) const;
     bool pathTool() const;
     bool drawingTool() const;
-    std::optional<Item> curveItem(const QPolygonF &points, const QPolygonF &handles) const;
     QPolygonF pointsThrough(QPointF end, bool dragging) const;
     std::optional<Item> pathItem(const QPolygonF &points) const;
     std::optional<Item> dragItem(QPointF end) const;
@@ -100,6 +126,7 @@ private:
     QString m_pendingSymbol;
     int m_polygonSides=5;
     std::optional<QPointF> m_lastPlacement;
+    bool m_exportPreview=false;
     bool m_snap = false;
     bool m_fineTune = false;
     bool m_locked = false;

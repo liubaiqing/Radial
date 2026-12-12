@@ -19,7 +19,7 @@
 
 | 操作 | 参数与结果 |
 |---|---|
-| `help` | 协议版本为 2，返回公开操作摘要、常见字段、元件分类与常用元件。源代码中的部分补充操作见下表 |
+| `help` | 协议 2，返回 version、operations、usage、curveForms、mathShapes 和教材母版。common 是旧版八个推荐母版，实际元件环查询 ring |
 | `info`、`list`、`get` | `info` 返回 `count`、`boardCount`、`activeBoard`；`list` 返回图元列表与画板索引；`get {id}` 返回单个 `item` |
 | `add`、`update` | `add {type,x,y,…}` 可自定唯一 `id`，返回 `id` 与新 `item` 并选中；`update {id,…}` 修改已有对象 |
 | `select`、`remove` | 传 `id` 或 `ids`；`select {clear:true}` 清空选区 |
@@ -27,20 +27,75 @@
 | `align` | `axis: left / center / right / top / middle / bottom` |
 | `copy`、`flip`、`nudge` | `copy {dx,dy}` 缺省各 16，`flip` 水平翻转选区，`nudge {dx,dy}` 平移选区 |
 | `clipCopy`、`clipCut`、`clipPaste` | Trace 进程内剪贴板；粘贴可传 `dx,dy` |
-| `group`、`ungroup` | 按当前选区编组或解组，成功返回 `ids`；图层拖放、锁定等由界面专用方法处理 |
+| `group`、`ungroup` | 按当前选区编组或解组，成功返回 `ids`。层级操作见 layers |
 | `cut` | `{x1,y1,x2,y2}` 定义切割线，将支持切割的选中图形分开 |
 | `undo`、`redo` | 操作当前画板历史 |
-| `artboard` | `action: list / add / switch`；`switch` 传从 0 开始的 `index`；返回 `boardCount` 与 `activeBoard` |
+| `artboard` | `action: list / add / switch / delete`；删除需要 `confirm:true`。切换和删除传从 0 开始的 `index`；返回 `boardCount` 与 `activeBoard` |
 | `new`、`open`、`save` | 新建空工程；打开或保存时传 `path`。直接调用 CLI 时，由调用方决定何时保存当前修改 |
 | `export` | 传 `path`、`scope`、`rect`、`dpi`、`transparent`，见下节 |
-| `batch` | `{commands:[…]}`。接收 add、update、select、remove、group、ungroup、copy、flip、layer、align、cut、nudge。失败时整批回滚，成功合并成一步历史 |
+| `batch` | `{commands:[…]}`。接收 add、update、select、remove、group、ungroup、copy、flip、layer、align、cut、nudge、stroke、part、rotate、transform、layers。成功返回 results，失败时整批回滚，成功合并成一步历史 |
 
 ### 绘制参数
 
 - 常用 `type` 为 `path`、`curve`、`rect`、`ellipse`、`arrow`、`text`、`formula`；元件可传母版名，或 `type:"symbol"` 配合 `symbol`。用 `help` 查询母版。
 - 位置用 `x,y`，矩形椭圆用 `w,h`；路径用 `points:[[x,y],…]`，兼容的单段二次曲线用 `quad:[x,y]`。点是图元局部坐标。
-- 描边用 `stroke` 与 `width`（逻辑 px），填充用 `fill`（支持 `none`）。文字和公式用 `text`、`size`、`font`、`italic`、`spacing`；`mode` 可切换 `text` 和 `formula`。部分母版支持 `height`、`cap`、`opening`、`expression`、`xmin`、`xmax`。
+- 描边用 `stroke` 与 `width`（逻辑 px），填充用 `fill`（支持 `none`）。文字和公式用 `text`、`size`、`font`、`italic`、`spacing`；`mode` 可切换 `text` 和 `formula`。旧工程的母版参数字段不代表 CLI 可执行科学计算。
 - `list` 与 `get` 返回完整的图元序列化视图。工程里的局部节点和边字段与命令写入字段各有契约，扩展时查看 `Backend::applyAdd`、`Backend::applyUpdate` 及 [Item 字段](02-架构与数据模型.md#item-字段)。
+
+## AI 调用顺序
+
+1. 使用 `help` 查询当前程序能力，`info` 读取 name、path、dirty、activeBoard、boardCount、count、canUndo 和 canRedo。客户端将 JSON 写到标准输出。程序未运行可执行 `trace.cmd start`，返回 pid 后等到 help 成功再操作。不要重复启动同一管道。
+2. 读取 `list` 与 `layers`，为新图形指定稳定的 id。用 batch 组合编辑，用 get 和 selection 校验结果，必要时 undo。所有下标从 0 开始。切换工程前检查 dirty 并先保存应保留的内容。
+3. 用 view 适应窗口，snapshot 查看整个编辑界面，export 输出图稿。原生文件选择框请直接使用 open、save、export 的绝对路径参数。当前用户下的客户端共享活动工程、选区、视图、剪贴板和设置，不应并发编辑同一窗口。
+
+### 工程、画板和选择
+
+| 请求 | 效果 |
+|---|---|
+| `renameProject {name}` | 工程内改名，1–160 个 UTF-16 代码单元。save 时写入文件，不改磁盘路径 |
+| `project` | 返回示例名列表和草稿路径。action=example 传 name 打开示例，action=draft 立即写草稿 |
+| `project {action:"fileInfo",path}` | 返回 file，包含文件名、目录和是否存在 |
+| `project {action:"destination",folder,naming,format}` | 按本地目录、命名规则和格式计算导出文件名。返回 destination，不写入文件。naming 可为 timestamp、compact-time 或 project-board，format 可为 svg、pdf、png、jpg |
+| `project {action:"delete",path,confirm:true}` | 仅限当前已保存工程，path 必须与 info 返回值完全一致，成功移入回收站。不会弹出二次确认 |
+| `artboard {action:"delete",index,confirm:true}` | 删除指定画板。删除最后一张后保留空白画板 |
+| `catalog` | subjects 为元件分类，可传 query 搜索或 name 获取 preview。数学图形使用 help.mathShapes 中的中文名作为 add.type，正多边形 sides 为 3–256 |
+| `selection` | 返回选中对象 ids 和首个对象的 selection 属性 |
+| `rotate {degrees}` | 以选区中心相对旋转。绝对角度使用 update 的 rotation |
+| `transform {matrix:[a,b,c,d,dx,dy]}` | 对选区施加可逆场景变换，坐标计算见下文 |
+
+矩阵次序与 QTransform 一致，横坐标为 a·x+c·y+dx，纵坐标为 b·x+d·y+dy。直接变换允许改变比例。需要保留标准形状时使用等比矩阵。
+
+### 图层和局部编辑
+
+- `layers` 返回从前到后的层级行。action=select 或 delete 传 ids，rename 传 id 和 name，move 传 id、target、placement（before、after、into 或 root，移至根层时省略 target）。flag 传 id、flag（hidden、locked、expanded）及布尔 value。明确指定 all:true 可操作全部图层。删除组同时删除其子层，保留成员用 ungroup。
+- `stroke` 作用于选区，`part` 传 id 与 edge 或 node 选择局部，省略 fields 可查询。part 返回 nodes 场景坐标和边索引关系。action=clear 退出局部选择。节点 fields 支持 x、y 或 nodeMode（corner、smooth、symmetric）。控制柄用 edge 和 fields 中的 handle（1 或 2）、x、y。
+- stroke 与边编辑的 fields 支持 stroke、width、opacity（0–1）、pattern（none、solid、dash、dense、loose、dot、dashdot、dashdotdot、double）、cap（butt、round、square）、start、end、startLength、startWidth、endLength、endWidth。端点值可用 none、stealth、latex、triangle、triangleOpen、hook、bar、diamond、diamondOpen、square、squareOpen、circle、circleOpen。
+
+### 多段曲线
+
+`add` 指定 type=curve，points 是相对于 x、y 的坐标。form=quadratic 或 arc 时按起点、控制点或经过点、终点排列，后续每段追加两个点。圆弧的三点不可共线。form=cubic 或 spline 至少两个锚点，cubic 可传与锚点等长的 handles 向量数组，省略时自动生成切线。
+
+```json
+{"op":"batch","commands":[
+  {"op":"add","id":"ray","type":"curve","form":"cubic","points":[[0,0],[60,25],[110,0]],"handles":[[20,0],[10,20],[15,5]]},
+  {"op":"stroke","fields":{"stroke":"#6441D6","width":2,"end":"triangle"}},
+  {"op":"part","id":"ray","edge":0,"fields":{"pattern":"dash"}}
+]}
+```
+
+### 窗口与偏好
+
+| 命令 | 可用操作 |
+|---|---|
+| view | action=get、fit、actual、center 或 set，set 可传 zoom（百分数 1–1600）、panX、panY、fineTune、panel（closed、style、layers） |
+| settings | 无参数读取 values、ranges、choices。传 fields 对象修改其中的键，目录 exportFolder 为 file:/// URL 或空字符串，设置在本机持久化 |
+| shortcuts | 读取 bindings，用 action=set、id 和 key（如 Ctrl+J）改键，action=reset 恢复所有默认键 |
+| tool | 无参数列出 tools。action=set 传 name，place 另传 symbol 和可选 sides。finish 提交完整段，cancel 取消 |
+| ring | action=open 传 name（main、library、object）和可选 subject（常用、物理、数学、化学）。wheel 传 delta，pick 用 entries 的 index。选中曲线后读取 curves，用 action=curve 和对应 index 选定绘制方式。close 关闭 |
+| snapshot | path 指向 PNG，返回图片宽高和 pixelRatio。包含窗口控件，不替代导出 |
+| ui | action=inspect 查询有名称的可见控件及中心坐标。click、double、hover 用 x、y，drag 加 x2、y2，可传 button（left、middle、right）和 shift、ctrl、alt。key 传 Qt PortableText 按键组合，text 传 text 写入已聚焦的输入框 |
+
+ui 使用窗口逻辑像素。截图像素除以 pixelRatio 得到窗口坐标。画布点的窗口坐标等于 view.origin 加画布点乘 zoom/100。ui 返回成功表示动作已投递，需要再次查询状态确认业务结果。输入仅面向 Trace 的 Qt 窗口，外部应用、原生文件对话框、系统窗口管理和物理长按时序不在此接口内。
 
 ## 导出
 
@@ -52,7 +107,28 @@
 
 扩展名支持 `.svg`、`.pdf`、`.png`、`.jpg`、`.jpeg`。DPI 参数接受 1–9600，默认 96，仅决定位图采样倍率。位图单边最多 32,767 像素、总面积最多 64,000,000 像素；场景范围单边最多 1,000,000 逻辑像素。空范围、无效扩展名与 JPEG 透明请求会失败。对于 PNG、SVG、PDF，`transparent:true` 省去白色背景填充。
 
-## 示例
+## 从命令行完成一幅图
+
+以下 PowerShell 示例连接已打开的空白工程，创建一条三次贝塞尔曲线并导出为透明 SVG。每一步都检查退出码，重复执行前请改用新的对象 ID 和输出文件名。
+
+```powershell
+$OutputEncoding = [Text.UTF8Encoding]::new($false)
+function Invoke-TraceRequest($Request) {
+    $reply = $Request | ConvertTo-Json -Depth 12 -Compress | .\release\trace.cmd
+    if ($LASTEXITCODE -ne 0) { throw $reply }
+    return $reply | ConvertFrom-Json
+}
+$state = Invoke-TraceRequest @{ op="info" }
+if ($state.count -or $state.dirty) { throw "请使用空白工程" }
+$file = Join-Path $PWD "curve.svg"
+if (Test-Path -LiteralPath $file) { throw "输出文件已存在" }
+Invoke-TraceRequest @{ op="add"; type="curve"; form="cubic"; id="curve1"; points=@(@(0,0),@(60,50),@(120,0)) }
+Invoke-TraceRequest @{ op="stroke"; fields=@{ width=2; stroke="#6343DC" } }
+Invoke-TraceRequest @{ op="view"; action="fit" }
+Invoke-TraceRequest @{ op="export"; scope="selection"; transparent=$true; path=$file }
+```
+
+## 批处理示例
 
 ```json
 {"op":"batch","commands":[

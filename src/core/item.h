@@ -53,6 +53,10 @@ struct Item {
     bool setPolygonSides(int count);
     bool preservesProportions() const;
     bool isCircle() const;
+    double lineHitRadius(double unitsPerPixel) const { return width/2 + 15*unitsPerPixel; }
+    bool isLinework() const {
+        return kind==Kind::Arrow || kind==Kind::Curve || (kind==Kind::Path && shape.isEmpty());
+    }
     void transformInScene(const QTransform &transform);
     double rotationDegrees() const;
     void setRotationDegrees(double degrees);

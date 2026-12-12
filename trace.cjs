@@ -13,7 +13,10 @@ function fail(message) {
 async function main() {
     const args = process.argv.slice(2);
     if (args[0] === "start") {
-        const child = spawn(path.join(__dirname, "Trace.exe"), [], { detached: true, stdio: "ignore" });
+        const exe = [path.join(__dirname,"Trace.exe"), path.join(__dirname,"release","Trace.exe"),
+                     path.join(__dirname,"build","ninja","Trace.exe")].find(p => fs.existsSync(p));
+        if (!exe) throw new Error("Trace.exe not found");
+        const child = spawn(exe, [], { detached: true, stdio: "ignore" });
         await new Promise((resolve, reject) => {
             child.once("spawn", resolve);
             child.once("error", reject);

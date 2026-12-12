@@ -50,9 +50,12 @@ QString RKeyFilter::shortcutText(int combination) const
 
 bool RKeyFilter::eventFilter(QObject *watched, QEvent *event)
 {
+    if (event->type() == QEvent::MouseButtonRelease && qobject_cast<QQuickWindow *>(watched))
+        emit pointerReleased();
     if (event->type()==QEvent::MouseButtonPress || event->type()==QEvent::MouseButtonDblClick) {
         if (auto *window=qobject_cast<QQuickWindow *>(watched)) {
             const auto *mouse=static_cast<QMouseEvent *>(event);
+            emit pointerPressed(mouse->position());
             QPointer<QQuickItem> editor=window->activeFocusItem();
             if (editor && editor->property("cursorPosition").isValid() &&
                 !editor->contains(editor->mapFromScene(mouse->position()))) {

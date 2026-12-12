@@ -1,10 +1,10 @@
 import QtQuick
 import QtQuick.Layouts
 
-// 视图与导出胶囊：323 × 54（规范 §2），无分隔线
+// 视图与导出胶囊：283 × 54，无分隔线
 Card {
     id: root
-    width: 323
+    width: 283
     height: 54
     radius: height / 2
     stroke: "#DBD8E6"
@@ -13,7 +13,6 @@ Card {
     signal zoomOutClicked()
     signal zoomInClicked()
     signal zoomResetClicked()
-    signal fitClicked()
     signal exportClicked()
 
     RowLayout {
@@ -38,7 +37,6 @@ Card {
             HoverHandler { cursorShape: Qt.PointingHandCursor }
         }
         IconButton { Layout.alignment: Qt.AlignVCenter; icon: "plus"; enabled: root.zoomPercent < 1600; onClicked: root.zoomInClicked() }
-        IconButton { Layout.alignment: Qt.AlignVCenter; icon: "fullscreen"; onClicked: root.fitClicked() }
 
         Item { Layout.fillWidth: true; Layout.preferredHeight: 1 }
 

@@ -24,6 +24,12 @@ Window {
         id: prefs
         objectName: "tracePreferences"
         property alias snap: window.snapOn
+        property bool guides: true
+        property bool snapPoints: true
+        property bool snapGrid: false
+        property bool snapPixels: false
+        property int snapTolerance: 6
+        property int gridStep: 8
         property bool wheelZoom: false
         property int hold: 240
         property int gap: 320
@@ -44,7 +50,7 @@ Window {
         {id:"hand", label:"抓手工具", group:"绘图", key:Qt.Key_H},
         {id:"zoomIn", label:"放大", group:"画布", key:Qt.ControlModifier | Qt.Key_Equal, repeats:true},
         {id:"zoomOut", label:"缩小", group:"画布", key:Qt.ControlModifier | Qt.Key_Minus, repeats:true},
-        {id:"fit", label:"适合画板内容", group:"画布", key:Qt.ControlModifier | Qt.Key_0, repeats:true},
+        {id:"fit", label:"适应窗口", group:"画布", key:Qt.ControlModifier | Qt.Key_0, repeats:true},
         {id:"actual", label:"实际大小", group:"画布", key:Qt.ControlModifier | Qt.Key_1, repeats:true},
         {id:"new", label:"新建工程", group:"工程", key:Qt.ControlModifier | Qt.Key_N},
         {id:"open", label:"打开工程", group:"工程", key:Qt.ControlModifier | Qt.Key_O},
@@ -107,7 +113,8 @@ Window {
         switch (id) {
         case "zoomIn": zoomBy(1.25); break;
         case "zoomOut": zoomBy(0.8); break;
-        case "fit": case "actual": resetView(id === "fit"); break;
+        case "fit": fitWindow(); break;
+        case "actual": resetView(false); break;
         case "settings": preferences.open(); break;
         case "new": fileMenu.create(); break;
         case "open": fileMenu.chooseProjectFile(); break;
@@ -135,13 +142,122 @@ Window {
         shortcutSource: window
         onClosed: root.forceActiveFocus()
     }
-    function resetView(fit) {
-        zoomPercent = 100
+    // Explicit workspace commands share the same controls and validation as the UI.
+    function cliWorkspace(r) {
+        const action=r.action || "get"
+        const error=message => ({ok:false,error:message})
+        if (boardBusy && action!=="get") return error("请先结束当前拖动")
+        if (r.op==="view") {
+            if (croppingExport && action!=="get") return error("请先结束导出预览")
+            if (action==="fit") fitWindow()
+            else if (action==="center") centerOrigin()
+            else if (action==="actual") resetView(false)
+            else if (action==="set") {
+                for (const k of ["zoom","panX","panY"])
+                    if (r[k]!==undefined && !Number.isFinite(r[k])) return error("需要有效数字 "+k)
+                if (r.zoom!==undefined && (r.zoom<1 || r.zoom>1600)) return error("缩放范围为 1–1600")
+                if (r.panel!==undefined && !["closed","style","layers"].includes(r.panel)) return error("面板无效")
+                if (r.fineTune!==undefined && typeof r.fineTune!=="boolean") return error("fineTune 需要布尔值")
+                if (r.zoom!==undefined) zoomBy(r.zoom/zoomPercent)
+                if (r.panX!==undefined) panX=r.panX
+                if (r.panY!==undefined) panY=r.panY
+                if (r.fineTune!==undefined) boardItem.fineTune=r.fineTune
+                if (r.panel!==undefined) {
+                    if (r.panel!=="closed") inspectorTab=r.panel
+                    setInspectorOpen(r.panel!=="closed")
+                }
+            } else if (action!=="get") return error("未知视图操作")
+            return {ok:true,zoom:zoomPercent,panX:panX,panY:panY,width:width,height:height,
+                    origin:[work.viewOrigin.x,work.viewOrigin.y],fineTune:boardItem.fineTune,
+                    panel:inspectorOpen ? inspectorTab : "closed",crop:croppingExport}
+        }
+        if (r.op==="settings") {
+            const flags=["snap","guides","snapPoints","snapGrid","snapPixels","wheelZoom","exportTransparent"]
+            const ranges={hold:[120,800],gap:[160,900],gridStep:[1,256],snapTolerance:[1,24]}
+            const choices={exportNaming:["timestamp","compact-time","project-board"],exportFormat:["png","svg","pdf","jpg"],exportDpi:[96,192,300]}
+            const keys=flags.concat(Object.keys(ranges),Object.keys(choices),["exportFolder"])
+            if (!["get","set"].includes(action) || (action==="set" && r.fields===undefined) ||
+                (r.fields!==undefined && (!r.fields || typeof r.fields!=="object" || Array.isArray(r.fields))))
+                return error("设置需要 fields 对象")
+            const changes=r.fields || {}
+            for (const k of Object.keys(changes)) {
+                const v=changes[k]
+                if (!keys.includes(k) || (flags.includes(k) && typeof v!=="boolean") ||
+                    (ranges[k] && (!Number.isInteger(v) || v<ranges[k][0] || v>ranges[k][1])) ||
+                    (choices[k] && !choices[k].includes(v)) ||
+                    (k==="exportFolder" && (typeof v!=="string" || (v && !v.startsWith("file:///")))))
+                    return error("无效设置 "+k)
+            }
+            for (const k of Object.keys(changes)) prefs[k]=changes[k]
+            const values={}
+            for (const k of keys) values[k]=k==="exportFolder"?prefs[k].toString():prefs[k]
+            return {ok:true,values:values,ranges:ranges,choices:choices}
+        }
+        if (r.op==="shortcuts") {
+            if (action==="reset") prefs.shortcutOverrides="{}"
+            else if (action==="set") {
+                if (!shortcutDefinitions.some(s=>s.id===r.id)) return error("未知快捷键")
+                const problem=assignShortcut(r.id,r.code,r.modifiers)
+                if (problem) return error(problem)
+            } else if (action!=="get") return error("未知快捷键操作")
+            return {ok:true,bindings:shortcutDefinitions.map(s=>({id:s.id,label:s.label,key:shortcutLabel(s.id)}))}
+        }
+        if (r.op==="tool") {
+            const names=["select","hand","cut","text","formula","rect","ellipse","pen","line","arrow","curve","arc","spline","cubic","place"]
+            if (action==="finish") boardItem.finishPendingPath()
+            else if (action==="cancel") { boardItem.cancelPending(); currentTool="select" }
+            else if (action==="set") {
+                if (!names.includes(r.name)) return error("工具无效")
+                if (r.name==="place") {
+                    if (!r.symbol || !editor.command({op:"catalog",name:r.symbol}).ok) return error("元件无效")
+                    const sides=r.sides===undefined?5:r.sides
+                    if (!Number.isInteger(sides) || sides<3 || sides>editor.maxPolygonSides) return error("边数无效")
+                    boardItem.polygonSides=sides
+                    placeComponent(r.symbol)
+                } else currentTool=r.name
+            } else if (action!=="get") return error("未知工具操作")
+            return {ok:true,name:currentTool,tools:names,points:pathCount,symbol:currentTool==="place"?boardItem.pendingSymbol:""}
+        }
+        if (r.op==="ring") {
+            if (action==="close") ringHost.cancel()
+            else if (action==="open") {
+                if (!["main","library","object"].includes(r.name)) return error("轮盘无效")
+                if (r.subject!==undefined && !["常用","物理","数学","化学"].includes(r.subject)) return error("学科无效")
+                ringHost.cancel()
+                ringHost.togglePinned(r.name,Qt.point(width/2,height/2))
+                if (r.subject) ringHost.pickSubject(r.subject)
+            } else if (action==="wheel" && ringHost.opened && Number.isFinite(r.delta)) ringHost.wheel(r.delta)
+            else if (action==="curve" && ringHost.opened && ringHost.curveEntryIndex>=0 && Number.isInteger(r.index) &&
+                     r.index>=0 && r.index<ringHost.curveChoices.length) ringHost.selectCurve(r.index)
+            else if (action==="pick" && ringHost.opened && Number.isInteger(r.index) &&
+                     r.index>=0 && r.index<ringHost.entries.length && ringHost.entries[r.index] && ringHost.entries[r.index].action)
+                ringHost.execute(ringHost.ringName,ringHost.entries[r.index])
+            else if (action!=="get") return error("轮盘操作无效")
+            return {ok:true,opened:ringHost.opened,name:ringHost.ringName,subject:ringHost.subject,
+                    curves:ringHost.opened && ringHost.curveEntryIndex>=0 ? ringHost.curveChoices.map((c,i)=>({index:i,label:c.name,tool:c.tool})) : [],
+                    entries:ringHost.entries.map((e,i)=>e ? {index:i,label:e.label,action:e.action} : null)}
+        }
+        return error("未知操作")
+    }
+    function centerOrigin() {
         panX = panY = 0
+    }
+    function fitWindow() {
+        if (boardBusy || croppingExport) return
+        setInspectorOpen(false)
+        resetView(true, true)
+    }
+    function resetView(fit, explicitFit = false) {
+        zoomPercent = 100
+        centerOrigin()
         if (!fit || work.width <= 0 || work.height <= 0) return
         const bounds = editor.contentBounds()
         if (bounds.width <= 0 || bounds.height <= 0) return
-        const scale = Math.min(1, (work.width-40)/bounds.width, (work.height-40)/bounds.height)
+        // Keep startup and board switching at natural size for small drawings.
+        const marginX = explicitFit ? 88 : 20
+        const marginY = explicitFit ? (hasSelection ? 182 : 124) : 20
+        const scale = Math.min(explicitFit ? 16 : 1, (work.width-2*marginX)/bounds.width,
+                               (work.height-2*marginY)/bounds.height)
         zoomPercent = Math.max(1, scale*100)
         panX = -(bounds.x+bounds.width/2)*zoomPercent/100
         panY = -(bounds.y+bounds.height/2)*zoomPercent/100
@@ -213,13 +329,47 @@ Window {
     readonly property bool shiftHeld: (heldModifiers & Qt.ShiftModifier) !== 0
     readonly property bool ctrlHeld: (heldModifiers & Qt.ControlModifier) !== 0
     readonly property bool altHeld: (heldModifiers & Qt.AltModifier) !== 0
-    readonly property bool showModifierHint: heldModifiers !== 0 && !preferences.visible && !polygonPrompt.visible &&
+    property int pathCount: 0
+    readonly property string drawingHint: {
+        switch (currentTool) {
+        case "curve": return !pathCount ? "点击起点或拖出曲线" : pathCount % 2 ? "点击控制点" : "点击终点完成一段"
+        case "cubic": return "点击落锚点，拖动调切线"
+        case "spline": return "依次点击曲线经过的点"
+        case "arc": return !pathCount ? "点击圆弧起点" : pathCount % 2 ? "点击弧上经过点" : "点击终点完成一段"
+        case "pen": return pathCount ? "点击添加折点" : "点击起点或拖出首段"
+        default: return ""
+        }
+    }
+    readonly property bool showModifierHint: (heldModifiers !== 0 || drawingHint || boardItem.endpointDrag) && !preferences.visible && !polygonPrompt.visible &&
         !deletePrompt.visible && !floatingPanelOpen && !objectMenu.visible && !fileMenu.visible && !layersPanel.menuOpen &&
         !boardNavigation.menuOpen && !croppingExport && !strokePopup.visible && !lineColor.visible &&
         (!ringHost.opened || ringHost.pinned) && !ringHost.curveMenu &&
         (!activeFocusItem || activeFocusItem.cursorPosition === undefined)
     property string inspectorTab: "style"
-    property bool inspectorOpen: true
+    property bool inspectorOpen: false
+    property bool collapseOnRelease: false
+    function finishOutsideClick() {
+        if (collapseOnRelease) setInspectorOpen(false)
+    }
+    function insideInspector(point) {
+        function contains(item) {
+            return item.visible && item.contains(item.mapFromItem(null, point.x, point.y))
+        }
+        if (contains(inspector) || contains(inspectorToggle)) return true
+        // Qt places inspector editors on the window overlay.
+        return [strokePopup, lineColor, stylePanel.colorPopup, layersPanel.layerMenu, layersPanel.deleteDialog]
+            .some(popup => popup.visible && contains(popup.contentItem.parent))
+    }
+    function setInspectorOpen(open) {
+        collapseOnRelease = false
+        if (inspectorOpen === open) return
+        if (!open) layersPanel.resetInteraction()
+        inspectorOpen = open
+        if (open) {
+            if (inspectorTab === "layers") layersPanel.refresh()
+            else stylePanel.refresh()
+        }
+    }
     property var partSelection: ({})
     property var objectSelection: ({})
     readonly property string rotationText: objectSelection.count === 1
@@ -300,9 +450,11 @@ Window {
             results.push({ name: name, ok: !!ok, detail: detail === undefined ? "" : String(detail) });
         }
 
-        check("操作环 8 项", ringHost.mainEntries.length === 8, ringHost.mainEntries.length);
+        check("操作环只保留选择、文字、切割",
+              ringHost.mainEntries.map(entry => entry ? entry.action : "").join("/") === "select////text/cut//");
         check("对象环 8 项", ringHost.objectEntries.length === 8, ringHost.objectEntries.length);
-        check("常用元件 8 项", editor.commonComponents().length === 8, editor.commonComponents().length);
+        check("元件环常用仅显示五种绘图工具",
+              ringHost.commonTools.map(entry => entry.action).join("/") === "pen/curve/line/arrow/ellipse");
         check("元件分类 11 组", editor.subjectOrder().length === 11, editor.subjectOrder().length);
 
         // 长按 → 操作环 → 数字选扇区 → 执行
@@ -312,34 +464,49 @@ Window {
         ringHost.openRing();
         check("长按开操作环", ringHost.opened && ringHost.ringName === "main", ringHost.ringName);
         ringHost.digit(3);
-        check("数字 4 命中箭头", ringHost.hot === 3, ringHost.hot);
         ringHost.endPress();
-        check("松键执行切换工具", window.currentTool === "arrow", window.currentTool);
+        check("操作环空扇区不执行命令", ringHost.hot === -1 && window.currentTool === "select");
 
-        ringHost.cancel();
-        ringHost.beginPress();
-        ringHost.openRing();
-        const center = window.ringCenterProbe;
-        const diagonal = Math.SQRT1_2;
-        ringHost.moveTo(Qt.point(center.x + 106*diagonal,center.y - 106*diagonal));
+        function openCommon() {
+            ringHost.cancel();
+            ringHost.beginPress();
+            ringHost.endPress();
+            ringHost.beginPress();
+            ringHost.openRing();
+            ringHost.pickSubject("常用");
+        }
+        function commonPoint(index, radius) {
+            const center = window.ringCenterProbe;
+            const angle = index * 2 * Math.PI / ringHost.commonTools.length;
+            const distance = radius * ringHost.scaleFactor;
+            return Qt.point(center.x + distance*Math.sin(angle), center.y - distance*Math.cos(angle));
+        }
+        for (const index of [0, 2, 3, 4]) {
+            openCommon();
+            ringHost.digit(index);
+            ringHost.endPress();
+            check("常用工具唤起 " + ringHost.commonTools[index].label,
+                  window.currentTool === ringHost.commonTools[index].action);
+        }
+        openCommon();
+        ringHost.moveTo(commonPoint(1, 106));
         check("悬停曲线即展开二级轮盘",ringHost.curveMenu && ringHost.curveIndex === -1);
-        ringHost.moveTo(Qt.point(center.x + 174*diagonal,center.y - 174*diagonal));
+        ringHost.moveTo(commonPoint(1, 164));
         check("两级扇区的间隙保持展开",ringHost.curveMenu && ringHost.curveIndex === -1);
         ringHost.moveTo(window.curveChoicePoint(1));
         ringHost.endPress();
         check("松开 R 选中悬停的三次贝塞尔",window.currentTool === "cubic" && !ringHost.opened);
-        ringHost.beginPress();
-        ringHost.openRing();
-        const newCenter = window.ringCenterProbe;
-        ringHost.moveTo(Qt.point(newCenter.x + 106*diagonal,newCenter.y - 106*diagonal));
-        ringHost.moveTo(Qt.point(newCenter.x + 106,newCenter.y));
+        openCommon();
+        ringHost.moveTo(commonPoint(1, 106));
+        ringHost.moveTo(commonPoint(2, 106));
         check("离开曲线时收起二级轮盘",!ringHost.curveMenu);
         ringHost.endPress();
         check("离开曲线后松键仍可选择主扇区",window.currentTool === "line");
-        ringHost.togglePinned("main",Qt.point(350,350));
-        ringHost.execute("main",ringHost.mainEntries[1]);
+        ringHost.togglePinned("library",Qt.point(350,350));
+        ringHost.pickSubject("常用");
+        ringHost.execute("library",ringHost.commonTools[1]);
         ringHost.selectCurve(3);
-        check("固定轮盘选曲线后保持主环",window.currentTool === "arc" && ringHost.pinned && !ringHost.curveMenu);
+        check("固定元件环选曲线后保持展开",window.currentTool === "arc" && ringHost.pinned && !ringHost.curveMenu);
 
         // 轻点一次再长按 → 元件环
         ringHost.cancel();
@@ -392,7 +559,7 @@ Window {
             for (let i=0; i<8; ++i) {
                 const p = directions[i];
                 ringHost.moveTo(Qt.point(center.x+p[0]*100, center.y+p[1]*100));
-                const expected = kind === "library" ? [3,4,8,9,10,0,1,2][i] : i;
+                const expected = kind === "library" ? [3,4,8,9,10,0,1,2][i] : kind === "main" && !ringHost.mainEntries[i] ? -1 : i;
                 check(kind+" 方位 "+(i+1),ringHost.hot === expected,ringHost.hot);
             }
             const boundary = Math.PI / 8;
@@ -424,7 +591,13 @@ Window {
         check("反向滚动跨过出入口", ringHost.hot === ringHost.entries.length - 1, ringHost.hot);
         ringHost.cancel();
 
-        for (const kind of ["main", "object", "library"]) {
+        ringHost.ringName = "main";
+        ringHost.openRing();
+        ringHost.wheel(120);
+        check("操作环空位保持固定", ringHost.shiftTo === 0 && ringHost.scrollProgress === 0);
+        ringHost.cancel();
+
+        for (const kind of ["object", "library"]) {
             ringHost.ringName = kind;
             if (kind === "library") ringHost.pickSubject("物理");
             ringHost.openRing();
@@ -502,9 +675,10 @@ Window {
     }
     function demoPanel(name) {
         if (name === "curve-menu") {
-            ringHost.ringName = "main"
+            ringHost.ringName = "library"
             ringHost.anchor = Qt.point(width * .4, height * .5)
             ringHost.openRing()
+            ringHost.pickSubject("常用")
             ringHost.openCurves()
             return
         }
@@ -524,6 +698,7 @@ Window {
             return
         }
         if (name === "stroke" || name === "line-color") {
+            inspectorOpen = true
             const selected=editor.command({op:"add",type:"rect",x:78,y:125,w:240,h:150,width:0.8*4/3,fill:"transparent"})
             editor.selectPart(selected.id)
             Qt.callLater(function(){
@@ -574,6 +749,12 @@ Window {
 
         Keys.onPressed: function (event) {
             const k = event.key
+            if (window.croppingExport) {
+                if (k === Qt.Key_Escape) window.croppingExport=false
+                else if (!event.isAutoRepeat && (k === Qt.Key_Return || k === Qt.Key_Enter)) cropArea.confirm()
+                event.accepted=true
+                return
+            }
             if (preferences.visible || objectMenu.visible || fileMenu.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible || boardNavigation.menuOpen || layersPanel.menuOpen || (window.activeFocusItem && window.activeFocusItem.cursorPosition !== undefined && k !== Qt.Key_Escape)) return
             const shift = event.modifiers & Qt.ShiftModifier
             const combo = rkey.shortcutCombination(k, event.modifiers)
@@ -602,6 +783,7 @@ Window {
             // R 键由 C++ 的应用级事件过滤器转发（见 Connections rkey），此处不再处理
             if (ringHost.curveMenu) {
                 if (k === Qt.Key_Escape) ringHost.dismissCurve()
+                else if (k === Qt.Key_Tab || k === Qt.Key_Backtab) ringHost.cycleSubject(k === Qt.Key_Backtab || shift)
                 else if (k === Qt.Key_Return || k === Qt.Key_Enter) ringHost.selectCurve(ringHost.curveIndex)
                 else if (k >= Qt.Key_1 && k <= Qt.Key_4) ringHost.selectCurve(k - Qt.Key_1)
                 else if ([Qt.Key_Left, Qt.Key_Up, Qt.Key_Right, Qt.Key_Down].includes(k)) {
@@ -623,7 +805,6 @@ Window {
                     event.accepted = true
                     return
                 }
-                if (window.croppingExport) { window.croppingExport=false; event.accepted=true; return }
                 ringHost.cancel();
                 boardItem.cancelPending();
                 editor.clearPartSelection();
@@ -671,11 +852,54 @@ Window {
         HoverHandler {
             onPointChanged: window.cursorPos = point.position
         }
+        PointHandler {
+            id: drawingPointer
+            target: null
+            enabled: drawingBadge.name !== ""
+            acceptedButtons: Qt.LeftButton
+        }
+        Rectangle {
+            id: drawingBadge
+            objectName: "drawingNameBadge"
+            readonly property string name: {
+                if (window.currentTool === "place") return boardItem.pendingSymbol
+                const curve = ringHost.curveChoices.find(entry => entry.tool === window.currentTool)
+                if (curve) return curve.name
+                const tool = ringHost.commonTools.find(entry => entry.action === window.currentTool)
+                return tool ? tool.label : ""
+            }
+            readonly property point pointer: drawingPointer.active ? drawingPointer.point.position : window.cursorPos
+            visible: name !== "" && !window.croppingExport && !preferences.visible && !polygonPrompt.visible &&
+                     !window.floatingPanelOpen && (!ringHost.opened || ringHost.pinned)
+            x: pointer.x + width + 24 <= root.width ? pointer.x + 16 : pointer.x - width - 16
+            y: pointer.y > height + 20 ? pointer.y - height - 14 : pointer.y + 48
+            z: 5
+            color: "#503482"
+            radius: 8
+            width: badgeText.implicitWidth + 18
+            height: 24
+            Text {
+                id: badgeText
+                anchors.centerIn: parent
+                text: drawingBadge.name
+                color: "white"
+                font.family: Theme.sans
+                font.pixelSize: 12
+            }
+        }
 
         Connections {
             target: rkey
+            function onPointerPressed(position) {
+                window.collapseOnRelease = window.inspectorOpen && !window.insideInspector(position)
+            }
+            function onPointerReleased() {
+                // Let the target finish the click before moving the side buttons.
+                if (window.collapseOnRelease) Qt.callLater(window.finishOutsideClick)
+            }
             function onOutsideTextEditorPressed() { root.finishInspectorEdit() }
             function onModifierChanged(modifier, held) {
+                if (modifier === Qt.ShiftModifier) boardItem.setEndpointShift(held)
                 window.heldModifiers = held ? window.heldModifiers | modifier : window.heldModifiers & ~modifier
             }
             function onPressed() {
@@ -738,6 +962,7 @@ Window {
             anchors.leftMargin: 22
             anchors.topMargin: 22
             documentName: window.documentName
+            onRenameRequested: name => editor.command({op:"renameProject",name:name})
             canUndo: editor.canUndo
             canRedo: editor.canRedo
             onUndoClicked: editor.undo()
@@ -764,7 +989,6 @@ Window {
             onZoomOutClicked: window.zoomBy(0.8)
             onZoomInClicked: window.zoomBy(1.25)
             onZoomResetClicked: window.resetView(false)
-            onFitClicked: window.resetView(true)
             onExportClicked: window.openPanel = (window.openPanel === "export" ? "" : "export")
         }
 
@@ -783,7 +1007,8 @@ Window {
         // ---- 画板 ----
         Item {
             id: work
-            z: -1
+            z: window.croppingExport ? 220 : -1
+            Rectangle { anchors.fill: parent; visible: window.croppingExport; color: Theme.board }
             anchors.fill: parent
 
             // The rail occupies part of the horizontal space above the canvas.
@@ -801,9 +1026,17 @@ Window {
                 viewScale: work.viewScale
                 viewOrigin: work.viewOrigin
                 backend: editor
+                exportPreview: window.croppingExport
                 tool: window.currentTool
                 snapEnabled: window.snapOn
+                smartGuides: prefs.guides
+                snapPoints: prefs.snapPoints
+                snapGrid: prefs.snapGrid
+                snapPixels: prefs.snapPixels
+                snapTolerance: prefs.snapTolerance
+                gridStep: prefs.gridStep
                 onFineTuneChanged: window.showHint = fineTune ? "分段微调模式" : "通用粗调模式"
+                onGeometryPressed: window.setInspectorOpen(true)
                 onObjectMenuRequested: function(localPoint) {
                     window.openPanel = ""
                     strokePopup.close()
@@ -814,41 +1047,15 @@ Window {
                     window.openPanel = "text";
                     window.currentTool = "select";
                 }
+                onPendingPathChanged: count => window.pathCount = count
                 onDrawingFinished: window.currentTool = "select"
             }
-            MouseArea {
+            ExportCrop {
                 id: cropArea
-                anchors.fill: parent
-                z: 2
+                board: boardItem
+                z: 10
                 visible: window.croppingExport
-                cursorShape: Qt.CrossCursor
-                property point startPoint
-                property point endPoint
-                onPressed: mouse => {
-                    startPoint = Qt.point(mouse.x,mouse.y)
-                    endPoint = startPoint
-                }
-                onPositionChanged: mouse => {
-                    if (pressed) endPoint = Qt.point(mouse.x,mouse.y)
-                }
-                onReleased: mouse => {
-                    const a = boardItem.toScene(startPoint)
-                    const b = boardItem.toScene(Qt.point(mouse.x,mouse.y))
-                    const crop = Qt.rect(Math.min(a.x,b.x),Math.min(a.y,b.y),Math.abs(a.x-b.x),Math.abs(a.y-b.y))
-                    if (crop.width > 0 && crop.height > 0) {
-                        window.croppingExport = false
-                        exportMenu.chooseFile(crop)
-                    }
-                }
-                Rectangle {
-                    visible: cropArea.pressed
-                    x: Math.min(cropArea.startPoint.x,cropArea.endPoint.x)
-                    y: Math.min(cropArea.startPoint.y,cropArea.endPoint.y)
-                    width: Math.abs(cropArea.startPoint.x-cropArea.endPoint.x)
-                    height: Math.abs(cropArea.startPoint.y-cropArea.endPoint.y)
-                    color: "#246441D6"
-                    border.color: Theme.accent
-                }
+                onConfirmed: bounds => exportMenu.chooseFile(bounds)
             }
 
             Card {
@@ -859,7 +1066,7 @@ Window {
                 x: work.quickBarX(width)
                 width: Math.min(568, work.quickBarLimit)
                 height: 50
-                visible: !!window.partSelection.id
+                visible: !window.croppingExport && !!window.partSelection.id
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 14
@@ -903,7 +1110,7 @@ Window {
                 y: inspector.y + 5
                 x: work.quickBarX(width)
                 width: Math.min(implicitWidth, work.quickBarLimit)
-                visible: window.hasSelection && !window.partSelection.id
+                visible: !window.croppingExport && window.hasSelection && !window.partSelection.id
                 selectionName: editor.selectionLabel
                 objectSize: editor.selectionSize
                 rotationText: window.rotationText
@@ -955,56 +1162,87 @@ Window {
                 wheel.accepted = true
             }
         }
-        Card {
+        component SideCapsule: Card {
+            default property alias buttons: stack.data
+            width: 48
+            height: stack.implicitHeight + 14
+            radius: width / 2
+            stroke: Theme.divider
+            Column {
+                id: stack
+                anchors.centerIn: parent
+                spacing: 3
+            }
+        }
+        SideCapsule {
             id: quickView
             objectName: "canvasQuickRail"
-            width: 48; height: 87
             anchors.right: parent.right
             anchors.rightMargin: window.inspectorOpen ? inspector.width + 37 : 23
             anchors.top: inspector.top
-            radius: width/2
-            Column {
-                anchors.centerIn: parent
-                spacing: 3
-                IconButton {
-                    objectName: "toggleInspector"
-                    icon: window.inspectorOpen ? "sidebar-hide" : "sidebar-show"
-                    tip: window.inspectorOpen ? "收起侧栏" : "展开侧栏"
-                    Accessible.name: tip
-                    onClicked: {
-                        if (window.inspectorOpen) layersPanel.resetInteraction()
-                        window.inspectorOpen = !window.inspectorOpen
-                        root.forceActiveFocus()
-                    }
+            IconButton {
+                id: inspectorToggle
+                objectName: "toggleInspector"
+                icon: window.inspectorOpen ? "sidebar-hide" : "sidebar-show"
+                tip: window.inspectorOpen ? "收起侧栏" : "展开侧栏"
+                Accessible.name: tip
+                onClicked: {
+                    window.setInspectorOpen(!window.inspectorOpen)
+                    root.forceActiveFocus()
                 }
-                Rectangle { width: 21; height: 1; anchors.horizontalCenter: parent.horizontalCenter; color: Theme.divider }
-                IconButton { icon:"magnet"; selected:window.snapOn; onClicked:window.snapOn=!window.snapOn }
+            }
+            Rectangle { width: 21; height: 1; anchors.horizontalCenter: parent.horizontalCenter; color: Theme.divider }
+            IconButton {
+                objectName: "fitWindow"
+                icon: "fit-window"; iconSize: 21
+                tip: "适应窗口 · " + window.shortcutLabel("fit")
+                Accessible.name: "适应窗口"
+                enabled: !window.boardBusy
+                onClicked: window.fitWindow()
+            }
+            IconButton {
+                objectName: "centerOrigin"
+                icon: "canvas-origin"; iconSize: 21
+                tip: "重回中心"
+                Accessible.name: tip
+                enabled: !window.boardBusy
+                onClicked: window.centerOrigin()
+            }
+            Rectangle { width: 21; height: 1; anchors.horizontalCenter: parent.horizontalCenter; color: Theme.divider }
+            IconButton {
+                objectName: "toggleSnap"
+                icon: "magnet"; selected: window.snapOn
+                tip: "吸附总开关" + (selected ? " · 已开启" : " · 已关闭")
+                Accessible.name: tip
+                onClicked: window.snapOn = !window.snapOn
+            }
+            IconButton {
+                objectName: "toggleGuides"
+                icon: "smart-guides"; iconSize: 21; selected: prefs.guides
+                tip: "智能参考线" + (selected ? " · 已开启" : " · 已关闭")
+                Accessible.name: tip
+                onClicked: prefs.guides = !prefs.guides
             }
         }
-        Card {
-            width: 48; height: 82
+        SideCapsule {
+            objectName: "modeRail"
             anchors.top: quickView.bottom; anchors.topMargin: 8
             anchors.horizontalCenter: quickView.horizontalCenter
-            radius: width/2; stroke: Theme.divider
-            Column {
-                anchors.centerIn: parent
-                spacing: 2
-                IconButton {
-                    objectName: "coarseMode"
-                    icon: "fullscreen"; tip: "通用粗调模式 · Tab"
-                    Accessible.name: tip
-                    selected: !boardItem.fineTune
-                    enabled: !window.boardBusy
-                    onClicked: { boardItem.fineTune = false; root.forceActiveFocus() }
-                }
-                IconButton {
-                    objectName: "fineMode"
-                    icon: "spline"; tip: "分段微调模式 · Tab"
-                    Accessible.name: tip
-                    selected: boardItem.fineTune
-                    enabled: !window.boardBusy
-                    onClicked: { boardItem.fineTune = true; root.forceActiveFocus() }
-                }
+            IconButton {
+                objectName: "coarseMode"
+                icon: "fullscreen"; tip: "通用粗调模式 · Tab"
+                Accessible.name: tip
+                selected: !boardItem.fineTune
+                enabled: !window.boardBusy
+                onClicked: { boardItem.fineTune = false; root.forceActiveFocus() }
+            }
+            IconButton {
+                objectName: "fineMode"
+                icon: "spline"; tip: "分段微调模式 · Tab"
+                Accessible.name: tip
+                selected: boardItem.fineTune
+                enabled: !window.boardBusy
+                onClicked: { boardItem.fineTune = true; root.forceActiveFocus() }
             }
         }
         Card {
@@ -1140,11 +1378,6 @@ Window {
                 case "layer": editor.command({op:"layer", mode:option}); break
                 case "align": editor.command({op:"align", axis:option}); break
                 case "flip": editor.command({op:"flip"}); break
-                case "properties":
-                    window.inspectorOpen = true
-                    window.inspectorTab = "style"
-                    stylePanel.refresh()
-                    break
                 case "export":
                     window.openPanel = "export"
                     exportMenu.scope = "selection"
@@ -1172,8 +1405,9 @@ Window {
             settings: prefs
             onCropRequested: {
                 window.openPanel = ""
+                ringHost.cancel()
+                window.spaceDown = false
                 window.croppingExport = true
-                window.showHint = "拖动框选导出范围，Esc 取消"
                 root.forceActiveFocus()
             }
             onFeedback: message => window.showHint = message
@@ -1183,7 +1417,11 @@ Window {
             anchors.rightMargin: 27
             anchors.top: parent.top
             anchors.topMargin: 86
-            onClosed: window.openPanel = ""
+            onClosed: {
+                window.croppingExport=false
+                window.openPanel=""
+                root.forceActiveFocus()
+            }
         }
 
         SearchPanel {
@@ -1321,8 +1559,14 @@ Window {
             anchors.bottomMargin: 47
             boardCount: editor.boardCount
             activeBoard: editor.activeBoard
-            onChooseBoard: index => editor.switchBoard(index)
-            onAddClicked: editor.addBoard()
+            onChooseBoard: index => {
+                if (index !== editor.activeBoard) boardItem.finishPendingPath()
+                editor.switchBoard(index)
+            }
+            onAddClicked: {
+                boardItem.finishPendingPath()
+                editor.addBoard()
+            }
             onDeleteClicked: {
                 window.openPanel = ""
                 deletePrompt.boardIndex = editor.activeBoard
@@ -1357,7 +1601,9 @@ Window {
                     Text {
                         id: keyLabel
                         anchors.centerIn: parent
-                        text: window.altHeld && !window.ctrlHeld ? "Alt" :
+                        text: boardItem.endpointDrag ? "Shift" :
+                              window.drawingHint && !window.heldModifiers ? (window.pathCount + " 点") :
+                              window.altHeld && !window.ctrlHeld ? "Alt" :
                               window.ctrlHeld && window.shiftHeld ? "Ctrl + Shift" : window.ctrlHeld ? "Ctrl" : "Shift"
                         color: Theme.ink
                         font.family: Theme.mono
@@ -1368,7 +1614,9 @@ Window {
                     objectName: "modifierHintText"
                     Layout.fillWidth: true
                     wrapMode: Text.WrapAnywhere
-                    text: window.altHeld && !window.ctrlHeld ? (window.hasSelection ? "滚轮旋转选中图形" : "选中图形后滚轮旋转") :
+                    text: boardItem.endpointDrag ? (window.shiftHeld ? "方向已锁定 · 松开自由调整" : "按住锁定原方向，仅调长度") :
+                          window.drawingHint && !window.heldModifiers ? window.drawingHint + "\nEnter 或右键完成 · Esc 取消" :
+                          window.altHeld && !window.ctrlHeld ? (window.hasSelection ? "滚轮旋转选中图形" : "选中图形后滚轮旋转") :
                           window.ctrlHeld && window.shiftHeld && !boardItem.fineTune ? "绕中心等比缩放" :
                           window.ctrlHeld ? (boardItem.fineTune ? "滚轮缩放" : "滚轮缩放 · 绕中心拉伸") :
                           boardItem.fineTune ? "点击多选 · 方向键移动 10 px" :

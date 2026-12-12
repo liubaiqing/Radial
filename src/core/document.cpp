@@ -89,7 +89,14 @@ QVector<QString> Document::hitTestAll(const QPointF &point, double tolerance)
         if (!item.clip.isEmpty() && !QPolygonF(item.clip).containsPoint(
                 item.localToScene().inverted().map(point),Qt::OddEvenFill)) continue;
         QPainterPathStroker stroker;
-        stroker.setWidth(qMax(8.0, item.width + tolerance * 2));
+        // The board passes four screen pixels in scene units.
+        if (item.isLinework()) {
+            stroker.setCapStyle(Qt::RoundCap);
+            stroker.setJoinStyle(Qt::RoundJoin);
+            stroker.setWidth(2 * item.lineHitRadius(tolerance / 4.0));
+        } else {
+            stroker.setWidth(qMax(8.0, item.width + tolerance * 2));
+        }
         const auto path=item.scenePath();
         if (stroker.createStroke(path).contains(point) || path.contains(point))
             hits.append(item.id);
