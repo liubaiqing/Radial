@@ -553,8 +553,11 @@ void BoardItem::paint(QPainter *painter)
         for (const auto &item:document.items)
             m_renderBounds.append(item.sceneBounds().adjusted(-2,-2,2,2));
     }
-    document.paint(painter,visible,m_renderBounds);
-    if (!document.selection.isEmpty()) {
+    const bool cutting=m_dragging && m_moved && m_tool=="cut";
+    const auto preview=cutting && QLineF(m_press,m_cursor).length()>=4*unitsPerPixel()
+        ? document.cutPreview(m_press,m_cursor,cutGap()) : Document::CutPieces{};
+    document.paint(painter,visible,m_renderBounds,preview);
+    if (!cutting && !document.selection.isEmpty()) {
         const auto part=m_fineTune ? m_backend->selectedPart() : Backend::PartSelection{};
         const auto id=document.selection.size()==1?*document.selection.cbegin():QString{};
         const auto *target=document.find(id);
@@ -681,9 +684,24 @@ void BoardItem::paint(QPainter *painter)
         painter->setPen(pen);
         painter->setBrush(Qt::NoBrush);
         painter->drawRect(QRectF(m_press, m_cursor).normalized());
-    } else if (m_dragging && m_moved && m_tool == "cut") {
-        painter->setPen(QPen(QColor(QStringLiteral("#CE425D")), 2));
-        painter->drawLine(m_press, m_cursor);
+    } else if (cutting) {
+        const QColor color(preview.isEmpty() ? "#CE425D" : "#6441D6");
+        QPen guide(color,1,Qt::DashLine);
+        guide.setCosmetic(true);
+        painter->setPen(guide);
+        const QLineF line(m_press,m_cursor);
+        if (!line.isNull()) {
+            const auto direction=(m_cursor-m_press)/line.length();
+            const double extent=QLineF(visible.topLeft(),visible.bottomRight()).length();
+            painter->drawLine(m_press-direction*extent,m_press+direction*extent);
+        }
+        guide.setStyle(Qt::SolidLine);
+        guide.setWidthF(1.5);
+        painter->setPen(guide);
+        painter->drawLine(m_press,m_cursor);
+        painter->setBrush(Qt::white);
+        for (auto point : {m_press,m_cursor})
+            painter->drawEllipse(point,3*unitsPerPixel(),3*unitsPerPixel());
     } else if (pathTool()) {
         const bool sweeping = m_dragging && QLineF(m_press, m_cursor).length() > 2 * unitsPerPixel();
         const auto points = m_dragging || (m_pointerOnBoard && !m_pending.isEmpty())
@@ -1049,8 +1067,11 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
         return;
     }
 
-    if (m_tool == QLatin1String("cut") && m_moved) {
-        m_backend->command(QVariantMap{{QStringLiteral("op"), QStringLiteral("cut")},
+    if (wasDragging && m_tool == QLatin1String("cut") && m_moved) {
+        if (QLineF(m_press,end).length()<4*unitsPerPixel())
+            m_backend->setHint(QStringLiteral("请拖出更长的切割线"));
+        else m_backend->command(QVariantMap{{QStringLiteral("op"), QStringLiteral("cut")},
+                                       {QStringLiteral("gap"), cutGap()},
                                        {QStringLiteral("x1"), m_press.x()},
                                        {QStringLiteral("y1"), m_press.y()},
                                        {QStringLiteral("x2"), end.x()},

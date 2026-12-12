@@ -28,7 +28,7 @@
 | `copy`、`flip`、`nudge` | `copy {dx,dy}` 缺省各 16，`flip` 水平翻转选区，`nudge {dx,dy}` 平移选区 |
 | `clipCopy`、`clipCut`、`clipPaste` | Trace 进程内剪贴板；粘贴可传 `dx,dy` |
 | `group`、`ungroup` | 按当前选区编组或解组，成功返回 `ids`。层级操作见 layers |
-| `cut` | `{x1,y1,x2,y2}` 定义切割线，将支持切割的选中图形分开 |
+| `cut` | `{x1,y1,x2,y2,gap?}` 指定无限直线和两侧的总间距。gap 为 0–1000 画布 px，默认 6，设为 0 可原位切割。返回 ids 和 gap。两个端点须不同，选中对象均未被穿过时返回失败 |
 | `undo`、`redo` | 操作当前画板历史 |
 | `artboard` | `action: list / add / switch / delete`；删除需要 `confirm:true`。切换和删除传从 0 开始的 `index`；返回 `boardCount` 与 `activeBoard` |
 | `new`、`open`、`save` | 新建空工程；打开或保存时传 `path`。直接调用 CLI 时，由调用方决定何时保存当前修改 |

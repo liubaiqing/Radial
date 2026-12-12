@@ -332,6 +332,7 @@ Window {
     property int pathCount: 0
     readonly property string drawingHint: {
         switch (currentTool) {
+        case "cut": return hasSelection ? "拖线预览 · 松开切割并分开" : "请先选中图形，再使用切割"
         case "curve": return !pathCount ? "点击起点或拖出曲线" : pathCount % 2 ? "点击控制点" : "点击终点完成一段"
         case "cubic": return "点击落锚点，拖动调切线"
         case "spline": return "依次点击曲线经过的点"
@@ -716,11 +717,7 @@ Window {
         window.openPanel = name;
     }
     function demoCut(x1, y1, x2, y2) {
-        const result = editor.command({ op: "cut", x1: x1, y1: y1, x2: x2, y2: y2 });
-        const items = result && result.ok ? (editor.command({ op: "list" }).items || []) : [];
-        const selected = items.filter(function (item) { return item.selected; });
-        if (selected.length === 2)
-            editor.command({ op: "update", id: selected[1].id, x: selected[1].x + 26 });
+        editor.command({ op: "cut", x1: x1, y1: y1, x2: x2, y2: y2 })
     }
 
     Rectangle {
@@ -1601,7 +1598,7 @@ Window {
                     Text {
                         id: keyLabel
                         anchors.centerIn: parent
-                        text: boardItem.endpointDrag ? "Shift" :
+                        text: window.currentTool==="cut" ? "切割" : boardItem.endpointDrag ? "Shift" :
                               window.drawingHint && !window.heldModifiers ? (window.pathCount + " 点") :
                               window.altHeld && !window.ctrlHeld ? "Alt" :
                               window.ctrlHeld && window.shiftHeld ? "Ctrl + Shift" : window.ctrlHeld ? "Ctrl" : "Shift"
@@ -1614,7 +1611,8 @@ Window {
                     objectName: "modifierHintText"
                     Layout.fillWidth: true
                     wrapMode: Text.WrapAnywhere
-                    text: boardItem.endpointDrag ? (window.shiftHeld ? "方向已锁定 · 松开自由调整" : "按住锁定原方向，仅调长度") :
+                    text: window.currentTool==="cut" ? window.drawingHint + "\nEsc 取消 · 右键退出" :
+                          boardItem.endpointDrag ? (window.shiftHeld ? "方向已锁定 · 松开自由调整" : "按住锁定原方向，仅调长度") :
                           window.drawingHint && !window.heldModifiers ? window.drawingHint + "\nEnter 或右键完成 · Esc 取消" :
                           window.altHeld && !window.ctrlHeld ? (window.hasSelection ? "滚轮旋转选中图形" : "选中图形后滚轮旋转") :
                           window.ctrlHeld && window.shiftHeld && !boardItem.fineTune ? "绕中心等比缩放" :

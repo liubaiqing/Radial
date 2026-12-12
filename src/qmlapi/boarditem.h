@@ -100,6 +100,7 @@ private:
     QStringList m_guideLabels;
     QPointF m_guidePosition;
     double unitsPerPixel() const;
+    double cutGap() const { return qMin(6.0*unitsPerPixel(), 8.0); }
     void selectObjectOrGroup(const QString &id);
     void beginPointDrag(const Item &item, QPointF pivot, QPointF click);
     void commitPendingPath();

@@ -22,7 +22,11 @@ public:
     QSet<QString> selection;
 
     // ---- 绘制 ----
-    void paint(QPainter *painter, const QRectF &visible, const QVector<QRectF> &bounds) const;
+    using CutPieces = QHash<QString, QPair<Item,Item>>;
+    CutPieces cutPreview(QPointF a,QPointF b,double gap) const;
+    QStringList applyCut(const CutPieces &pieces);
+    void paint(QPainter *painter, const QRectF &visible, const QVector<QRectF> &bounds,
+               const CutPieces &preview = {}) const;
     void paintItem(QPainter *painter, const Item &item) const;
 
     // ---- 查询 ----

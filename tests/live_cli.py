@@ -157,6 +157,64 @@ def main():
             assert not command("ui",action="click",x=-4,y=100)["ok"]
             print("workspace: 视图、偏好、快捷键、轮盘、窗口绘制与截图通过")
             need("new")
+            need("add",type="ellipse",id="disc",x=0,y=0,w=100,h=100,fill="#6543dc")
+            # The extension x+y=10 passes through the box but misses the circle.
+            assert not command("cut",x1=10,y1=0,x2=0,y2=10)["ok"]
+            assert not command("cut",x1=0,y1=0,x2=0,y2=100)["ok"]
+            assert not command("cut",x1=50,y1=0,x2=50,y2=100,gap=-1)["ok"]
+            assert not command("cut",x1=50,x2=50,y2=100)["ok"]
+            assert need("info")["count"]==1
+            result=need("cut",x1=0,y1=0,x2=100,y2=100)
+            assert result["gap"]==6 and len(result["ids"])==2
+            a,b=need("list")["items"]
+            dx,dy=a["x"]-b["x"],a["y"]-b["y"]
+            assert abs(dx+dy)<1e-6 and abs(dx*dx+dy*dy-36)<1e-6
+            need("undo")
+            assert len(need("list")["items"])==1 and not need("get",id="disc")["item"].get("clip")
+            need("redo")
+            assert len(need("list")["items"])==2
+            need("new")
+            need("add",type="rect",id="base",x=0,y=0,w=100,h=100,fill="#6543dc")
+            need("add",type="rect",id="front",x=200,y=0,w=50,h=50)
+            need("select",ids=["base","front"])
+            need("group")
+            group_id=need("layers")["layers"][0]["id"]
+            first=need("cut",x1=50,y1=0,x2=50,y2=100)
+            assert len(first["ids"])==2
+            second=need("cut",x1=0,y1=50,x2=100,y2=50)
+            assert len(second["ids"])==4
+            cut_file=str(base/"cut.trace")
+            need("save",path=cut_file)
+            need("open",path=cut_file)
+            rows=need("layers")["layers"]
+            assert len(rows)==6 and rows[1]["id"]=="front"
+            assert all(row["parent"]==group_id for row in rows[1:])
+            import xml.etree.ElementTree as ET
+            svg=base/"cut.svg"
+            need("export",path=str(svg),transparent=True)
+            root=ET.parse(svg).getroot()
+            masks={n.attrib["id"] for n in root.findall(".//{*}clipPath")}
+            assert len(masks)==4 and {n.attrib["clip-path"] for n in root.iter() if "clip-path" in n.attrib}=={
+                f"url(#{name})" for name in masks}
+            need("new")
+            need("add",type="rect",id="base",x=0,y=0,w=100,h=100)
+            need("add",type="rect",id="front",x=200,y=0,w=50,h=50)
+            need("select",id="base")
+            need("cut",x1=50,y1=0,x2=50,y2=100,gap=0)
+            assert need("layers")["layers"][0]["id"]=="front"
+            assert all(i["x"]==0 for i in need("list")["items"] if i["id"]!="front")
+            need("new")
+            for zoom in (100,400):
+                need("add",type="rect",x=-40,y=-40,w=80,h=80,fill="#6543dc")
+                view=need("view",action="set",zoom=zoom,panX=0,panY=0,panel="closed")
+                x,y=view["origin"]
+                need("tool",action="set",name="cut")
+                need("ui",action="drag",x=x,y=y-100,x2=x,y2=y+100)
+                a,b=need("list")["items"]
+                assert abs(abs(a["x"]-b["x"])*zoom/100-6)<1e-6
+                need("tool",action="cancel")
+                need("new")
+            print("cut: 擦边拒绝、斜切、零间距、图层顺序、撤销重做、100% 和 400% 拖动通过")
             prism = need("add", type="三棱镜", x=200, y=120, size=2.0)["id"]
             rect = need("add", type="rect", x=40, y=40, w=120, h=80)["id"]
             arrow = need("add", type="arrow", x=380, y=200, points=[[0, 0], [120, 40]])["id"]

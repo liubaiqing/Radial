@@ -1,4 +1,7 @@
 #include <QSaveFile>
+#include <QBuffer>
+#include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 #include "qmlapi/backend.h"
 
 #include <QDateTime>
@@ -137,37 +140,6 @@ void applyFields(Item &item, const QVariantMap &request)
         item.startId = request.value(QStringLiteral("startId")).toString();
     if (request.contains(QStringLiteral("endId")))
         item.endId = request.value(QStringLiteral("endId")).toString();
-}
-
-double lineSide(const QPointF &point, const QPointF &a, const QPointF &b)
-{
-    return (b.x() - a.x()) * (point.y() - a.y()) - (b.y() - a.y()) * (point.x() - a.x());
-}
-
-QVector<QPointF> clipHalfPlane(const QVector<QPointF> &polygon, const QPointF &a, const QPointF &b,
-                               bool keepPositive)
-{
-    QVector<QPointF> result;
-    if (polygon.isEmpty())
-        return result;
-    const int count = polygon.size();
-    for (int i = 0; i < count; ++i) {
-        const QPointF current = polygon.at(i);
-        const QPointF next = polygon.at((i + 1) % count);
-        double dc = lineSide(current, a, b);
-        double dn = lineSide(next, a, b);
-        if (!keepPositive) {
-            dc = -dc;
-            dn = -dn;
-        }
-        if (dc >= 0)
-            result.append(current);
-        if ((dc >= 0) != (dn >= 0)) {
-            const double t = dc / (dc - dn);
-            result.append(current + (next - current) * t);
-        }
-    }
-    return result;
 }
 
 QString prettyColor(const QColor &color)
@@ -908,61 +880,26 @@ QVariantMap Backend::execute(const QVariantMap &request)
         return finishOk(QStringLiteral("已水平翻转"));
     }
     if (op == QLatin1String("cut")) {
-        const QPointF a(request.value(QStringLiteral("x1")).toDouble(),
-                        request.value(QStringLiteral("y1")).toDouble());
-        const QPointF b(request.value(QStringLiteral("x2")).toDouble(),
-                        request.value(QStringLiteral("y2")).toDouble());
-        if (QLineF(a, b).length() < 4)
-            return QVariantMap{{QStringLiteral("ok"), false},
-                               {QStringLiteral("error"), QStringLiteral("切割线太短")}};
-
-
-
-        QVector<Item> halves;
-        QVector<QString> removed;
-        for (const Item &item : m_document.items) {
-            if (!item.selected || item.kind == Kind::Text || item.kind == Kind::Formula)
-                continue;
-            const QRectF bounds = item.selectionBounds();
-            const bool crosses = lineSide(bounds.topLeft(), a, b) * lineSide(bounds.bottomRight(), a, b) < 0
-                                 || lineSide(bounds.topRight(), a, b) * lineSide(bounds.bottomLeft(), a, b) < 0;
-            if (!crosses)
-                continue;
-
-            QVector<QPointF> region;
-            const auto transform=item.localToScene();
-            const auto inverse=transform.inverted();
-            for (const auto &point : item.clip) region.append(transform.map(point));
-            if (region.isEmpty()) {
-                const auto frame = bounds.adjusted(-1, -1, 1, 1);
-                region = {frame.topLeft(),frame.topRight(),frame.bottomRight(),frame.bottomLeft()};
-            }
-            for (int side = 0; side < 2; ++side) {
-                QVector<QPointF> polygon = clipHalfPlane(region, a, b, side == 0);
-                if (polygon.size() < 3)
-                    continue;
-                Item half = item;
-                half.id = QString();
-                half.selected = false;
-                half.group.clear();
-                half.clip.clear();
-                for (const QPointF &point : polygon) half.clip.append(inverse.map(point));
-                halves.append(half);
-            }
-            removed.append(item.id);
+        for (const auto &key : {"x1","y1","x2","y2","gap"}) {
+            if (QString::fromLatin1(key)=="gap" && !request.contains(key)) continue;
+            const auto value=QJsonValue::fromVariant(request.value(key));
+            if (!value.isDouble() || !qIsFinite(value.toDouble())) return invalid("切割坐标与间距必须是有效数字");
         }
-
-        if (halves.isEmpty())
-            return QVariantMap{{QStringLiteral("ok"), false},
-                               {QStringLiteral("error"), QStringLiteral("切割线没有穿过所选图形")}};
-
-        for (const QString &id : removed)
-            m_document.remove(id);
-        QVector<QString> ids;
-        for (const Item &half : halves)
-            ids.append(m_document.add(half).id);
-        m_document.setSelection(ids);
-        return finishOk(QStringLiteral("已沿直线切割，两侧可分别移动"));
+        const QPointF a(request["x1"].toDouble(),request["y1"].toDouble());
+        const QPointF b(request["x2"].toDouble(),request["y2"].toDouble());
+        const double gap=request.value("gap",6.).toDouble();
+        if (gap<0 || gap>1000) return invalid("切割间距须在 0–1000 px 之间");
+        if (QLineF(a,b).length()<1e-6) return invalid("切割线太短");
+        if (m_document.selection.isEmpty()) return invalid("请先选中要切割的图形");
+        const auto pieces=m_document.cutPreview(a,b,gap);
+        if (pieces.isEmpty()) return invalid("切割线未穿过可切割的图形");
+        const auto ids=m_document.applyCut(pieces);
+        m_partObjectId.clear();
+        m_selectedEdge=m_selectedNode=-1;
+        auto reply=finishOk(QStringLiteral("已切割 %1 个图形，生成 %2 部分").arg(pieces.size()).arg(ids.size()));
+        reply["ids"]=ids;
+        reply["gap"]=gap;
+        return reply;
     }
 
     if (op == QLatin1String("list")) {
@@ -1087,7 +1024,7 @@ QVariantMap Backend::execute(const QVariantMap &request)
                 {"undo","undo on active board"},{"redo","redo on active board"},
                 {"layer","mode:front/back/up/down, ids?"},{"align","axis:left/center/right/top/middle/bottom"},
                 {"copy","duplicate selection, dx?, dy?"},{"nudge","dx, dy"},{"flip","mirror selection horizontally"},
-                {"cut","x1,y1,x2,y2 for cutting line"},{"rotate","degrees relative to current selection"},
+                {"cut","x1,y1,x2,y2 for infinite cutting line, gap:0..1000 scene px (default 6), returns ids"},{"rotate","degrees relative to current selection"},
                 {"group","group selected layers"},{"ungroup","ungroup selection"},
                 {"clipCopy","copy selection to Trace clipboard"},{"clipCut","cut selection to Trace clipboard"},
                 {"clipPaste","paste from Trace clipboard, dx?, dy?"},
@@ -1804,6 +1741,95 @@ bool Backend::openFrom(const QString &path)
     return true;
 }
 
+static bool exportCutSvg(const Document &doc,const QList<const Item *> &items,const QString &path,
+                         QRectF bounds,const QString &title,bool transparent)
+{
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) return false;
+    QXmlStreamWriter out(&file);
+    out.writeStartDocument();
+    out.writeStartElement("svg");
+    out.writeDefaultNamespace("http://www.w3.org/2000/svg");
+    out.writeNamespace("http://www.w3.org/1999/xlink","xlink");
+    const auto w=QString::number(bounds.width(),'g',15),h=QString::number(bounds.height(),'g',15);
+    out.writeAttribute("width",w);
+    out.writeAttribute("height",h);
+    out.writeAttribute("viewBox","0 0 "+w+" "+h);
+    out.writeTextElement("title",title);
+    if (!transparent) {
+        out.writeEmptyElement("rect");
+        out.writeAttribute("width",w);
+        out.writeAttribute("height",h);
+        out.writeAttribute("fill","white");
+    }
+    for (qsizetype i=0;i<items.size();) {
+        const auto &item=*items.at(i);
+        const auto prefix=QStringLiteral("part%1-").arg(i);
+        const bool clipped=!item.clip.isEmpty();
+        if (clipped) {
+            QStringList points;
+            const auto map=item.localToScene();
+            for (const auto &vertex:item.clip) {
+                const auto p=map.map(vertex)-bounds.topLeft();
+                points.append(QString::number(p.x(),'g',15)+","+QString::number(p.y(),'g',15));
+            }
+            out.writeStartElement("clipPath");
+            out.writeAttribute("id",prefix+"mask");
+            out.writeEmptyElement("polygon");
+            out.writeAttribute("points",points.join(' '));
+            out.writeEndElement();
+            out.writeStartElement("g");
+            out.writeAttribute("clip-path","url(#"+prefix+"mask)");
+        }
+        QByteArray data;
+        QBuffer buffer(&data);
+        if (!buffer.open(QIODevice::WriteOnly)) return false;
+        QSvgGenerator generator;
+        generator.setOutputDevice(&buffer);
+        generator.setResolution(96);
+        generator.setSize(bounds.size().toSize().expandedTo({1,1}));
+        generator.setViewBox(QRectF(QPointF(),bounds.size()));
+        QPainter painter;
+        if (!painter.begin(&generator)) return false;
+        painter.translate(-bounds.topLeft());
+        do {
+            doc.paintItem(&painter,*items.at(i++));
+        } while (!clipped && i<items.size() && items.at(i)->clip.isEmpty());
+        if (!painter.end()) return false;
+        QXmlStreamReader xml(data);
+        if (!xml.readNextStartElement() || xml.name()!=u"svg") return false;
+        // Copy only the generated SVG contents. Scope paint-server IDs to this run.
+        int depth=0;
+        while (!xml.atEnd()) {
+            xml.readNext();
+            if (xml.isStartElement()) {
+                if (!depth && (xml.name()==u"title" || xml.name()==u"desc")) {
+                    xml.skipCurrentElement();
+                    continue;
+                }
+                ++depth;
+                out.writeStartElement(xml.qualifiedName().toString());
+                for (const auto &attr:xml.attributes()) {
+                    auto value=attr.value().toString();
+                    if (attr.name()==u"id") value.prepend(prefix);
+                    else if (attr.name()==u"href" && value.startsWith('#')) value.insert(1,prefix);
+                    else if (value.startsWith("url(#")) value.insert(5,prefix);
+                    out.writeAttribute(attr.qualifiedName().toString(),value);
+                }
+            } else if (xml.isEndElement()) {
+                if (!depth) break;
+                --depth;
+                out.writeEndElement();
+            } else if (xml.isCharacters()) out.writeCharacters(xml.text().toString());
+        }
+        if (xml.hasError() || depth) return false;
+        if (clipped) out.writeEndElement();
+    }
+    out.writeEndElement();
+    out.writeEndDocument();
+    return !out.hasError() && file.commit();
+}
+
 bool Backend::exportTo(const QString &path, const QString &scope, int dpi, bool transparentBackground,
                        const QRectF &crop)
 {
@@ -1834,6 +1860,16 @@ bool Backend::exportTo(const QString &path, const QString &scope, int dpi, bool 
                 m_document.paintItem(&painter,item);
     };
     if (suffix == QLatin1String("svg")) {
+        // QSvgGenerator ignores painter clipping. Wrap clipped runs in native SVG
+        // clip paths, preserving vector geometry, transparency and stacking order.
+        QList<const Item *> visible;
+        bool hasCuts=false;
+        for (const auto &item:m_document.items) {
+            if (!m_document.isVisible(item) || (scope=="selection" && !item.selected)) continue;
+            visible.append(&item);
+            hasCuts |= !item.clip.isEmpty();
+        }
+        if (hasCuts) return exportCutSvg(m_document,visible,path,bounds,m_documentName,transparentBackground);
         QSvgGenerator generator;
         generator.setFileName(path);
         generator.setSize(bounds.size().toSize());

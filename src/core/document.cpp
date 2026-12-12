@@ -223,11 +223,129 @@ QRectF Document::contentBounds() const
     return bounds;
 }
 
-void Document::paint(QPainter *painter, const QRectF &visible, const QVector<QRectF> &bounds) const
+namespace {
+double lineSide(const QPointF &point, const QPointF &a, const QPointF &b)
+{
+    return (b.x() - a.x()) * (point.y() - a.y()) - (b.y() - a.y()) * (point.x() - a.x());
+}
+
+QVector<QPointF> clipHalfPlane(const QVector<QPointF> &polygon, const QPointF &a, const QPointF &b,
+                               bool keepPositive)
+{
+    QVector<QPointF> result;
+    if (polygon.isEmpty())
+        return result;
+    const int count = polygon.size();
+    for (int i = 0; i < count; ++i) {
+        const QPointF current = polygon.at(i);
+        const QPointF next = polygon.at((i + 1) % count);
+        double dc = lineSide(current, a, b);
+        double dn = lineSide(next, a, b);
+        if (!keepPositive) {
+            dc = -dc;
+            dn = -dn;
+        }
+        if (dc >= 0)
+            result.append(current);
+        if ((dc >= 0) != (dn >= 0)) {
+            const double t = dc / (dc - dn);
+            result.append(current + (next - current) * t);
+        }
+    }
+    return result;
+}
+
+// Test geometry, not the padded selection box. For a previously cut open path,
+// intersect a hairline with its old mask so Qt cannot implicitly close the curve.
+bool crossesCut(const Item &item,QPointF a,QPointF normal,const QPolygonF &region)
+{
+    auto path=item.scenePath();
+    if (path.isEmpty()) return false;
+    if (!region.isEmpty()) {
+        QPainterPath mask;
+        mask.addPolygon(region);
+        mask.closeSubpath();
+        if (item.isLinework() || item.kind==Kind::Symbol) {
+            QPainterPathStroker stroker;
+            stroker.setWidth(0.0001);
+            stroker.setCapStyle(Qt::FlatCap);
+            path=stroker.createStroke(path);
+        }
+        path=path.intersected(mask);
+        if (path.isEmpty()) return false;
+    }
+    const QTransform basis(normal.x(),-normal.y(),normal.y(),normal.x(),0,0);
+    const auto range=basis.map(path).boundingRect();
+    const double offset=QPointF::dotProduct(a,normal);
+    return range.left()<offset-0.0001 && range.right()>offset+0.0001;
+}
+}
+
+Document::CutPieces Document::cutPreview(QPointF a,QPointF b,double gap) const
+{
+    CutPieces pieces;
+    const double length=QLineF(a,b).length();
+    if (length<1e-6 || !qIsFinite(length)) return pieces;
+    const QPointF normal=QPointF(a.y()-b.y(),b.x()-a.x())/length;
+    for (const auto &item:items) {
+        if (!item.selected || !isEditable(item) || item.kind==Kind::Text || item.kind==Kind::Formula) continue;
+        const auto map=item.localToScene();
+        if (!map.isInvertible()) continue;
+        auto region=map.map(QPolygonF(item.clip));
+        if (!crossesCut(item,a,normal,region)) continue;
+        if (region.isEmpty()) {
+            const auto frame=item.sceneBounds().adjusted(-1,-1,1,1);
+            region={frame.topLeft(),frame.topRight(),frame.bottomRight(),frame.bottomLeft()};
+        }
+        const auto inverse=map.inverted();
+        auto half=[&](bool positive) {
+            Item result=item;
+            const auto polygon=clipHalfPlane(region,a,b,positive);
+            result.clip=inverse.map(QPolygonF(polygon));
+            result.pos+=normal*(positive?gap/2:-gap/2);
+            return result;
+        };
+        auto first=half(true),second=half(false);
+        if (first.clip.size()>=3 && second.clip.size()>=3)
+            pieces.insert(item.id,{first,second});
+    }
+    return pieces;
+}
+
+QStringList Document::applyCut(const CutPieces &pieces)
+{
+    QStringList ids;
+    const auto count=items.size();
+    for (qsizetype i=0;i<count;++i) {
+        const auto it=pieces.constFind(items.at(i).id);
+        if (it==pieces.cend()) continue;
+        items[i]=it->first;
+        auto second=it->second;
+        second.id=nextId();
+        auto &order=m_layerOrder[second.group];
+        order.insert(order.indexOf(it.key()),second.id);
+        ids << it.key() << second.id;
+        items.append(second);
+    }
+    syncLayerOrder();
+    setSelection(ids);
+    return ids;
+}
+
+void Document::paint(QPainter *painter, const QRectF &visible, const QVector<QRectF> &bounds,
+                     const CutPieces &preview) const
 {
     painter->setRenderHint(QPainter::Antialiasing,true);
     const bool cull=bounds.size()==items.size();
     for (qsizetype i=0;i<items.size();++i) {
+        if (!preview.isEmpty()) {
+            const auto it=preview.constFind(items.at(i).id);
+            if (it!=preview.cend()) {
+                paintItem(painter,it->first);
+                paintItem(painter,it->second);
+                continue;
+            }
+        }
         if (cull && !visible.intersects(bounds.at(i))) continue;
         if (!isVisible(items.at(i))) continue;
         paintItem(painter,items.at(i));
