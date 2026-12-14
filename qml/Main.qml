@@ -122,8 +122,8 @@ Window {
         case "undo": editor.undo(); break;
         case "redo": editor.redo(); break;
         case "copy": case "cut": case "paste":
-            editor.command({op: {copy:"clipCopy", cut:"clipCut", paste:"clipPaste"}[id]}); break;
-        case "duplicate": editor.command({op:"copy", dx:16, dy:16}); break;
+            editor.command({op: "clipboard."+id}); break;
+        case "duplicate": editor.command({op:"selection.duplicate"}); break;
         case "group": case "ungroup": editor.command({op:id}); break;
         case "selectAll": case "remove": {
             const all = id === "selectAll";
@@ -1123,7 +1123,7 @@ Window {
                 fillColor: current.hasFill ? current.fillName : "transparent"
                 multi: editor.selectedCount > 1
                 selectionCount: editor.selectedCount
-                onCopyClicked: editor.command({ op: "copy", dx: 16, dy: 16 })
+                onCopyClicked: editor.command({ op:"selection.duplicate" })
                 onGroupClicked: window.showHint = editor.command({ op: "group" }).ok
                                 ? "已编组" : "请先选中两个以上对象"
                 onStyleClicked: {
@@ -1506,10 +1506,10 @@ Window {
                 if (action === "left" || action === "center")
                     editor.command({ op: "align", axis: action });
                 else if (action === "copy")
-                    editor.command({ op: "copy", dx: 16, dy: 16 });
+                    editor.command({ op:"selection.duplicate" });
                 else if (action === "flip")
                     editor.command({ op: "flip" });
-                else
+                else if (["front","back","up","down"].includes(action))
                     editor.command({ op: "layer", mode: action });
             }
             onObjectRejected: window.showHint = "请先选中图形：Shift 点击可多选"

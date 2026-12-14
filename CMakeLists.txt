@@ -16,6 +16,11 @@ qt_add_executable(trace WIN32
     src/qmlapi/backend.cpp
     src/qmlapi/boarditem.cpp
     src/qmlapi/snapping.cpp
+    src/commands/project.cpp
+    src/commands/layers.cpp
+    src/commands/clipboard.cpp
+    src/commands/geometry.cpp
+    src/commands/selection.cpp
     src/cli/server.cpp
     src/rkeyfilter.cpp
     src/services/formula.cpp)

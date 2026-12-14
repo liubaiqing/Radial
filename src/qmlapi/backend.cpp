@@ -3,6 +3,7 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include "qmlapi/backend.h"
+#include "commands/registry.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -626,7 +627,7 @@ QVariantMap Backend::command(const QVariantMap &request)
     const auto op=request.value("op").toString();
     if (m_adjustmentBoard>=0 && op!="list" && op!="get" && op!="help" && op!="status")
         finishPropertyAdjustment(true);
-    auto reply = execute(request);
+    auto reply = execute(commands::normalize(request));
     if (!reply.value("ok").toBool() && reply.contains("error"))
         setHint(reply.value("error").toString());
     return reply;
@@ -639,24 +640,32 @@ QVariantMap Backend::execute(const QVariantMap &request)
     const auto action=request.value("action","list").toString();
     const auto target=request.value("id").toString();
     const auto fields=request.value("fields").toMap();
-    if (op=="project") {
-        if (action=="list") return {{"ok",true},{"examples",examples()},{"draft",draftPath()}};
-        const auto name=request.value("name").toString();
-        if (action=="example" && examples().contains(name) && openExample(name)) return execute({{"op","info"}});
-        if (action=="fileInfo" && !request["path"].toString().isEmpty())
-            return {{"ok",true},{"file",projectFileInfo(QUrl::fromLocalFile(request["path"].toString()))}};
-        if (action=="destination") {
-            const auto naming=request.value("naming","timestamp").toString();
-            const auto format=request.value("format","svg").toString();
-            if (!QStringList{"timestamp","compact-time","project-board"}.contains(naming) ||
-                !QStringList{"svg","pdf","png","jpg"}.contains(format)) return invalid("导出命名或格式无效");
-            return {{"ok",true},{"destination",exportDestination(QUrl::fromLocalFile(request["folder"].toString()),naming,format)}};
+    using Handler=QVariantMap (Backend::*)(const QVariantMap &);
+    static const QHash<QString,Handler> handlers={
+        {"project",&Backend::projectCommand},{"artboard",&Backend::projectCommand},
+        {"save",&Backend::projectCommand},{"open",&Backend::projectCommand},
+        {"new",&Backend::projectCommand},{"renameProject",&Backend::projectCommand},
+        {"export",&Backend::projectCommand},{"layers",&Backend::layersCommand},
+        {"layer",&Backend::layersCommand},{"group",&Backend::layersCommand},
+        {"ungroup",&Backend::layersCommand},{"part",&Backend::selectionCommand},
+        {"select",&Backend::selectionCommand},{"selection",&Backend::selectionCommand},
+        {"clipCopy",&Backend::clipboardCommand},{"clipCut",&Backend::clipboardCommand},
+        {"clipPaste",&Backend::clipboardCommand},{"copy",&Backend::clipboardCommand},
+        {"flip",&Backend::geometryCommand},{"align",&Backend::geometryCommand},
+        {"nudge",&Backend::geometryCommand},{"rotate",&Backend::geometryCommand},
+        {"stroke",&Backend::geometryCommand},{"transform",&Backend::geometryCommand},
+        {"cut",&Backend::geometryCommand}};
+    if (const Handler handler=handlers.value(op)) return (this->*handler)(request);
+    if (op=="selection.update") {
+        QVariantList edits;
+        for (const auto &item : std::as_const(m_document.items)) {
+            if (!item.selected) continue;
+            auto edit=fields;
+            edit["op"]="update";
+            edit["id"]=item.id;
+            edits.append(edit);
         }
-        if (action=="draft" && flushDraft()) return {{"ok",true},{"path",draftPath()}};
-        if (action=="delete" && request["confirm"].typeId()==QMetaType::Bool && request["confirm"].toBool() &&
-            !m_file.isEmpty() && request["path"].toString()==m_file.toLocalFile() && deleteProject(m_file))
-            return {{"ok",true}};
-        return invalid("请检查工程操作、示例名或当前文件路径及删除确认");
+        return execute({{"op","batch"},{"commands",edits}});
     }
     if (op=="catalog") {
         const auto name=request["name"].toString();
@@ -667,81 +676,6 @@ QVariantMap Backend::execute(const QVariantMap &request)
         if (request.contains("query")) reply["matches"]=searchComponents(request["query"].toString());
         return reply;
     }
-    if (op=="layers") {
-        auto ids=request["ids"].toStringList();
-        if (ids.isEmpty() && !target.isEmpty()) ids.append(target);
-        for (const auto &id:ids) if (!m_document.hasLayer(id)) return invalid("未知图层："+id);
-        bool ok=action=="list";
-        if (action=="select" && !ids.isEmpty()) { selectLayers(ids); ok=true; }
-        if (action=="rename" && !target.isEmpty()) ok=renameLayer(target,request["name"].toString());
-        if (action=="move" && !target.isEmpty()) ok=moveLayer(target,request["target"].toString(),request["placement"].toString());
-        if (action=="delete" && !ids.isEmpty()) ok=deleteLayers(ids);
-        if (action=="flag" && request["value"].typeId()==QMetaType::Bool &&
-            (!target.isEmpty() || (request["all"].typeId()==QMetaType::Bool && request["all"].toBool()))) {
-            const auto flag=request["flag"].toString();
-            if (!QStringList{"expanded","hidden","locked"}.contains(flag)) return invalid("未知图层标记");
-            ok=setLayerFlag(target,flag,request["value"].toBool());
-            if (!ok) {
-                for (const auto &row:layerList()) {
-                    const auto layer=row.toMap();
-                    if (!target.isEmpty() && target!=layer["id"].toString()) continue;
-                    if (flag=="expanded" && !layer["group"].toBool()) continue;
-                    ok=layer[flag].toBool()==request["value"].toBool();
-                    if (!ok) break;
-                }
-            }
-        }
-        if (!ok) return invalid("图层操作失败，请检查参数和层级");
-        return {{"ok",true},{"layers",layerList()}};
-    }
-    if (op=="selection") return {{"ok",true},{"selection",selectionInfo()},{"ids",m_document.selection.values()}};
-    if (op=="part") {
-        if (action=="clear") {clearPartSelection();return {{"ok",true}};}
-        if (!target.isEmpty()) {
-            const bool node=request.contains("node");
-            const auto n=request.value(node?"node":"edge",0);
-            bool valid=false;
-            const int index=n.toInt(&valid);
-            if (!valid || index<0 || n.toDouble()!=index || (node && request.contains("edge")) ||
-                !selectPart(target,node?-1:index,node?index:-1)) return invalid("无效的边或节点");
-        }
-        if (request.contains("fields") && !editPart(fields)) return invalid("边或节点参数无效");
-        auto part=partInfo();
-        QVariantList coords;
-        for (const auto &v:part["nodes"].toList()) {
-            const auto p=v.toPointF();
-            coords.append(QVariant(QVariantList{p.x(),p.y()}));
-        }
-        if (!part.contains("id")) return invalid("没有选中的边或节点");
-        part["nodes"]=coords;
-        return {{"ok",true},{"part",part}};
-    }
-    if (op=="stroke" || op=="rotate" || op=="transform") {
-        if (!hasSelection()) return invalid("请先选择图形");
-        if (op=="stroke") {
-            if (!editObjectStroke(fields)) return invalid("描边参数无效");
-        } else if (op=="rotate") {
-            bool valid=false;
-            const auto degrees=request["degrees"].toDouble(&valid);
-            if (!valid || !qIsFinite(degrees)) return invalid("旋转角度无效");
-            rotateSelection(degrees);
-        } else {
-            const auto values=request["matrix"].toList();
-            if (values.size()!=6) return invalid("matrix 需要六个数");
-            double v[6];
-            for (int i=0;i<6;++i) {
-                bool valid=false;
-                v[i]=values[i].toDouble(&valid);
-                if (!valid || !qIsFinite(v[i])) return invalid("无效的仿射系数");
-            }
-            const QTransform map(v[0],v[1],v[2],v[3],v[4],v[5]);
-            if (!map.isInvertible()) return invalid("变换矩阵不可逆");
-            for (auto &item:m_document.items) if (item.selected) item.transformInScene(map);
-            finishOk({});
-        }
-        return {{"ok",true},{"selection",selectionInfo()}};
-    }
-
     if (op == QLatin1String("batch")) {
         const QJsonArray commands = QJsonDocument::fromVariant(request.value(QStringLiteral("commands"))).array();
         if (commands.isEmpty())
@@ -789,19 +723,6 @@ QVariantMap Backend::execute(const QVariantMap &request)
             reply[QStringLiteral("item")] = item->toJson(true).toVariantMap();
         return reply;
     }
-    if (op == QLatin1String("select")) {
-        m_partObjectId.clear();
-        m_selectedEdge=m_selectedNode=-1;
-        const QStringList ids = request.value(QStringLiteral("ids")).toStringList();
-        if (request.value(QStringLiteral("clear")).toBool())
-            m_document.clearSelection();
-        if (!ids.isEmpty())
-            m_document.setSelection(ids);
-        else if (request.contains(QStringLiteral("id")))
-            m_document.setSelection({request.value(QStringLiteral("id")).toString()});
-        emit changed();
-        return QVariantMap{{QStringLiteral("ok"), true}};
-    }
     if (op == QLatin1String("update")) {
         const QVariantMap result = applyUpdate(request);
         if (!result.value(QStringLiteral("ok")).toBool())
@@ -829,95 +750,6 @@ QVariantMap Backend::execute(const QVariantMap &request)
         }
         return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("没有可重做的操作")}};
     }
-    if (op == QLatin1String("layer")) {
-        const QString mode = request.value(QStringLiteral("mode")).toString();
-        QStringList ids = request.value(QStringLiteral("ids")).toStringList();
-        if (mode == QLatin1String("front"))
-            m_document.moveToTop(ids);
-        else if (mode == QLatin1String("back"))
-            m_document.moveToBottom(ids);
-        else if (mode == QLatin1String("up"))
-            m_document.raise(ids);
-        else
-            m_document.lower(ids);
-        return finishOk(QStringLiteral("已调整叠放顺序"));
-    }
-    if (op == QLatin1String("align")) {
-        const QString axis = request.value(QStringLiteral("axis"), QStringLiteral("left")).toString();
-        const auto reference = selectedCount() > 1 ? m_document.selectionBounds() : QRectF{};
-        for (Item &item : m_document.items) {
-            if (!item.selected)
-                continue;
-            const QRectF bounds = item.selectionBounds();
-            if (axis == "top")
-                item.pos.ry() += reference.top() - bounds.top();
-            else if (axis == "middle")
-                item.pos.ry() += reference.center().y() - bounds.center().y();
-            else if (axis == "bottom")
-                item.pos.ry() += reference.bottom() - bounds.bottom();
-            else if (axis == "right")
-                item.pos.rx() += reference.right() - bounds.right();
-            else if (axis == "center")
-                item.pos.rx() += reference.center().x() - bounds.center().x();
-            else
-                item.pos.rx() += reference.left() - bounds.left();
-        }
-        return finishOk(QStringLiteral("已对齐"));
-    }
-    if (op == "nudge") {
-        for (auto &item : m_document.items)
-            if (item.selected) item.pos += QPointF(request.value("dx").toDouble(), request.value("dy").toDouble());
-        return finishOk({});
-    }
-    if (op == "clipCopy" || op == "clipCut") {
-        if (!hasSelection()) return {{"ok",false}};
-        m_clipboard=Document{};
-        m_clipboard.copySelectedFrom(m_document,{});
-        if (op == "clipCut")
-            for (const auto &id:m_document.selection.values()) m_document.remove(id);
-        return finishOk(QStringLiteral("已放入 Trace 剪贴板"));
-    }
-    if (op == "copy" || op == "clipPaste") {
-        const double dx = request.value(QStringLiteral("dx"), 16).toDouble();
-        const double dy = request.value(QStringLiteral("dy"), 16).toDouble();
-        const auto ids=m_document.copySelectedFrom(op=="copy"?m_document:m_clipboard,{dx,dy});
-        if (ids.isEmpty())
-            return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("没有选中对象")}};
-        return finishOk(QStringLiteral("已复制 %1 个图形").arg(ids.size()));
-    }
-    if (op == QLatin1String("flip")) {
-        const QRectF box = m_document.selectionBounds();
-        const QTransform reflection(-1,0,0,1,2*box.center().x(),0);
-        for (Item &item : m_document.items) {
-            if (!item.selected)
-                continue;
-            item.transformInScene(reflection);
-        }
-        return finishOk(QStringLiteral("已水平翻转"));
-    }
-    if (op == QLatin1String("cut")) {
-        for (const auto &key : {"x1","y1","x2","y2","gap"}) {
-            if (QString::fromLatin1(key)=="gap" && !request.contains(key)) continue;
-            const auto value=QJsonValue::fromVariant(request.value(key));
-            if (!value.isDouble() || !qIsFinite(value.toDouble())) return invalid("切割坐标与间距必须是有效数字");
-        }
-        const QPointF a(request["x1"].toDouble(),request["y1"].toDouble());
-        const QPointF b(request["x2"].toDouble(),request["y2"].toDouble());
-        const double gap=request.value("gap",6.).toDouble();
-        if (gap<0 || gap>1000) return invalid("切割间距须在 0–1000 px 之间");
-        if (QLineF(a,b).length()<1e-6) return invalid("切割线太短");
-        if (m_document.selection.isEmpty()) return invalid("请先选中要切割的图形");
-        const auto pieces=m_document.cutPreview(a,b,gap);
-        if (pieces.isEmpty()) return invalid("切割线未穿过可切割的图形");
-        const auto ids=m_document.applyCut(pieces);
-        m_partObjectId.clear();
-        m_selectedEdge=m_selectedNode=-1;
-        auto reply=finishOk(QStringLiteral("已切割 %1 个图形，生成 %2 部分").arg(pieces.size()).arg(ids.size()));
-        reply["ids"]=ids;
-        reply["gap"]=gap;
-        return reply;
-    }
-
     if (op == QLatin1String("list")) {
         QVariantList list;
         for (const Item &item : m_document.items)
@@ -925,92 +757,6 @@ QVariantMap Backend::execute(const QVariantMap &request)
         return QVariantMap{{QStringLiteral("ok"), true},
                            {QStringLiteral("items"), list},
                            {"boardCount",boardCount()},{"activeBoard",activeBoard()}};
-    }
-    if (op=="renameProject") {
-        const auto name=request.value("name").toString().trimmed();
-        if (request.value("name").typeId()!=QMetaType::QString || name.isEmpty() || name.size()>160 ||
-            name.contains('\n') || name.contains('\r') || name.contains(QChar::Null))
-            return {{"ok",false},{"error","工程名须为 1 至 160 个字符的单行文字"}};
-        m_documentName=m_customName=name;
-        emit documentMetaChanged();
-        emit changed();
-        return {{"ok",true},{"name",name}};
-    }
-    if (op == QLatin1String("save")) {
-        const QString path = request.value(QStringLiteral("path")).toString();
-        if (!saveTo(path))
-            return QVariantMap{{QStringLiteral("ok"), false},
-                               {QStringLiteral("error"), QStringLiteral("保存失败：%1").arg(path)}};
-        m_saved = projectJson(false);
-        m_file = QUrl::fromLocalFile(path);
-        if (m_customName.isEmpty()) m_documentName = QFileInfo(path).completeBaseName();
-        emit documentMetaChanged();
-        return finishOk(QStringLiteral("已保存"));
-    }
-    if (op == QLatin1String("open")) {
-        const QString path = request.value(QStringLiteral("path")).toString();
-        if (!openFrom(path))
-            return QVariantMap{{QStringLiteral("ok"), false},
-                               {QStringLiteral("error"), QStringLiteral("打开失败：%1").arg(path)}};
-        m_saved = projectJson(false);
-        m_file = QUrl::fromLocalFile(path);
-        if (m_customName.isEmpty()) m_documentName = QFileInfo(path).completeBaseName();
-        emit documentMetaChanged();
-        return finishOk(QStringLiteral("已打开"));
-    }
-    if (op == QLatin1String("export")) {
-        const QString path = request.value(QStringLiteral("path")).toString();
-        const QString scope = request.value(QStringLiteral("scope"), QStringLiteral("all")).toString();
-        const int dpi = request.value(QStringLiteral("dpi"), 96).toInt();
-        const auto coordinates = request.value("rect").toList();
-        const QRectF crop = coordinates.size()==4 ? QRectF(coordinates[0].toDouble(),coordinates[1].toDouble(),
-                                                          coordinates[2].toDouble(),coordinates[3].toDouble()) : QRectF{};
-        if (!exportTo(path, scope, dpi, request.value("transparent").toBool(), crop))
-            return QVariantMap{{QStringLiteral("ok"), false},
-                               {QStringLiteral("error"), QStringLiteral("导出失败：%1").arg(path)}};
-        return finishOk(QStringLiteral("已导出"));
-    }
-    if (op == QLatin1String("new")) {
-        emit documentReplaced();
-        m_document = Document();
-        m_boards = {Document{}};
-        m_activeBoard = 0;
-        emit boardsChanged();
-        m_file.clear();
-        m_customName.clear();
-        m_saved = projectJson(false);
-        m_documentName = QStringLiteral("未命名工程");
-        emit documentMetaChanged();
-        return finishOk(QStringLiteral("已新建"));
-    }
-    if (op == QLatin1String("group") || op == QLatin1String("ungroup")) {
-        m_document.pushState();
-        const QStringList ids = op == QLatin1String("group")
-                                    ? m_document.groupSelected()
-                                    : QStringList{m_document.ungroupSelected()};
-        if (ids.isEmpty() || ids.first().isEmpty())
-            return {{"ok",false},{"error",op=="group" ? QStringLiteral("请至少选择两个图层") : QStringLiteral("请选择一个组")}};
-        QVariantMap reply = finishOk(op == QLatin1String("group")
-                                         ? QStringLiteral("已编组 %1 个对象").arg(ids.size())
-                                         : QStringLiteral("已取消编组"));
-        reply[QStringLiteral("ids")] = ids;
-        return reply;
-    }
-    if (op == "artboard") {
-        const auto action = request.value("action","list").toString();
-        if (action == "add") addBoard();
-        else if (action == "switch" || action=="delete") {
-            bool validIndex = false;
-            const int index = request.value("index").toInt(&validIndex);
-            if (!validIndex || index<0 || index>=boardCount() || request["index"].toDouble()!=index) return invalid("画板不存在");
-            if (action=="delete") {
-                if (request["confirm"]!=QVariant(true) || request["confirm"].typeId()!=QMetaType::Bool || !deleteBoard(index))
-                    return invalid("删除画板需 confirm:true");
-            } else if (!switchBoard(index)) return invalid("画板不存在");
-        } else if (action != "list" || request.contains("rect")) {
-            return {{"ok",false},{"error",QStringLiteral("使用 action=add 或 action=switch 管理独立画板")}};
-        }
-        return {{"ok",true},{"boardCount",boardCount()},{"activeBoard",activeBoard()}};
     }
     if (op == QLatin1String("help")) {
         QVariantMap categories;

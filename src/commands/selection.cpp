@@ -1,0 +1,51 @@
+#include "qmlapi/backend.h"
+#include <QJsonArray>
+#include <QLineF>
+
+namespace trace {
+QVariantMap Backend::selectionCommand(const QVariantMap &request)
+{
+    const auto invalid=[](QString error){ return QVariantMap{{"ok",false},{"error",error}}; };
+    const QString op = request.value(QStringLiteral("op")).toString();
+
+    const auto action=request.value("action","list").toString();
+    const auto target=request.value("id").toString();
+    const auto fields=request.value("fields").toMap();
+    if (op=="selection") return {{"ok",true},{"selection",selectionInfo()},{"ids",m_document.selection.values()}};
+    if (op=="part") {
+        if (action=="clear") {clearPartSelection();return {{"ok",true}};}
+        if (!target.isEmpty()) {
+            const bool node=request.contains("node");
+            const auto n=request.value(node?"node":"edge",0);
+            bool valid=false;
+            const int index=n.toInt(&valid);
+            if (!valid || index<0 || n.toDouble()!=index || (node && request.contains("edge")) ||
+                !selectPart(target,node?-1:index,node?index:-1)) return invalid("无效的边或节点");
+        }
+        if (request.contains("fields") && !editPart(fields)) return invalid("边或节点参数无效");
+        auto part=partInfo();
+        QVariantList coords;
+        for (const auto &v:part["nodes"].toList()) {
+            const auto p=v.toPointF();
+            coords.append(QVariant(QVariantList{p.x(),p.y()}));
+        }
+        if (!part.contains("id")) return invalid("没有选中的边或节点");
+        part["nodes"]=coords;
+        return {{"ok",true},{"part",part}};
+    }
+    if (op == QLatin1String("select")) {
+        m_partObjectId.clear();
+        m_selectedEdge=m_selectedNode=-1;
+        const QStringList ids = request.value(QStringLiteral("ids")).toStringList();
+        if (request.value(QStringLiteral("clear")).toBool())
+            m_document.clearSelection();
+        if (!ids.isEmpty())
+            m_document.setSelection(ids);
+        else if (request.contains(QStringLiteral("id")))
+            m_document.setSelection({request.value(QStringLiteral("id")).toString()});
+        emit changed();
+        return QVariantMap{{QStringLiteral("ok"), true}};
+    }
+    return invalid("未知操作");
+}
+} // namespace trace

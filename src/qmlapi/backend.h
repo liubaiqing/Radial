@@ -137,6 +137,11 @@ private:
     QString m_partObjectId;
     int m_selectedEdge = -1;
     int m_selectedNode = -1;
+    QVariantMap projectCommand(const QVariantMap &request);
+    QVariantMap layersCommand(const QVariantMap &request);
+    QVariantMap clipboardCommand(const QVariantMap &request);
+    QVariantMap geometryCommand(const QVariantMap &request);
+    QVariantMap selectionCommand(const QVariantMap &request);
     QVariantMap execute(const QVariantMap &request);
     QString insertSelectedItem(Item item);
     QVariantMap applyAdd(const QVariantMap &request, bool snapshot);

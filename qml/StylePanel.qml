@@ -33,11 +33,7 @@ Item {
 
     function commit(fields) {
         if (!info.id) return
-        if (info.count > 1) {
-            const commands = backend.command({op:"list"}).items.filter(item => item.selected)
-                .map(item => Object.assign({op:"update",id:item.id},fields))
-            backend.command({op:"batch",commands:commands})
-        } else backend.command(Object.assign({op:"update",id:info.id},fields))
+        backend.command({op:"selection.update", fields:fields})
         refresh()
     }
 
@@ -271,7 +267,7 @@ Item {
             spacing: 5
             Repeater {
                 model: [["左对齐",{op:"align",axis:"left"}],["居中",{op:"align",axis:"center"}],
-                        ["翻转",{op:"flip"}],["复制",{op:"copy",dx:16,dy:16}]]
+                        ["翻转",{op:"flip"}],["复制",{op:"selection.duplicate"}]]
                 Action {
                     Layout.fillWidth: true
                     text: modelData[0]
