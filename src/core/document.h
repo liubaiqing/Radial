@@ -17,6 +17,7 @@ namespace trace {
 class Document
 {
 public:
+    friend class EditBatch;
     Document();
     QUuid boardId = QUuid::createUuid(); // Runtime identity survives history loads and slot swaps.
 
@@ -94,6 +95,7 @@ public:
     QString lastHint;
 
 private:
+    bool m_staging=false;
     struct LayerGroup {
         QString name, parent;
         bool hidden=false, locked=false, expanded=true;

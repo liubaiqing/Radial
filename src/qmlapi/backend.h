@@ -15,6 +15,7 @@ namespace trace {
 class Backend : public QObject
 {
     Q_OBJECT
+    friend class EditBatch;
     Q_PROPERTY(int itemCount READ itemCount NOTIFY changed)
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY changed)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY changed)
@@ -87,6 +88,9 @@ public:
     PartSelection selectedPart() const;
 
     // 文件与草稿（QML 用 FileDialog 拿 URL，这里负责落盘）
+    bool previewing() const { return m_previewBase.has_value(); }
+    void beginPreview() { if (!m_previewBase) m_previewBase=m_document; }
+    void finishPreview(bool commit);
     Q_INVOKABLE bool dirty() const { return m_saved != projectJson(false); }
     Q_INVOKABLE void addBoard();
     Q_INVOKABLE bool switchBoard(int index);
@@ -165,6 +169,7 @@ private:
     bool m_adjustmentChanged=false;
 
     QJsonObject projectJson(bool includeActive = true) const;
+    std::optional<Document> m_previewBase;
     Document m_document;
     // The active slot is backed by m_document. Inactive slots retain their
     // own selections and undo stacks until the board is opened again.

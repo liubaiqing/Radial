@@ -78,9 +78,7 @@ void BoardItem::cancelPending()
 {
     finishPointDrag(false);
     if (m_dragSnapshotTaken && m_backend) {
-        for (const auto &old : m_original)
-            if (auto *item = m_backend->document().find(old.id)) *item = old;
-        m_backend->touch();
+        m_backend->finishPreview(false);
     }
     m_targetsReady=false;
     m_guideLines.clear();
@@ -507,10 +505,8 @@ void BoardItem::finishPointDrag(bool commit)
     m_pointDragChanged=false;
     if (commit && QLineF(m_pointDragOrigin,m_pointDragLast).length()>1e-7) {
         m_backend->commitPartPreview();
-    } else if (auto *item=m_backend->document().find(m_pointDragOriginal.id)) {
-        *item=m_pointDragOriginal;
-        item->selected=m_backend->document().selection.contains(item->id);
-        m_backend->touch();
+    } else {
+        m_backend->finishPreview(false);
     }
 }
 
@@ -1001,6 +997,7 @@ void BoardItem::mouseMoveEvent(QMouseEvent *event)
         const bool transforming=m_rx || m_ry || m_geometryHandle>=0;
         if (transforming && !m_dragSnapshotTaken)
             document.pushState();
+        if (!m_dragSnapshotTaken) m_backend->beginPreview();
         m_dragSnapshotTaken = true;
         if (transforming) {
             updateTransform(event->modifiers());
@@ -1079,8 +1076,7 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
     m_dragging = false;
     emit draggingChanged();
     if (m_dragSnapshotTaken && m_backend) {
-        m_backend->document().pushState();
-        m_backend->touch();
+        m_backend->finishPreview(true);
         m_dragSnapshotTaken = false;
     }
 

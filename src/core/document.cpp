@@ -660,6 +660,7 @@ void Document::load(const QJsonObject &state)
 
 void Document::pushState()
 {
+    if (m_staging) return;
     const QJsonObject current = state();
     if (m_cursor >= 0 && m_cursor < m_history.size()) {
         // 只有选择变化时不产生新步骤，只刷新当前状态里的选择集

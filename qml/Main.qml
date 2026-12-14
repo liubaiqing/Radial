@@ -166,6 +166,10 @@ Window {
     property bool hasSelection: editor.hasSelection
     property var pendingTextPoint: Qt.point(0, 0)
     property point cursorPos: Qt.point(800, 500)
+    readonly property bool editingActive: boardBusy || pathCount>0 || croppingExport ||
+        preferences.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible ||
+        layersPanel.deleteDialog.visible || (activeFocusItem !== null &&
+        activeFocusItem.cursorPosition !== undefined && !activeFocusItem.readOnly)
     property bool boardBusy: boardItem.dragging
     property string showHint: ""
     property string openPanel: ""

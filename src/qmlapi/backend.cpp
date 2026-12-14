@@ -3,7 +3,7 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include "qmlapi/backend.h"
-#include "commands/registry.h"
+#include "interaction/batch.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -160,7 +160,7 @@ Backend::Backend(QObject *parent)
     m_draftTimer->setSingleShot(true);
     m_draftTimer->setInterval(600);
     connect(m_draftTimer, &QTimer::timeout, this, [this] { if (!flushDraft()) setHint(QStringLiteral("草稿保存失败，请另存工程")); });
-    connect(this,&Backend::changed,this,[this]{if (m_adjustmentBoard<0) workspaceChanged();});
+    connect(this,&Backend::changed,this,[this]{if (!previewing()) workspaceChanged();});
     connect(this, &Backend::changed, this, &Backend::scheduleDraftSave);
 }
 
@@ -181,7 +181,7 @@ QUrl Backend::draftUrl() const
 
 void Backend::scheduleDraftSave()
 {
-    if (m_draftTimer && m_adjustmentBoard<0)
+    if (m_draftTimer && !previewing())
         m_draftTimer->start();
 }
 
@@ -625,9 +625,8 @@ QVariantMap Backend::applyUpdate(const QVariantMap &request)
 
 QVariantMap Backend::command(const QVariantMap &request)
 {
-    const auto op=request.value("op").toString();
-    if (m_adjustmentBoard>=0 && op!="list" && op!="get" && op!="help" && op!="status")
-        finishPropertyAdjustment(true);
+    if (previewing() && !commands::readOnly(request))
+        return {{"ok",false},{"code","USER_BUSY"},{"error","请先结束编辑"}};
     auto reply = execute(commands::normalize(request));
     if (!reply.value("ok").toBool() && reply.contains("error"))
         setHint(reply.value("error").toString());
@@ -678,39 +677,9 @@ QVariantMap Backend::execute(const QVariantMap &request)
         return reply;
     }
     if (op == QLatin1String("batch")) {
-        const QJsonArray commands = QJsonDocument::fromVariant(request.value(QStringLiteral("commands"))).array();
-        if (commands.isEmpty())
-            return QVariantMap{{QStringLiteral("ok"), false},
-                               {QStringLiteral("error"), QStringLiteral("缺少批量命令")}};
-        const Document before = m_document;
-        const PartSelection partBefore{m_partObjectId,m_selectedEdge,m_selectedNode};
-        QVariantList results;
-        int index = 0;
-        for (const QJsonValue &value : commands) {
-            const QVariantMap sub = value.toObject().toVariantMap();
-            const QString action = sub.value("op").toString();
-            const QStringList edits{"stroke","part","rotate","transform","layers","add","update","select","remove","group","ungroup","copy","flip","layer","align","cut","nudge"};
-            const QVariantMap result = edits.contains(action) ? command(sub)
-                : QVariantMap{{"ok",false},{"error",QStringLiteral("批处理只支持图形编辑")}};
-            if (!result.value(QStringLiteral("ok")).toBool()) {
-                m_document = before;
-                m_partObjectId=partBefore.id;
-                m_selectedEdge=partBefore.edge;
-                m_selectedNode=partBefore.node;
-                QVariantMap failure = result;
-                failure[QStringLiteral("index")] = index;
-                emit changed();
-                return failure;
-            }
-            results.append(result);
-            ++index;
-        }
-        const auto after = m_document.state();
-        m_document = before;
-        m_document.load(after);
-        auto response=finishOk(QStringLiteral("已应用 %1 条编辑").arg(commands.size()));
-        response["results"]=results;
-        return response;
+        EditBatch batch(*this,request.value("commands").toList());
+        while (!batch.step()) {}
+        return batch.commit(*this);
     }
 
     if (op == QLatin1String("add")) {
@@ -1040,9 +1009,10 @@ bool Backend::beginPropertyAdjustment()
     for (const auto &item:m_document.items)
         if (item.selected) m_adjustmentOriginals.append(item);
     m_adjustmentPart={m_partObjectId,m_selectedEdge,m_selectedNode};
+    beginPreview();
     m_adjustmentBoard=m_activeBoard;
     m_adjustmentChanged=false;
-    if (m_draftTimer) m_draftTimer->stop();
+
     return true;
 }
 
@@ -1096,34 +1066,42 @@ void Backend::finishPropertyAdjustment(bool commit)
 {
     const bool sameBoard=m_adjustmentBoard==m_activeBoard;
     m_adjustmentBoard=-1;
-    const auto originals=std::exchange(m_adjustmentOriginals,{});
+    m_adjustmentOriginals.clear();
     const bool changedDuringAdjustment=std::exchange(m_adjustmentChanged,false);
     if (!sameBoard) return;
-    if (!changedDuringAdjustment) { scheduleDraftSave(); return; }
+    if (!commit) {
+        m_partObjectId=m_adjustmentPart.id;
+        m_selectedEdge=m_adjustmentPart.edge;
+        m_selectedNode=m_adjustmentPart.node;
+    }
+    finishPreview(commit && changedDuringAdjustment);
+}
+
+void Backend::finishPreview(bool commit)
+{
+    if (!m_previewBase) return;
     if (commit) {
+        m_previewBase.reset();
         finishOk({});
-        return;
+    } else {
+        m_document=std::move(*m_previewBase);
+        emit changed(); // visual rollback only
+        m_previewBase.reset();
     }
-    for (const auto &original:originals) {
-        if (auto *item=m_document.find(original.id)) {
-            *item=original;
-            item->selected=m_document.selection.contains(original.id);
-        }
-    }
-    m_partObjectId=m_adjustmentPart.id;
-    m_selectedEdge=m_adjustmentPart.edge;
-    m_selectedNode=m_adjustmentPart.node;
-    emit changed();
 }
 
 bool Backend::previewPart(const QVariantMap &fields)
 {
-    return applyPart(fields,false);
+    const bool started=!previewing();
+    beginPreview();
+    if (applyPart(fields,false)) return true;
+    if (started) m_previewBase.reset();
+    return false;
 }
 
 void Backend::commitPartPreview()
 {
-    finishOk({});
+    finishPreview(true);
 }
 
 bool Backend::applyPart(const QVariantMap &fields, bool record)
@@ -1447,7 +1425,7 @@ QJsonObject Backend::projectJson(bool includeActive) const
 {
     QJsonArray boards;
     for (int index=0;index<m_boards.size();++index)
-        boards.append((index==m_activeBoard?m_document:m_boards.at(index)).toJson(false));
+        boards.append((index==m_activeBoard?(previewing()?*m_previewBase:m_document):m_boards.at(index)).toJson(false));
     QJsonObject project{{"version",3},{"boards",boards}};
     if (!m_customName.isEmpty()) project["name"]=m_customName;
     if (includeActive) project["activeBoard"]=m_activeBoard;

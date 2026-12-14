@@ -2,12 +2,14 @@
 
 #include <QLocalServer>
 #include <QObject>
+#include <memory>
 
 class QQuickWindow;
 
 namespace trace {
 
 class Backend;
+class EditBatch;
 
 // 命名管道命令行服务：AI / 脚本与界面走同一套 command 分发
 class CliServer : public QObject
@@ -15,12 +17,20 @@ class CliServer : public QObject
     Q_OBJECT
 public:
     explicit CliServer(Backend *backend, QObject *parent = nullptr);
-    void setWindow(QQuickWindow *window) { m_window=window; }
+    void setWindow(QQuickWindow *window);
     bool listen(const QString &name);
     QString errorString() const { return m_server.errorString(); }
     QString name() const { return m_server.serverName(); }
 
 private:
+    bool eventFilter(QObject *,QEvent *) override;
+    bool interacting() const;
+    bool busy() const;
+    bool m_external=false;
+    bool m_aiEditing=false;
+    QVariantMap check(QVariantMap &request) const;
+    void reply(QLocalSocket *socket,QVariantMap result);
+    void advance(QLocalSocket *socket,std::shared_ptr<EditBatch> batch);
     void handle(QLocalSocket *socket);
 
     QVariantMap dispatch(QVariantMap request);

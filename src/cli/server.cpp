@@ -1,5 +1,7 @@
 #include "cli/server.h"
-#include "commands/registry.h"
+#include "interaction/batch.h"
+#include <QScopedValueRollback>
+#include <QGuiApplication>
 
 #include <QDebug>
 #include <QQuickWindow>
@@ -37,10 +39,46 @@ bool CliServer::listen(const QString &name)
     return m_server.listen(name);
 }
 
-QVariantMap CliServer::dispatch(QVariantMap request)
+void CliServer::setWindow(QQuickWindow *window)
 {
-    auto fail=[](QString message) { return QVariantMap{{"ok",false},{"error",message}}; };
-    request=commands::normalize(request);
+    m_window=window;
+    window->installEventFilter(this);
+    connect(window,&QObject::destroyed,this,[this]{ m_window=nullptr; });
+}
+
+bool CliServer::eventFilter(QObject *watched,QEvent *event)
+{
+    if (!m_external && watched==m_window) {
+        switch (event->type()) {
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonDblClick:
+        case QEvent::TouchBegin:
+        case QEvent::TabletPress:
+        case QEvent::InputMethod:
+        case QEvent::KeyPress:
+        case QEvent::Wheel:
+            m_aiEditing=false;
+            break;
+        default: break;
+        }
+    }
+    return false;
+}
+
+bool CliServer::interacting() const
+{
+    return m_backend->previewing() || (m_window && m_window->property("editingActive").toBool());
+}
+
+bool CliServer::busy() const
+{
+    return QGuiApplication::modalWindow() || (!m_aiEditing && interacting());
+}
+
+QVariantMap CliServer::check(QVariantMap &request) const
+{
+    if (!commands::readOnly(request) && busy())
+        return {{"ok",false},{"code","USER_BUSY"},{"error","用户正在编辑，请重新读取状态"}};
     const auto identity=m_backend->identity();
     for (const auto &key: {"sessionId","projectId","boardId","revision"}) {
         QString suffix=key;
@@ -50,6 +88,12 @@ QVariantMap CliServer::dispatch(QVariantMap request)
             QJsonValue::fromVariant(request.take(expected))!=QJsonValue::fromVariant(identity[key]))
             return {{"ok",false},{"code","STATE_CONFLICT"},{"error","工作区状态已发生变化"}};
     }
+    return {};
+}
+
+QVariantMap CliServer::dispatch(QVariantMap request)
+{
+    auto fail=[](QString message) { return QVariantMap{{"ok",false},{"error",message}}; };
     const auto op=request["op"].toString();
     const auto action=request.value("action").toString();
     if (!m_window) return fail("工作区还未就绪");
@@ -145,28 +189,59 @@ QVariantMap CliServer::dispatch(QVariantMap request)
     return m_backend->command(request);
 }
 
+void CliServer::reply(QLocalSocket *socket,QVariantMap result)
+{
+    result.insert(m_backend->identity());
+    result["busy"]=busy();
+    result["previewActive"]=interacting();
+    socket->write(QJsonDocument(QJsonObject::fromVariantMap(result)).toJson(QJsonDocument::Compact)+'\n');
+    socket->flush();
+    socket->setProperty("processing",false);
+    if (socket->canReadLine()) QTimer::singleShot(0,socket,[this,socket]{handle(socket);});
+}
+
+void CliServer::advance(QLocalSocket *socket,std::shared_ptr<EditBatch> batch)
+{
+    if (socket->state()!=QLocalSocket::ConnectedState) return;
+    if (busy()) return reply(socket,{{"ok",false},{"code","USER_BUSY"},{"error","用户正在编辑"}});
+    if (!batch->current(*m_backend))
+        return reply(socket,{{"ok",false},{"code","STATE_CONFLICT"},{"error","工作区已改变"}});
+    if (batch->step()) {
+        if (socket->state()==QLocalSocket::ConnectedState) reply(socket,batch->commit(*m_backend));
+        return;
+    }
+    QTimer::singleShot(0,socket,[this,socket,batch]{ advance(socket,batch); });
+}
+
 void CliServer::handle(QLocalSocket *socket)
 {
-    while (socket->canReadLine()) {
-        const QByteArray line = socket->readLine().trimmed();
-        if (line.isEmpty())
-            continue;
-        QJsonParseError error{};
-        const QJsonDocument document = QJsonDocument::fromJson(line, &error);
-        QVariantMap result;
-        if (document.isObject()) {
-            result = dispatch(document.object().toVariantMap());
-        } else {
-            result = QVariantMap{{QStringLiteral("ok"), false},
-                                 {QStringLiteral("error"), QStringLiteral("命令不是合法 JSON：%1").arg(error.errorString())}};
-        }
-        result.insert(m_backend->identity());
-        const QJsonDocument reply(QJsonObject::fromVariantMap(result));
-        socket->write(reply.toJson(QJsonDocument::Compact) + '\n');
-        socket->flush();
+    if (socket->property("processing").toBool()) return;
+    if (!socket->canReadLine()) {
+        if (socket->bytesAvailable()>=16*1024*1024) socket->abort();
+        return;
     }
-    if (socket->bytesAvailable() >= 16 * 1024 * 1024)
-        socket->abort();
+    socket->setProperty("processing",true);
+    const auto line=socket->readLine().trimmed();
+    if (line.isEmpty()) {
+        socket->setProperty("processing",false);
+        QTimer::singleShot(0,socket,[this,socket]{handle(socket);});
+        return;
+    }
+    const auto document=QJsonDocument::fromJson(line);
+    if (!document.isObject()) return reply(socket,{{"ok",false},{"error","命令不是合法 JSON 对象"}});
+    auto request=commands::normalize(document.object().toVariantMap());
+    auto rejection=check(request);
+    if (!rejection.isEmpty()) return reply(socket,rejection);
+    if (request.value("op")=="batch") {
+        if (m_backend->previewing()) return reply(socket,{{"ok",false},{"code","USER_BUSY"},{"error","编辑未结束"}});
+        return advance(socket,std::make_shared<EditBatch>(*m_backend,request.value("commands").toList()));
+    }
+    const bool before=interacting();
+    QScopedValueRollback<bool> external(m_external,true);
+    auto result=dispatch(request);
+    if (!interacting()) m_aiEditing=false;
+    else if (!before && result.value("ok").toBool() && !commands::readOnly(request)) m_aiEditing=true;
+    reply(socket,result);
 }
 
 } // namespace trace
