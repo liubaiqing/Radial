@@ -17,6 +17,7 @@
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QElapsedTimer>
 #include <QJsonObject>
 #include <QDebug>
 #include <QFile>
@@ -169,7 +170,16 @@ int main(int argc, char *argv[])
     if (engine.rootObjects().isEmpty())
         return 1;
 
-    cliServer.setWindow(qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()));
+    auto *workspaceWindow = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    cliServer.setWindow(workspaceWindow);
+    if (qEnvironmentVariableIsSet("TRACE_FRAME_TIMES")) {
+        auto timer = std::make_shared<QElapsedTimer>();
+        QObject::connect(workspaceWindow,&QQuickWindow::beforeSynchronizing,workspaceWindow,
+                         [timer]{ timer->start(); },Qt::DirectConnection);
+        QObject::connect(workspaceWindow,&QQuickWindow::frameSwapped,workspaceWindow,[timer]{
+            if (timer->isValid()) qInfo("frame_us %lld",timer->nsecsElapsed()/1000);
+        },Qt::DirectConnection);
+    }
     if (!demoRing.isEmpty()) {
         QMetaObject::invokeMethod(engine.rootObjects().constFirst(), "openDemoRing",
                                   Q_ARG(QVariant, demoRing), Q_ARG(QVariant, QVariant()),
