@@ -136,7 +136,7 @@ TraceDialog {
                     Label { Layout.fillWidth: true; text: "长按判定（毫秒）" }
                     NumberField {
                         fieldLabel: "长按判定（毫秒）"
-                        from: 120; to: 800; stepSize: 20
+                        from: SettingsSchema.ranges.hold[0]; to: SettingsSchema.ranges.hold[1]; stepSize: 20
                         value: dialog.settings.hold
                         onValueModified: dialog.settings.hold = value
                         onScrubValue: value => dialog.settings.hold = value
@@ -147,7 +147,7 @@ TraceDialog {
                     Label { Layout.fillWidth: true; text: "连点间隔（毫秒）" }
                     NumberField {
                         fieldLabel: "连点间隔（毫秒）"
-                        from: 160; to: 900; stepSize: 20
+                        from: SettingsSchema.ranges.gap[0]; to: SettingsSchema.ranges.gap[1]; stepSize: 20
                         value: dialog.settings.gap
                         onValueModified: dialog.settings.gap = value
                         onScrubValue: value => dialog.settings.gap = value
@@ -217,7 +217,7 @@ TraceDialog {
                         Accessible.name: "默认格式"
                         model: [{text:"SVG",value:"svg"},{text:"PDF",value:"pdf"},
                                 {text:"PNG",value:"png"},{text:"JPG",value:"jpg"}]
-                        currentIndex: Math.max(0,["svg","pdf","png","jpg"].indexOf(dialog.settings.exportFormat))
+                        currentIndex: Math.max(0,SettingsSchema.choices.exportFormat.indexOf(dialog.settings.exportFormat))
                         onActivated: dialog.settings.exportFormat = currentValue
                     }
                 }
@@ -226,8 +226,8 @@ TraceDialog {
                     Label { Layout.preferredWidth: 102; text: "位图分辨率" }
                     Choice {
                         Accessible.name: "位图分辨率"
-                        model: [{text:"96 DPI",value:96},{text:"192 DPI",value:192},{text:"300 DPI",value:300}]
-                        currentIndex: Math.max(0,[96,192,300].indexOf(dialog.settings.exportDpi))
+                        model: SettingsSchema.choices.exportDpi.map(v=>({text:v+" DPI",value:v}))
+                        currentIndex: Math.max(0,SettingsSchema.choices.exportDpi.indexOf(dialog.settings.exportDpi))
                         onActivated: dialog.settings.exportDpi = currentValue
                     }
                 }
@@ -380,7 +380,7 @@ TraceDialog {
                     Label { Layout.fillWidth: true; text: "吸附容差（屏幕 px）" }
                     NumberField {
                         fieldLabel: "吸附容差（屏幕 px）"
-                        from: 1; to: 24; stepSize: 1
+                        from: SettingsSchema.ranges.snapTolerance[0]; to: SettingsSchema.ranges.snapTolerance[1]; stepSize: 1
                         value: dialog.settings.snapTolerance
                         onValueModified: dialog.settings.snapTolerance = value
                         onScrubValue: value => dialog.settings.snapTolerance = value
@@ -390,7 +390,7 @@ TraceDialog {
                     Label { Layout.fillWidth: true; text: "网格间距（画布 px）" }
                     NumberField {
                         fieldLabel: "网格间距（画布 px）"
-                        from: 1; to: 256; stepSize: 1
+                        from: SettingsSchema.ranges.gridStep[0]; to: SettingsSchema.ranges.gridStep[1]; stepSize: 1
                         value: dialog.settings.gridStep
                         onValueModified: dialog.settings.gridStep = value
                         onScrubValue: value => dialog.settings.gridStep = value

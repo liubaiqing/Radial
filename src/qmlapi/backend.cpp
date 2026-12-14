@@ -160,6 +160,7 @@ Backend::Backend(QObject *parent)
     m_draftTimer->setSingleShot(true);
     m_draftTimer->setInterval(600);
     connect(m_draftTimer, &QTimer::timeout, this, [this] { if (!flushDraft()) setHint(QStringLiteral("草稿保存失败，请另存工程")); });
+    connect(this,&Backend::changed,this,[this]{if (m_adjustmentBoard<0) workspaceChanged();});
     connect(this, &Backend::changed, this, &Backend::scheduleDraftSave);
 }
 
@@ -1498,6 +1499,7 @@ bool Backend::openFrom(const QString &path)
     m_customName=obj.value("name").toString().trimmed();
     m_documentName=m_customName.isEmpty() ? (path==draftPath() ? QStringLiteral("未命名工程") : QFileInfo(path).completeBaseName()) : m_customName;
     emit documentMetaChanged();
+    projectId=QUuid::createUuid();
     m_boards = std::move(loaded);
     m_activeBoard = active;
     m_document = Document{};

@@ -33,6 +33,16 @@ class Backend : public QObject
 
 public:
     explicit Backend(QObject *parent = nullptr);
+    const QUuid sessionId=QUuid::createUuid();
+    QUuid projectId=QUuid::createUuid();
+    quint64 revision=0;
+    Q_INVOKABLE void workspaceChanged() { ++revision; }
+    QVariantMap identity() const {
+        return {{"sessionId",sessionId.toString(QUuid::WithoutBraces)},
+                {"projectId",projectId.toString(QUuid::WithoutBraces)},
+                {"boardId",m_document.boardId.toString(QUuid::WithoutBraces)},
+                {"revision",revision}};
+    }
 
     static void applyDefaultStyle(Item &item);
     void addDrawnItem(Item item);

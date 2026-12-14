@@ -1,4 +1,5 @@
 #include "cli/server.h"
+#include "commands/registry.h"
 
 #include <QDebug>
 #include <QQuickWindow>
@@ -39,6 +40,16 @@ bool CliServer::listen(const QString &name)
 QVariantMap CliServer::dispatch(QVariantMap request)
 {
     auto fail=[](QString message) { return QVariantMap{{"ok",false},{"error",message}}; };
+    request=commands::normalize(request);
+    const auto identity=m_backend->identity();
+    for (const auto &key: {"sessionId","projectId","boardId","revision"}) {
+        QString suffix=key;
+        suffix[0]=suffix[0].toUpper();
+        const auto expected="expected"+suffix;
+        if (request.contains(expected) &&
+            QJsonValue::fromVariant(request.take(expected))!=QJsonValue::fromVariant(identity[key]))
+            return {{"ok",false},{"code","STATE_CONFLICT"},{"error","工作区状态已发生变化"}};
+    }
     const auto op=request["op"].toString();
     const auto action=request.value("action").toString();
     if (!m_window) return fail("工作区还未就绪");
@@ -125,7 +136,8 @@ QVariantMap CliServer::dispatch(QVariantMap request)
             request["modifiers"]=int(seq[0].keyboardModifiers());
         }
         QVariant result;
-        if (!QMetaObject::invokeMethod(m_window,"cliWorkspace",Q_RETURN_ARG(QVariant,result),
+        auto *workspace=m_window->property("commandWorkspace").value<QObject*>();
+        if (!workspace || !QMetaObject::invokeMethod(workspace,"dispatch",Q_RETURN_ARG(QVariant,result),
                                       Q_ARG(QVariant,QVariant(request))) || !result.toMap().contains("ok"))
             return fail("工作区操作失败");
         return result.toMap();
@@ -148,6 +160,7 @@ void CliServer::handle(QLocalSocket *socket)
             result = QVariantMap{{QStringLiteral("ok"), false},
                                  {QStringLiteral("error"), QStringLiteral("命令不是合法 JSON：%1").arg(error.errorString())}};
         }
+        result.insert(m_backend->identity());
         const QJsonDocument reply(QJsonObject::fromVariantMap(result));
         socket->write(reply.toJson(QJsonDocument::Compact) + '\n');
         socket->flush();

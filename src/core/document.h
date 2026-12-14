@@ -8,6 +8,7 @@
 #include <QSet>
 #include <QString>
 #include <QVector>
+#include <QUuid>
 
 #include "core/item.h"
 
@@ -17,6 +18,7 @@ class Document
 {
 public:
     Document();
+    QUuid boardId = QUuid::createUuid(); // Runtime identity survives history loads and slot swaps.
 
     QVector<Item> items;
     QSet<QString> selection;
