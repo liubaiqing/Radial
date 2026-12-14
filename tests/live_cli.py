@@ -62,6 +62,8 @@ def main():
             assert len(names) == len(set(names)), "元件名重复"
             print(f"help: {len(names)} 个母版 / {len(catalog)} 个分类 / {len(info['common'])} 个常用")
 
+            from architecture_cli import verify
+            verify(need,command,base)
             need("new")
             def title_edit(text, end):
                 controls = need("ui", action="inspect")["controls"]

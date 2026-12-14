@@ -50,7 +50,11 @@ TraceMenu {
         );
     }
 
+    required property var guardPaths
     function requestChange(action) {
+        guardPaths(() => changeAfterPaths(action))
+    }
+    function changeAfterPaths(action) {
         if (backend.dirty()) {
             changePrompt.pending = action;
             changePrompt.open();
@@ -88,6 +92,9 @@ TraceMenu {
     }
 
     function save(asNew, continuation) {
+        guardPaths(() => saveAfterPaths(asNew,continuation))
+    }
+    function saveAfterPaths(asNew, continuation) {
         const current = backend.projectFileInfo(backend.currentFile());
         if (!asNew && current.url) {
             write(current.url, continuation);

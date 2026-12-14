@@ -29,6 +29,10 @@ void BoardItem::setBackend(Backend *backend)
     m_backend = backend;
     m_renderBounds.clear();
     if (m_backend) {
+        connect(m_backend,&Backend::pathsResolved,this,[this]{
+            cancelPending();
+            emit drawingFinished();
+        });
         connect(m_backend,&Backend::changed,this,[this] {
             if (!dragging()) m_targetsReady=false;
             m_renderBounds.clear();
@@ -74,6 +78,25 @@ void BoardItem::setPendingSymbol(const QString &symbol)
     update();
 }
 
+void BoardItem::suspendPath()
+{
+    // Released anchors have already been stored under the outgoing board ID.
+    m_pending.clear();
+    cancelPending();
+}
+
+void BoardItem::restorePath()
+{
+    const auto path=m_backend->activePath();
+    if (path.anchors.isEmpty()) return;
+    emit resumeTool(path.tool);
+    m_handles=path.handles;
+    m_pending=path.anchors;
+    m_pointerOnBoard=false;
+    emit pendingPathChanged(m_pending.size());
+    update();
+}
+
 void BoardItem::cancelPending()
 {
     finishPointDrag(false);
@@ -85,6 +108,7 @@ void BoardItem::cancelPending()
     m_guideLabels.clear();
     m_original.clear();
     m_dragSnapshotTaken = m_marquee = false;
+    if (m_backend && !m_pending.isEmpty()) m_backend->recordPath({});
     m_pending.clear();
     m_handles.clear();
     m_dragging = false;
@@ -152,16 +176,7 @@ QPolygonF BoardItem::pointsThrough(QPointF end, bool dragging) const
 
 std::optional<Item> BoardItem::pathItem(const QPolygonF &points) const
 {
-    if (m_tool != "pen") return Backend::curveItem(m_tool,points,m_handles);
-    if (points.size()<2) return std::nullopt;
-
-    Item item;
-    item.pos = points.first();
-    item.points.reserve(points.size());
-    for (const auto &point : points)
-        item.points.append(point-item.pos);
-    Backend::applyDefaultStyle(item);
-    return item;
+    return PathSession{m_tool,points,m_handles}.geometry();
 }
 
 std::optional<Item> BoardItem::dragItem(QPointF end) const
@@ -1091,6 +1106,7 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
             if (m_tool == "cubic" && points.size()>m_pending.size())
                 m_handles.append(swept ? end-m_press : QPointF());
             m_pending = std::move(points);
+            m_backend->recordPath({m_tool,QPolygonF(m_pending),m_handles});
             emit pendingPathChanged(m_pending.size());
         }
         m_moved = false;

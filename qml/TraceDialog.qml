@@ -11,6 +11,7 @@ C.Dialog {
     padding: Theme.dialogPadding
     spacing: 0
     property string confirmText: "完成"
+    property string cancelText: "取消"
     property bool cancellable: false
     property bool destructive: false
     property string alternateText: ""
@@ -35,7 +36,7 @@ C.Dialog {
             spacing: 8
             Repeater {
                 model: {
-                    const buttons = dialog.cancellable ? ["取消"] : [];
+                    const buttons = dialog.cancellable ? [dialog.cancelText] : [];
                     if (dialog.alternateText) buttons.push(dialog.alternateText);
                     buttons.push(dialog.confirmText);
                     return buttons;

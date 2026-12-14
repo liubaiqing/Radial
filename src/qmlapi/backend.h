@@ -9,6 +9,7 @@
 #include <QVariantMap>
 
 #include "core/document.h"
+#include "tools/pathsession.h"
 
 namespace trace {
 
@@ -47,6 +48,18 @@ public:
 
     static void applyDefaultStyle(Item &item);
     void addDrawnItem(Item item);
+    QUuid boardKey(int i) const { return i==m_activeBoard ? m_document.boardId : m_boards.at(i).boardId; }
+    Q_INVOKABLE QStringList pendingPaths() const;
+    Q_INVOKABLE bool resolvePaths(bool complete);
+    Q_INVOKABLE bool pendingOnBoard(int i) const {
+        return i>=0 && i<boardCount() && m_sessions.contains(boardKey(i));
+    }
+    PathSession activePath() const { return m_sessions.value(m_document.boardId); }
+    void recordPath(PathSession path) {
+        if (path.anchors.isEmpty()) m_sessions.remove(m_document.boardId);
+        else m_sessions.insert(m_document.boardId,std::move(path));
+    }
+    Q_SIGNAL void pathsResolved();
 
     Document &document() { return m_document; }
     const Document &document() const { return m_document; }
@@ -148,6 +161,7 @@ signals:
     void hintChanged();
 
 private:
+    ToolSessions m_sessions;
     QString m_partObjectId;
     int m_selectedEdge = -1;
     int m_selectedNode = -1;

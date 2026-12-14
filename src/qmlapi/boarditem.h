@@ -56,6 +56,9 @@ public:
     void setSnapEnabled(bool enabled);
 
     Q_INVOKABLE QPointF toScene(const QPointF &local) const;
+    Q_SIGNAL void resumeTool(QString toolName);
+    Q_INVOKABLE void suspendPath();
+    Q_INVOKABLE void restorePath();
     Q_INVOKABLE void cancelPending();
     Q_INVOKABLE void finishPendingPath();
     Q_INVOKABLE void setEndpointShift(bool held);

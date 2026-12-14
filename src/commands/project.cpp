@@ -77,6 +77,7 @@ QVariantMap Backend::projectCommand(const QVariantMap &request)
     if (op == QLatin1String("new")) {
         emit documentReplaced();
         m_document = Document();
+        m_sessions.clear();
         projectId=QUuid::createUuid();
         m_boards = {Document{}};
         m_activeBoard = 0;

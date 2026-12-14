@@ -79,6 +79,13 @@ QVariantMap CliServer::check(QVariantMap &request) const
 {
     if (!commands::readOnly(request) && busy())
         return {{"ok",false},{"code","USER_BUSY"},{"error","用户正在编辑，请重新读取状态"}};
+    const auto op=request.value("op").toString();
+    const auto action=request.value("action").toString();
+    const bool replace=op=="open" || op=="new" || op=="save" ||
+        (op=="project" && (action=="example" || action=="delete"));
+    if ((replace && !m_backend->pendingPaths().isEmpty()) ||
+        (op=="artboard" && action=="delete" && m_backend->pendingOnBoard(request.value("index",-1).toInt())))
+        return {{"ok",false},{"code","USER_BUSY"},{"error","存在未完成路径，请先处理"}};
     const auto identity=m_backend->identity();
     for (const auto &key: {"sessionId","projectId","boardId","revision"}) {
         QString suffix=key;

@@ -112,7 +112,19 @@ Window {
         shortcutSource: workspace
         onClosed: root.forceActiveFocus()
     }
+    function guardPaths(next) {
+        const paths = editor.pendingPaths()
+        if (!paths.length) { next(); return }
+        pendingPrompt.entries = paths
+        pendingPrompt.nextAction = next
+        pendingPrompt.open()
+    }
     onClosing: function(close) {
+        if (editor.pendingPaths().length) {
+            close.accepted = false
+            guardPaths(() => window.close())
+            return
+        }
         if (editor.dirty() && !editor.flushDraft()) {
             close.accepted = false
             showHint = "草稿保存失败，请先另存工程"
@@ -130,7 +142,7 @@ Window {
         function onDocumentReplaced() {
             deletePrompt.close()
             objectMenu.close()
-            boardItem.cancelPending()
+            boardItem.suspendPath()
             layersPanel.resetInteraction()
             editor.clearPartSelection()
             window.croppingExport = false
@@ -140,6 +152,7 @@ Window {
             window.currentTool = "select"
         }
         function onBoardsChanged() {
+            boardItem.restorePath()
             if (deletePrompt.boardIndex >= 0) deletePrompt.close()
             objectMenu.close()
             layersPanel.resetInteraction()
@@ -167,7 +180,7 @@ Window {
     property var pendingTextPoint: Qt.point(0, 0)
     property point cursorPos: Qt.point(800, 500)
     readonly property bool editingActive: boardBusy || pathCount>0 || croppingExport ||
-        preferences.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible ||
+        pendingPrompt.visible || preferences.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible ||
         layersPanel.deleteDialog.visible || (activeFocusItem !== null &&
         activeFocusItem.cursorPosition !== undefined && !activeFocusItem.readOnly)
     property bool boardBusy: boardItem.dragging
@@ -598,7 +611,7 @@ Window {
                 event.accepted=true
                 return
             }
-            if (preferences.visible || objectMenu.visible || fileMenu.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible || boardNavigation.menuOpen || layersPanel.menuOpen || (window.activeFocusItem && window.activeFocusItem.cursorPosition !== undefined && k !== Qt.Key_Escape)) return
+            if (pendingPrompt.visible || preferences.visible || objectMenu.visible || fileMenu.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible || boardNavigation.menuOpen || layersPanel.menuOpen || (window.activeFocusItem && window.activeFocusItem.cursorPosition !== undefined && k !== Qt.Key_Escape)) return
             const shift = event.modifiers & Qt.ShiftModifier
             const combo = rkey.shortcutCombination(k, event.modifiers)
             if (!window.boardBusy && !ringHost.curveMenu && (!ringHost.opened || ringHost.pinned)) {
@@ -746,7 +759,7 @@ Window {
                 window.heldModifiers = held ? window.heldModifiers | modifier : window.heldModifiers & ~modifier
             }
             function onPressed() {
-                if (preferences.visible || objectMenu.visible || fileMenu.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible || boardNavigation.menuOpen || layersPanel.menuOpen || (!ringHost.pinned &&
+                if (pendingPrompt.visible || preferences.visible || objectMenu.visible || fileMenu.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible || boardNavigation.menuOpen || layersPanel.menuOpen || (!ringHost.pinned &&
                         (strokePopup.visible || lineColor.visible || window.openPanel || window.croppingExport))) return
                 ringHost.moveTo(window.cursorPos);
                 ringHost.beginPress();
@@ -766,6 +779,38 @@ Window {
         }
 
         TraceDialog {
+            id: pendingPrompt
+            objectName: "pendingPathsDialog"
+            property var entries: []
+            property var nextAction
+            title: "存在未完成的绘制"
+            cancellable: true
+            cancelText: "返回编辑"
+            alternateText: "放弃未完成"
+            confirmText: "完成绘制"
+            contentItem: ListView {
+                implicitHeight: Math.min(260, contentHeight+16)
+                clip: true
+                model: pendingPrompt.entries
+                delegate: Text {
+                    required property string modelData
+                    text: modelData
+                    height: 32
+                    color: Theme.ink
+                    font.family: Theme.sans
+                    font.pixelSize: Theme.labelSize
+                }
+            }
+            onAccepted: if (editor.resolvePaths(true)) Qt.callLater(nextAction)
+            onAlternateRequested: {
+                close()
+                editor.resolvePaths(false)
+                Qt.callLater(nextAction)
+            }
+            onClosed: root.forceActiveFocus()
+        }
+
+        TraceDialog {
             id: deletePrompt
             objectName: "deletePrompt"
             property int boardIndex: -1
@@ -779,9 +824,11 @@ Window {
                 text: {
                     if (deletePrompt.boardIndex >= 0)
                         return "删除「" + deletePrompt.targetName + "」及其中的所有内容。" +
+                               (editor.pendingOnBoard(deletePrompt.boardIndex) ? "未完成的路径也会丢失。" : "") +
                                (editor.boardCount === 1 ? "工程会保留一张空白画板。" : "")
                     const path = deletePrompt.projectFile.toString()
                     return "删除「" + deletePrompt.targetName + "」及其所有画板。" +
+                           (editor.pendingPaths().length ? "未完成的路径也会丢失。" : "") +
                            (path ? "已保存的工程文件会移入系统回收站，未保存的修改会丢失。"
                                  : "当前未保存的内容将被丢弃。")
                 }
@@ -890,6 +937,7 @@ Window {
                     window.openPanel = "text";
                     window.currentTool = "select";
                 }
+                onResumeTool: toolName => window.currentTool = toolName
                 onPendingPathChanged: count => window.pathCount = count
                 onDrawingFinished: window.currentTool = "select"
             }
@@ -1203,6 +1251,7 @@ Window {
 
         FileMenu {
             id: fileMenu
+            guardPaths: window.guardPaths
             parent: root
             backend: editor
             settings: prefs

@@ -1371,6 +1371,57 @@ void Backend::redo()
     command(QVariantMap{{QStringLiteral("op"), QStringLiteral("redo")}});
 }
 
+std::optional<Item> PathSession::geometry() const
+{
+    const auto &points=anchors;
+    if (tool != "pen") return Backend::curveItem(tool,points,handles);
+    if (points.size()<2) return std::nullopt;
+
+    Item item;
+    item.pos = points.first();
+    item.points.reserve(points.size());
+    for (const auto &point : points)
+        item.points.append(point-item.pos);
+    Backend::applyDefaultStyle(item);
+    return item;
+}
+
+QStringList Backend::pendingPaths() const
+{
+    QStringList result;
+    for (int i=0;i<boardCount();++i)
+        if (pendingOnBoard(i)) result.append(m_sessions.value(boardKey(i)).description(i));
+    return result;
+}
+
+bool Backend::resolvePaths(bool complete)
+{
+    QVector<QPair<int,Item>> ready;
+    if (complete) {
+        for (int i=0;i<boardCount();++i) {
+            if (!pendingOnBoard(i)) continue;
+            const auto path=m_sessions.value(boardKey(i));
+            auto item=path.geometry();
+            if (!item || ((path.tool=="curve" || path.tool=="arc") && path.anchors.size()%2==0)) {
+                setHint(QStringLiteral("画板 %1 的路径尚未完整，请继续绘制").arg(i+1));
+                return false;
+            }
+            ready.append({i,std::move(*item)});
+        }
+    }
+    m_sessions.clear();
+    emit pathsResolved();
+    for (auto &[index,item]:ready) {
+        auto &doc=index==m_activeBoard?m_document:m_boards[index];
+        const auto id=doc.add(std::move(item)).id;
+        doc.setSelection({id});
+        doc.refreshZ();
+        doc.pushState();
+    }
+    if (!ready.isEmpty()) emit changed();
+    return true;
+}
+
 void Backend::addBoard()
 {
     m_boards.append(Document{});
@@ -1399,6 +1450,7 @@ bool Backend::deleteBoard(int index)
         return false;
     finishPropertyAdjustment(false);
 
+    m_sessions.remove(boardKey(index));
     if (index == m_activeBoard) {
         emit documentReplaced();
         if (m_boards.size() == 1) {
@@ -1477,6 +1529,7 @@ bool Backend::openFrom(const QString &path)
     m_customName=obj.value("name").toString().trimmed();
     m_documentName=m_customName.isEmpty() ? (path==draftPath() ? QStringLiteral("未命名工程") : QFileInfo(path).completeBaseName()) : m_customName;
     emit documentMetaChanged();
+    m_sessions.clear();
     projectId=QUuid::createUuid();
     m_boards = std::move(loaded);
     m_activeBoard = active;
