@@ -1,5 +1,17 @@
 # 03 · CLI 协议手册
 
+## 工作区安全与兼容
+
+桌面和自动化共用活动工程。客户端先读 info，保存 sessionId、projectId、boardId 和 revision，再把对应 expectedSessionId、expectedProjectId、expectedBoardId、expectedRevision 作为写请求的顶层字段。字段均可选。版本只比较是否一致，不能由撤销步数推算。示例中的身份须替换为上一步实际值。
+
+```json
+{"op":"selection.duplicate","expectedBoardId":"<boardId>","expectedRevision":128}
+```
+
+USER_BUSY 表示当前操作受到保护，STATE_CONFLICT 表示工作区已变化。停止写入，重新读取状态和目标再决定下一步。请求不会在服务端自动重放。busy 表示交互占用，previewActive 表示存在活动交互，读取到的显示值可能为预览。存在暂停的未完成路径时，保存、替换工程或删除对应画板也可能被拒绝。遇到客户端超时先查询结果，避免重复创建。
+
+selection.duplicate 与 copy 均创建副本，clipboard.copy 与 clipCopy 写入进程内剪贴板。project.new、project.open、project.save、board.create、board.activate、board.delete、tool.curve.cubic、view.fitWindow、view.resetCenter 等接受原命令参数。可用别名见 src/commands/registry.h。settings 的 get 禁止携带 fields。工作区交互仍需运行中的桌面实例。
+
 ## 连接
 
 运行中的 Trace 提供当前 Windows 用户可连接的命名管道 `\\.\pipe\Trace.Editor`。多实例和测试可用 `SCISKETCH_PIPE` 同时指定服务端与客户端管道名。每行一条 UTF-8 JSON，返回一行 JSON。单条报文应小于 16 MiB。

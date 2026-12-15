@@ -11,7 +11,7 @@ def measure(n):
     offset = log.stat().st_size if log.exists() else 0
     with tempfile.TemporaryDirectory() as temp:
         proc = subprocess.Popen([str(exe)], env=dict(os.environ, SCISKETCH_PIPE=pipe,
-            SCISKETCH_DATA_DIR=temp, TRACE_LOG="1", TRACE_FRAME_TIMES="1"))
+            SCISKETCH_DATA_DIR=temp, TRACE_LOG="1", **({} if "--no-frames" in sys.argv else {"TRACE_FRAME_TIMES":"1"})))
         samples = {}
         def run(op, metric=None, **args):
             t = time.perf_counter()
@@ -59,7 +59,7 @@ def measure(n):
             sorted(v)[math.ceil(.95*len(v))-1]] for k,v in samples.items()},raw=samples)
 
 if __name__=="__main__":
-    for size in (100,1000,10000):
+    for size in ((1000,) if "--medium" in sys.argv else (100,1000,10000)):
         record=measure(size)
         record.update(time=datetime.datetime.now().astimezone().isoformat(),
             revision=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip())

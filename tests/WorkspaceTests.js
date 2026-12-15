@@ -212,4 +212,3 @@ function runSelfTest(window,editor,ringHost) {
     editor.command({ op: "new" });
     return results;
 }
-
