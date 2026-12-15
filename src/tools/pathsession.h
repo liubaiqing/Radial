@@ -11,6 +11,8 @@ namespace trace {
 struct CutGesture {
     QPointF start,end;
     double pixel;
+    bool bordered=false;
+    static bool matches(const QString &tool) { return tool=="cut" || tool=="cutBordered"; }
     bool valid() const { return QLineF(start,end).length()>=4*pixel; }
     double gap() const { return qMin(6.0*pixel,8.0); }
     QVariantMap command() const;

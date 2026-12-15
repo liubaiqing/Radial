@@ -1,3 +1,4 @@
+#include "tools/pathsession.h"
 #include "qmlapi/boarditem.h"
 #include "qmlapi/backend.h"
 #include <QQuickWindow>
@@ -21,7 +22,7 @@ const Item *BoardItem::pointerTarget(QPointF point,bool &blocked) const
         if (m_renderBounds.size()==doc.items.size() &&
             !m_renderBounds.at(i).adjusted(-pad,-pad,pad,pad).contains(point)) continue;
         if (!doc.isVisible(item) || !Document::hitsItem(item,point,4*unit)) continue;
-        if (m_tool=="cut" ? doc.canCut(item) : doc.isEditable(item)) return &item;
+        if (CutGesture::matches(m_tool) ? doc.canCut(item) : doc.isEditable(item)) return &item;
         blocked=true;
     }
     return nullptr;
@@ -29,7 +30,7 @@ const Item *BoardItem::pointerTarget(QPointF point,bool &blocked) const
 
 void BoardItem::refreshCursor()
 {
-    if (!m_backend || (m_tool!="select" && m_tool!="text" && m_tool!="formula" && m_tool!="cut")) {
+    if (!m_backend || (m_tool!="select" && m_tool!="text" && m_tool!="formula" && !CutGesture::matches(m_tool))) {
         if (m_lastCursor) { unsetCursor(); m_lastCursor.reset(); }
         return;
     }
@@ -50,7 +51,7 @@ void BoardItem::refreshCursor()
             c.angle=qRound(qRadiansToDegrees(std::atan2(vector.y(),vector.x()))+offset);
         else if (m_lastCursor && m_lastCursor->shape==c.shape) c.angle=m_lastCursor->angle;
     };
-    if (m_tool=="cut") {
+    if (CutGesture::matches(m_tool)) {
         const bool extend=m_dragging ? m_extendSelection : m_mods.testFlag(Qt::ShiftModifier);
         const bool picking=m_dragging ? m_marquee : extend || !m_backend->hasCutTarget();
         c.shape=picking ? ToolCursor::Pointer : ToolCursor::Scissors;

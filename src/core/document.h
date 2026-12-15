@@ -28,7 +28,7 @@ public:
     using CutPieces = QHash<QString, QPair<Item,Item>>;
     bool canCut(const Item &item) const;
     bool hasCutTarget() const;
-    CutPieces cutPreview(QPointF a,QPointF b,double gap) const;
+    CutPieces cutPreview(QPointF a,QPointF b,double gap,bool bordered=false) const;
     QStringList applyCut(const CutPieces &pieces);
     bool separateCutFrames() const { return m_cutSelection && selection.size()>1; }
     // ---- 查询 ----

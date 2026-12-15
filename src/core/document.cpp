@@ -263,6 +263,38 @@ QVector<QPointF> clipHalfPlane(const QVector<QPointF> &polygon, const QPointF &a
     return result;
 }
 
+// Restrict new strokes to the interior spans of closed contours. In particular,
+// do not draw a chord across open curves, holes or the gaps of concave shapes.
+QVector<QLineF> cutSpans(const Item &item,QPointF a,QPointF normal,const QTransform &inverse)
+{
+    if (item.isSessionSymbol()) return {};
+    const auto path=item.scenePath();
+    QPainterPath closed;
+    closed.setFillRule(path.fillRule());
+    QVector<double> crossings;
+    const QPointF along(normal.y(),-normal.x());
+    const auto contours=path.toSubpathPolygons(QTransform::fromScale(16,16));
+    for (auto polygon:contours) {
+        if (polygon.size()<3 || (!polygon.isClosed() && (item.isLinework() || !item.isFilled()))) continue;
+        for (auto &p:polygon) p/=16;
+        if (!polygon.isClosed()) polygon.append(polygon.first());
+        closed.addPolygon(polygon);
+        for (qsizetype i=1;i<polygon.size();++i) {
+            const auto p=polygon.at(i-1)-a, q=polygon.at(i)-a;
+            const double u=QPointF::dotProduct(p,normal), v=QPointF::dotProduct(q,normal);
+            if ((u>0)==(v>0)) continue;
+            crossings.append(QPointF::dotProduct(p+(q-p)*(u/(u-v)),along));
+        }
+    }
+    std::sort(crossings.begin(),crossings.end());
+    QVector<QLineF> spans;
+    for (qsizetype i=1;i<crossings.size();++i) {
+        const QLineF span(a+along*crossings[i-1],a+along*crossings[i]);
+        if (span.length()>1e-8 && closed.contains(span.center())) spans.append(inverse.map(span));
+    }
+    return spans;
+}
+
 // Test geometry, not the padded selection box. For a previously cut open path,
 // intersect a hairline with its old mask so Qt cannot implicitly close the curve.
 bool crossesCut(const Item &item,QPointF a,QPointF normal,const QPolygonF &region)
@@ -303,7 +335,7 @@ bool Document::hasCutTarget() const
     return false;
 }
 
-Document::CutPieces Document::cutPreview(QPointF a,QPointF b,double gap) const
+Document::CutPieces Document::cutPreview(QPointF a,QPointF b,double gap,bool bordered) const
 {
     CutPieces pieces;
     const double length=QLineF(a,b).length();
@@ -319,10 +351,12 @@ Document::CutPieces Document::cutPreview(QPointF a,QPointF b,double gap) const
             region={frame.topLeft(),frame.topRight(),frame.bottomRight(),frame.bottomLeft()};
         }
         const auto inverse=map.inverted();
+        const auto borders=bordered ? cutSpans(item,a,normal,inverse) : QVector<QLineF>{};
         auto half=[&](bool positive) {
             Item result=item;
             const auto polygon=clipHalfPlane(region,a,b,positive);
             result.clip=inverse.map(QPolygonF(polygon));
+            result.cutBorders+=borders;
             result.pos+=normal*(positive?gap/2:-gap/2);
             return result;
         };

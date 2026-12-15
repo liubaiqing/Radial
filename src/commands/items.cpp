@@ -19,6 +19,7 @@ void applyFields(Item &item, const QVariantMap &request)
         if (qIsFinite(sx) && qIsFinite(sy) && sx>0 && sy>0 && (sx!=1 || sy!=1)) {
             const auto map=QTransform::fromScale(sx,sy);
             for (auto &p:item.clip) p=map.map(p);
+            for (auto &line:item.cutBorders) line=map.map(line);
             for (auto &p:item.nodes) p=map.map(p);
             for (auto &edge:item.edges) {edge.c1=map.map(edge.c1);edge.c2=map.map(edge.c2);}
         }

@@ -671,6 +671,12 @@ QJsonObject Item::toJson(bool withSelection) const
         for (const QPointF &point : clip)
             array.append(QJsonArray{point.x(), point.y()});
         object[QStringLiteral("clip")] = array;
+        if (!cutBorders.isEmpty()) {
+            QJsonArray borders;
+            for (const auto &line:cutBorders)
+                borders.append(QJsonArray{line.x1(),line.y1(),line.x2(),line.y2()});
+            object["cutBorders"]=borders;
+        }
     }
     if (!startId.isEmpty() || !endId.isEmpty()) {
         object[QStringLiteral("startId")] = startId;
@@ -739,6 +745,13 @@ Item Item::fromJson(const QJsonObject &object)
         const QJsonArray pair = value.toArray();
         if (pair.size() == 2)
             item.clip.append(QPointF(pair.at(0).toDouble(), pair.at(1).toDouble()));
+    }
+    if (!item.clip.isEmpty()) {
+        for (const auto &entry:object.value("cutBorders").toArray()) {
+            const auto a=entry.toArray();
+            if (a.size()!=4 || !a[0].isDouble() || !a[1].isDouble() || !a[2].isDouble() || !a[3].isDouble()) continue;
+            item.cutBorders.append(QLineF(a[0].toDouble(),a[1].toDouble(),a[2].toDouble(),a[3].toDouble()));
+        }
     }
     item.cap = object.value(QStringLiteral("cap")).toDouble(12.0);
     item.height = object.value(QStringLiteral("height")).toDouble(100.0);

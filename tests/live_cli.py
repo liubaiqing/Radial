@@ -244,13 +244,23 @@ def main():
             need("select",ids=["base","front"])
             need("group")
             group_id=need("layers")["layers"][0]["id"]
-            first=need("cut",x1=50,y1=0,x2=50,y2=100)
+            need("ring",action="open",name="main")
+            modes=need("ring",action="pick",index=5)["cuts"]
+            assert [m["tool"] for m in modes]==["cutBordered","cut"]
+            need("ring",action="cut",index=0)
+            assert need("tool")["name"]=="cutBordered"
+            need("ring",action="close")
+            need("tool",action="set",name="select")
+            assert not command("cut",x1=50,y1=0,x2=50,y2=100,bordered="false")["ok"]
+            first=need("cut",x1=50,y1=0,x2=50,y2=100,bordered=True)
+            assert all(need("get",id=piece)["item"]["cutBorders"] for piece in first["ids"])
             assert len(first["ids"])==2
             second=need("cut",x1=0,y1=50,x2=100,y2=50)
             assert len(second["ids"])==4
             cut_file=str(base/"cut.trace")
             need("save",path=cut_file)
             need("open",path=cut_file)
+            assert all(len(need("get",id=piece)["item"]["cutBorders"])==1 for piece in second["ids"])
             rows=need("layers")["layers"]
             assert len(rows)==6 and rows[1]["id"]=="front"
             assert all(row["parent"]==group_id for row in rows[1:])

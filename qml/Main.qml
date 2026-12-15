@@ -173,6 +173,7 @@ Window {
     readonly property bool altHeld: (heldModifiers & Qt.AltModifier) !== 0
     readonly property string drawingHint: {
         switch (currentTool) {
+        case "cutBordered":
         case "cut": return shiftHeld ? "单击增减 · 拖动追加框选"
                           : editor.hasCutTarget ? "拖动切割 · Shift 多选"
                           : "单击或框选 · Shift 多选"
@@ -187,7 +188,7 @@ Window {
     readonly property bool showModifierHint: (heldModifiers !== 0 || drawingHint || boardItem.endpointDrag) && !preferences.visible && !polygonPrompt.visible &&
         !deletePrompt.visible && !floatingPanelOpen && !objectMenu.visible && !fileMenu.visible && !layersPanel.menuOpen &&
         !boardNavigation.menuOpen && !croppingExport && !strokePopup.visible && !lineColor.visible &&
-        (!ringHost.opened || ringHost.pinned) && !ringHost.curveMenu &&
+        (!ringHost.opened || ringHost.pinned) && !ringHost.subMenu &&
         (!activeFocusItem || activeFocusItem.cursorPosition === undefined)
     property bool collapseOnRelease: false
     function finishOutsideClick() {
@@ -280,8 +281,8 @@ Window {
     function testPalette(enabled) { Theme.overrides = enabled ? {selectionOutline:"#00aa11"} : {} }
     function startSelfTest() { selfTestResults = WorkspaceTests.runSelfTest(window,editor,ringHost); }
     function cancelRingProbe() { ringHost.cancel(); }
-    function curveChoicePoint(index) {
-        const angle = (ringHost.curveBoundary(index)+ringHost.curveBoundary(index+1))/2
+    function subChoicePoint(index) {
+        const angle = (ringHost.subBoundary(index)+ringHost.subBoundary(index+1))/2
         const radius = 190 * ringHost.scaleFactor
         return Qt.point(ringCenterProbe.x+Math.sin(angle)*radius,ringCenterProbe.y-Math.cos(angle)*radius)
     }
@@ -307,7 +308,7 @@ Window {
             ringHost.anchor = Qt.point(width * .4, height * .5)
             ringHost.openRing()
             ringHost.pickSubject("常用")
-            ringHost.openCurves()
+            ringHost.openSubmenu()
             return
         }
         if (name === "board-menu") {
@@ -382,7 +383,7 @@ Window {
             if (pendingPrompt.visible || preferences.visible || objectMenu.visible || fileMenu.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible || boardNavigation.menuOpen || layersPanel.menuOpen || (window.activeFocusItem && window.activeFocusItem.cursorPosition !== undefined && k !== Qt.Key_Escape)) return
             const shift = event.modifiers & Qt.ShiftModifier
             const combo = rkey.shortcutCombination(k, event.modifiers)
-            if (!window.boardBusy && !ringHost.curveMenu && (!ringHost.opened || ringHost.pinned)) {
+            if (!window.boardBusy && !ringHost.subMenu && (!ringHost.opened || ringHost.pinned)) {
                 if (k === Qt.Key_Space && !event.modifiers) {
                     window.spaceDown = true
                     event.accepted = true
@@ -405,15 +406,15 @@ Window {
             if (event.isAutoRepeat || (window.boardBusy && k !== Qt.Key_Escape && k !== Qt.Key_Return && k !== Qt.Key_Enter))
                 return;
             // R 键由 C++ 的应用级事件过滤器转发（见 Connections rkey），此处不再处理
-            if (ringHost.curveMenu) {
-                if (k === Qt.Key_Escape) ringHost.dismissCurve()
+            if (ringHost.subMenu) {
+                if (k === Qt.Key_Escape) ringHost.dismissSubmenu()
                 else if (k === Qt.Key_Tab || k === Qt.Key_Backtab) ringHost.cycleSubject(k === Qt.Key_Backtab || shift)
-                else if (k === Qt.Key_Return || k === Qt.Key_Enter) ringHost.selectCurve(ringHost.curveIndex)
-                else if (k >= Qt.Key_1 && k <= Qt.Key_4) ringHost.selectCurve(k - Qt.Key_1)
+                else if (k === Qt.Key_Return || k === Qt.Key_Enter) ringHost.selectSubtool(ringHost.subIndex)
+                else if (k >= Qt.Key_1 && k < Qt.Key_1 + ringHost.subChoices.length) ringHost.selectSubtool(k - Qt.Key_1)
                 else if ([Qt.Key_Left, Qt.Key_Up, Qt.Key_Right, Qt.Key_Down].includes(k)) {
                     const direction = k === Qt.Key_Left || k === Qt.Key_Up ? -1 : 1
-                    ringHost.curveKeyboard = true
-                    ringHost.curveIndex = ringHost.curveIndex < 0 ? 0 : (ringHost.curveIndex + 4 + direction) % 4
+                    ringHost.subKeyboard = true
+                    ringHost.subIndex = ringHost.subIndex < 0 ? 0 : (ringHost.subIndex + ringHost.subChoices.length + direction) % ringHost.subChoices.length
                 }
                 event.accepted = true
                 return
@@ -1266,7 +1267,7 @@ Window {
                     Text {
                         id: keyLabel
                         anchors.centerIn: parent
-                        text: window.currentTool==="cut" ? "切割" : boardItem.endpointDrag ? "Shift" :
+                        text: window.currentTool==="cutBordered" ? "含边切割" : window.currentTool==="cut" ? "无边切割" : boardItem.endpointDrag ? "Shift" :
                               window.drawingHint && !window.heldModifiers ? (window.pathCount + " 点") :
                               window.altHeld && !window.ctrlHeld ? "Alt" :
                               window.ctrlHeld && window.shiftHeld ? "Ctrl + Shift" : window.ctrlHeld ? "Ctrl" : "Shift"
@@ -1279,7 +1280,7 @@ Window {
                     objectName: "modifierHintText"
                     Layout.fillWidth: true
                     wrapMode: Text.WrapAnywhere
-                    text: window.currentTool==="cut" ? window.drawingHint + "\nEsc 取消 · 右键退出" :
+                    text: (window.currentTool==="cut" || window.currentTool==="cutBordered") ? window.drawingHint + "\nEsc 取消 · 右键退出" :
                           boardItem.endpointDrag ? (window.shiftHeld ? "方向已锁定 · 松开自由调整" : "按住锁定原方向，仅调长度") :
                           window.drawingHint && !window.heldModifiers ? window.drawingHint + "\nEnter 或右键完成 · Esc 取消" :
                           window.altHeld && !window.ctrlHeld ? (window.hasSelection ? "滚轮旋转选中图形" : "选中图形后滚轮旋转") :

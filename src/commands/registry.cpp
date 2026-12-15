@@ -28,7 +28,7 @@ const QMap<QString,Spec> &registry()
         {"rotate",{Domain::Geometry,"degrees relative to current selection","document",true,"selection"}},
         {"stroke",{Domain::Geometry,"select first, fields:{width(px),stroke,opacity(0..1),pattern,cap,start,end,startLength,startWidth,endLength,endWidth}","document",true,"selection"}},
         {"transform",{Domain::Geometry,"select first, matrix:[m11,m12,m21,m22,dx,dy]; for angles use op=rotate with degrees","document",true,"selection"}},
-        {"cut",{Domain::Geometry,"x1,y1,x2,y2 for infinite cutting line, gap:0..1000 scene px (default 6), returns ids","document",true,"selection"}},
+        {"cut",{Domain::Geometry,"x1,y1,x2,y2 for infinite cutting line, gap:0..1000 scene px (default 6), bordered:bool (default false), returns ids","document",true,"selection"}},
         {"add",{Domain::Items,"type, id?, x?, y?, w?, h?, points:[[x,y]], curve form + optional handles:[[dx,dy]], mathShapes by type + sides","document",true,"always"}},
         {"update",{Domain::Items,"id and item fields to change","document",true,"always"}},
         {"remove",{Domain::Items,"id or ids","document",true,"always"}},

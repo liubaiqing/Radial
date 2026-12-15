@@ -137,6 +137,44 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
               longCut.valid() && longCut.command().value("gap").toDouble()==longCut.gap());
     }
     check("指向上方并松 R 使用选择",root->property("currentTool").toString()=="select");
+    {
+        trace::Document shapes;
+        trace::Item rect;
+        rect.kind=trace::Kind::Rect;
+        rect.id="box";rect.pos={0,0};rect.w=rect.h=100;
+        rect.fill=Qt::yellow;rect.stroke=Qt::blue;rect.width=3;
+        shapes.items={rect};
+        shapes.setSelection({"box"});
+        auto raster=[&](bool bordered) {
+            const auto pieces=shapes.cutPreview({50,0},{50,100},6,bordered);
+            QImage image(110,110,QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            for (const auto &pair:pieces) {
+                trace::ArtworkRenderer::paintItem(&painter,pair.first);
+                trace::ArtworkRenderer::paintItem(&painter,pair.second);
+            }
+            painter.end();
+            return image;
+        };
+        const auto with=raster(true),without=raster(false);
+        check("含边切割两侧补足原描边且保留间隙",with.pixelColor(45,50)==Qt::blue &&
+              with.pixelColor(54,50)==Qt::blue && with.pixelColor(50,50).alpha()==0 && with.pixelColor(40,50)==Qt::yellow);
+        check("无边切割保留原填充",without.pixelColor(45,50)==Qt::yellow && without.pixelColor(54,50)==Qt::yellow);
+        auto &shape=shapes.items[0];
+        shape.kind=trace::Kind::Ellipse;
+        const auto disc=raster(true);
+        check("圆形切口补边",disc.pixelColor(45,50)==Qt::blue);
+        shape.kind=trace::Kind::Path;
+        shape.fill=Qt::transparent;
+        shape.points={{0,0},{100,0},{100,100},{0,100},{0,70},{70,70},{70,30},{0,30},{0,0}};
+        const auto concave=raster(true);
+        check("凹多边形只连接内部区段",concave.pixelColor(45,15)==Qt::blue && concave.pixelColor(45,50).alpha()==0 &&
+              concave.pixelColor(45,85)==Qt::blue);
+        shape.points={{0,0},{100,20},{0,100}};
+        const auto open=raster(true);
+        check("开放折线不产生虚构封边",open.pixelColor(45,40).alpha()==0);
+    }
     key(Qt::Key_1,Qt::ControlModifier);
     key(Qt::Key_Equal,Qt::ControlModifier);
     check("Ctrl zoom",root->property("zoomPercent").toDouble()==125);
@@ -1114,7 +1152,7 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
     QCoreApplication::sendEvent(root,&curveHover);
     QCoreApplication::processEvents();
     QVariant choicePoint;
-    QMetaObject::invokeMethod(root,"curveChoicePoint",Q_RETURN_ARG(QVariant,choicePoint),
+    QMetaObject::invokeMethod(root,"subChoicePoint",Q_RETURN_ARG(QVariant,choicePoint),
                               Q_ARG(QVariant,QVariant(2)));
     if (choicePoint.isValid()) {
         const auto at = choicePoint.toPointF();

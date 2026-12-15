@@ -87,7 +87,9 @@ QVariantMap Backend::geometryCommand(const QVariantMap &request)
         if (gap<0 || gap>1000) return invalid("切割间距须在 0–1000 px 之间");
         if (QLineF(a,b).length()<1e-6) return invalid("切割线太短");
         if (m_project.m_document.selection.isEmpty()) return invalid("请先选中要切割的图形");
-        const auto pieces=m_project.m_document.cutPreview(a,b,gap);
+        const auto bordered=QJsonValue::fromVariant(request.value("bordered",false));
+        if (!bordered.isBool()) return invalid("bordered 必须是布尔值");
+        const auto pieces=m_project.m_document.cutPreview(a,b,gap,bordered.toBool());
         if (pieces.isEmpty()) return invalid("切割线未穿过可切割的图形");
         const auto ids=m_project.m_document.applyCut(pieces);
         m_partObjectId.clear();

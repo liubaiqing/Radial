@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QLineF>
 #include <QFont>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -101,6 +102,7 @@ struct Item {
     QString name;
     bool hidden = false;
     bool locked = false;
+    QVector<QLineF> cutBorders; // Local segments, clipped by the current fragment mask.
     QVector<QPointF> clip;   // 切割后的多边形裁剪域（局部坐标）
     int z = 0;
 

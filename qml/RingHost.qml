@@ -28,59 +28,68 @@ Item {
 
     // ---- 内部状态 ----
     property bool opened: false
-    property bool curveMenu: false
-    property real curveAngle: 0
-    property int curveIndex: -1
-    property bool curveKeyboard: false
+    property bool subMenu: false
+    property real subAngle: 0
+    property int subIndex: -1
+    property bool subKeyboard: false
     readonly property var curveChoices: [
         {name:"二次贝塞尔曲线", description:"单点控制曲线形状", tool:"curve", ink:"M2 19 Q14 -3 26 19 M1 18h2v2h-2z M25 18h2v2h-2z", guide:"M2 19 L14 -3 L26 19 M13 -3h2"},
         {name:"三次贝塞尔曲线", description:"多切线控制柄细调", tool:"cubic", ink:"M2 19 C10 19 18 3 26 3 M1 18h2v2h-2z M25 2h2v2h-2z", guide:"M2 19h8 M18 3h8 M10 17v4 M18 1v4"},
         {name:"过点样条", description:"任意锚点绘制曲线", tool:"spline", ink:"M2 19 C6 16 6 5 10 5 S16 20 20 17 Q24 14 26 4 M9 4h2v2h-2z M19 16h2v2h-2z", guide:""},
         {name:"三点圆弧", description:"三点确定一个圆", tool:"arc", ink:"M2 19 A12 12 0 0 1 26 19 M1 18h2v2h-2z M13 6h2v2h-2z M25 18h2v2h-2z", guide:""}
     ]
-    readonly property real curveOuter: 216
-    readonly property real curveInner: 165
-    function curveBoundary(index) { return curveAngle - ring.step/2 + index*ring.step/4 }
-    function curveHit(point, includePassage = false) {
+    readonly property var cutChoices: [
+        {name:"含边切割", description:"自动补齐切口描边", tool:"cutBordered",
+         ink:"M2 1H26L2 21Z M26 6V23H6Z", guide:"M1 25L28 2"},
+        {name:"无边切割", description:"保留开放切口", tool:"cut",
+         ink:"M2 21V1H26 M26 6V23H6", guide:"M1 25L28 2"}
+    ]
+    readonly property string subAction: ringName==="main" ? "cut" : "curve"
+    readonly property var subChoices: subAction==="cut" ? cutChoices : curveChoices
+    readonly property real subOuter: 216
+    readonly property real subInner: 165
+    function subBoundary(index) { return subAngle - ring.step/2 + index*ring.step/subChoices.length }
+    function subHit(point, includePassage = false) {
         const local = ring.mapFromItem(host,point.x,point.y);
         const dx = local.x-165, dy = local.y-165;
         const radius = Math.hypot(dx,dy);
-        if (radius < (includePassage ? ring.sectorInnerRadius : curveInner) || radius > curveOuter) return -1;
-        const angle = ring.wrap(Math.atan2(dx,-dy)-curveBoundary(0),2*Math.PI);
-        const unit = ring.step/4;
+        if (radius < (includePassage ? ring.sectorInnerRadius : subInner) || radius > subOuter) return -1;
+        const angle = ring.wrap(Math.atan2(dx,-dy)-subBoundary(0),2*Math.PI);
+        const unit = ring.step/subChoices.length;
         const i = Math.floor(angle/unit);
         const within = angle-i*unit;
-        return i < 4 && (includePassage || (within >= .014 && within <= unit-.014)) ? i : -1;
+        return i < subChoices.length && (includePassage || (within >= .014 && within <= unit-.014)) ? i : -1;
     }
-    function clearCurve() {
-        curveMenu = false;
-        curveIndex = -1;
-        curveKeyboard = false;
+    function clearSubmenu() {
+        subMenu = false;
+        subIndex = -1;
+        subKeyboard = false;
         keyboardSelection = false;
         hot = -1;
     }
-    function dismissCurve() {
-        clearCurve();
+    function dismissSubmenu() {
+        clearSubmenu();
         if (!pinned) closeRing();
     }
-    function selectCurve(index) {
-        if (index < 0 || index >= curveChoices.length) return;
-        dismissCurve();
-        toolPicked(curveChoices[index].tool);
+    function selectSubtool(index) {
+        if (index < 0 || index >= subChoices.length) return;
+        const choice=subChoices[index];
+        dismissSubmenu();
+        toolPicked(choice.tool);
     }
-    function openCurves() {
-        if (curveMenu || curveEntryIndex < 0) return;
+    function openSubmenu() {
+        if (subMenu || subEntryIndex < 0) return;
         shiftAnim.stop();
         for (let i=0; i<ring.visiblePieces; ++i) {
-            if (ring.pieceEntry(i) === curveEntryIndex) {
-                curveAngle = ring.pieceAngle(i);
+            if (ring.pieceEntry(i) === subEntryIndex) {
+                subAngle = ring.pieceAngle(i);
                 break;
             }
         }
-        curveMenu = true;
-        hot = curveEntryIndex;
-        curveKeyboard = keyboardSelection;
-        curveIndex = keyboardSelection ? 0 : -1;
+        subMenu = true;
+        hot = subEntryIndex;
+        subKeyboard = keyboardSelection;
+        subIndex = keyboardSelection ? 0 : -1;
     }
     property bool pinned: false
     property bool pinnedKeyDown: false
@@ -150,17 +159,18 @@ Item {
                                  : ringName === "object" ? objectEntries
                                  : libraryEntries
 
-    readonly property int curveEntryIndex: entries.findIndex(entry => entry && entry.action === "curve")
+    readonly property int subEntryIndex: entries.findIndex(entry => entry && entry.action === subAction)
     readonly property bool canRotate: ringName === "object" || entries.length > 8
     readonly property real scaleFactor: ringSize / 330
     readonly property point ringOrigin: {
         const half = ringSize / 2;
         const topPad = ringName === "library" ? 58 : 8;
-        const bottomPad = pinned ? 126 : 8;
+        const bottomPad = pinned ? 126 : ringName==="main" ? (subOuter-165)*scaleFactor+8 : 8;
         // 环固定在按下 R 时的位置，指针移动只切热区，不拖动环
         // Leave room for the submenu before hover so the target does not move.
-        const rightExtent = ringName === "library" ? curveOuter * scaleFactor : half;
-        const x = Math.max(half + 8, Math.min(host.width - rightExtent - 8, anchor.x));
+        const rightExtent = ringName === "library" ? subOuter * scaleFactor : half;
+        const leftExtent = ringName === "main" ? subOuter * scaleFactor : half;
+        const x = Math.max(leftExtent + 8, Math.min(host.width - rightExtent - 8, anchor.x));
         const y = Math.max(half + topPad, Math.min(host.height - half - bottomPad, anchor.y));
         return Qt.point(x - half, y - half);
     }
@@ -234,7 +244,7 @@ Item {
     }
 
     function closeRing() {
-        clearCurve();
+        clearSubmenu();
         opened = false;
         pinned = false;
         pinnedKeyDown = false;
@@ -276,11 +286,11 @@ Item {
     function endPress() {
         if (pinned) {
             const tapped = pinnedKeyDown && Date.now() - pinnedKeyStarted < holdMs;
-            const choice = pinnedKeyDown && curveMenu ? curveIndex : -1;
+            const choice = pinnedKeyDown && subMenu ? subIndex : -1;
             pinnedKeyDown = false;
             if (choice >= 0)
-                selectCurve(choice);
-            else if (tapped && !curveMenu)
+                selectSubtool(choice);
+            else if (tapped && !subMenu)
                 cancel();
             return;
         }
@@ -295,12 +305,12 @@ Item {
         }
         const entry = hot >= 0 ? entries[hot] : null;
         const name = ringName;
-        const choice = curveMenu ? curveIndex : -1;
-        const selectParent = !curveMenu && entry && entry.action !== "curve";
+        const choice = subMenu ? subIndex : -1;
+        const selectParent = !subMenu && entry && entry.action !== subAction;
         taps = 0;
         lastTap = 0;
         if (choice >= 0) {
-            selectCurve(choice);
+            selectSubtool(choice);
             return;
         }
         closeRing();
@@ -314,8 +324,8 @@ Item {
             return;
         }
         if (!entry) return;
-        if (entry.action === "curve")
-            openCurves();
+        if (entry.action === subAction)
+            openSubmenu();
         else if (name === "object")
             objectRequested(entry.action);
         else if (entry.action.startsWith("add:"))
@@ -329,15 +339,15 @@ Item {
         if (!opened || demoFrozen || draggingCenter)
             return;
         keyboardSelection = false;
-        curveKeyboard = false;
-        if (curveMenu && curveHit(point,true) >= 0) {
-            curveIndex = curveHit(point);
+        subKeyboard = false;
+        if (subMenu && subHit(point,true) >= 0) {
+            subIndex = subHit(point);
             return;
         }
-        if (curveMenu) clearCurve();
+        if (subMenu) clearSubmenu();
         hot = entryIndexAtPoint(point);
-        if (hot >= 0 && hot === curveEntryIndex && !shifting)
-            openCurves();
+        if (hot >= 0 && hot === subEntryIndex && !shifting)
+            openSubmenu();
     }
 
     function wheel(delta) {
@@ -367,8 +377,8 @@ Item {
         keyboardSelection = true;
         const point = ring.pointAt(index * ring.step, Theme.ringIconRadius);
         hot = ring.entryIndexForPoint(point.x, point.y);
-        if (hot >= 0 && hot === curveEntryIndex)
-            openCurves();
+        if (hot >= 0 && hot === subEntryIndex)
+            openSubmenu();
     }
 
     function cycleSubject(backwards) {
@@ -386,7 +396,7 @@ Item {
         if (ringName !== "library")
             return;
         shiftAnim.stop();
-        clearCurve();
+        clearSubmenu();
         subject = name;
         shift = 0;
         shiftTo = 0;
@@ -404,22 +414,22 @@ Item {
         MouseArea {
             anchors.fill: parent
             z: 10
-            visible: !host.pinned || host.curveMenu
+            visible: !host.pinned || host.subMenu
             hoverEnabled: true
             acceptedButtons: Qt.AllButtons
-            cursorShape: host.curveIndex >= 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+            cursorShape: host.subIndex >= 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
             onPositionChanged: mouse => host.moveTo(Qt.point(mouse.x,mouse.y))
             onEntered: host.moveTo(Qt.point(mouseX,mouseY))
             onExited: {
-                if (!host.demoFrozen && !host.curveKeyboard) host.clearCurve();
+                if (!host.demoFrozen && !host.subKeyboard) host.clearSubmenu();
             }
             onClicked: mouse => {
-                if (!host.curveMenu || mouse.button !== Qt.LeftButton) return;
+                if (!host.subMenu || mouse.button !== Qt.LeftButton) return;
                 const point = Qt.point(mouse.x,mouse.y);
-                if (host.pinned) host.selectCurve(host.curveHit(point));
+                if (host.pinned) host.selectSubtool(host.subHit(point));
             }
             onWheel: wheel => {
-                if (!host.curveMenu) host.wheel(wheel.angleDelta.y || wheel.pixelDelta.y);
+                if (!host.subMenu) host.wheel(wheel.angleDelta.y || wheel.pixelDelta.y);
                 wheel.accepted = true;
             }
         }
@@ -461,26 +471,26 @@ Item {
                 }
                 pinned: host.pinned
                 commandsEnabled: host.ringName !== "object" || host.objectsSelected
-                actionHint: host.curveMenu ? "选择绘制方式" : ""
+                actionHint: host.subMenu ? (host.subAction==="cut" ? "选择切割方式" : "选择绘制方式") : ""
                 centerHint: host.pinned ? "长按拖动" : "松开取消"
             }
 
             Item {
-                visible: host.curveMenu
+                visible: host.subMenu
                 width: 330
                 height: 330
                 scale: host.scaleFactor
                 transformOrigin: Item.TopLeft
                 Repeater {
-                    model: host.curveChoices
+                    model: host.subChoices
                     delegate: Item {
                         required property int index
                         required property var modelData
-                        readonly property point iconPosition: ring.pointAt((host.curveBoundary(index)+host.curveBoundary(index+1))/2,190)
-                        readonly property bool highlighted: host.curveIndex === index
+                        readonly property point iconPosition: ring.pointAt((host.subBoundary(index)+host.subBoundary(index+1))/2,190)
+                        readonly property bool highlighted: host.subIndex === index
                         Accessible.name: modelData.name
                         Accessible.role: Accessible.Button
-                        Accessible.onPressAction: host.selectCurve(index)
+                        Accessible.onPressAction: host.selectSubtool(index)
                         Shape {
                             width: 330; height: 330
                             preferredRendererType: Shape.CurveRenderer
@@ -488,7 +498,7 @@ Item {
                                 fillColor: highlighted ? Theme.sectorHot : Theme.sector
                                 strokeColor: Theme.ringGuide
                                 strokeWidth: highlighted ? 1.5 : -1
-                                PathSvg { path: ring.roundedSector(host.curveBoundary(index)+.014,host.curveBoundary(index+1)-.014,host.curveInner,host.curveOuter) }
+                                PathSvg { path: ring.roundedSector(host.subBoundary(index)+.014,host.subBoundary(index+1)-.014,host.subInner,host.subOuter) }
                             }
                         }
                         Shape {
@@ -507,7 +517,7 @@ Item {
                             }
                         }
                         Controls.ToolTip {
-                            id: curveTip
+                            id: subTip
                             parent: host
                             padding: 8
                             font.family: Theme.sans
@@ -517,21 +527,27 @@ Item {
                                 Text {
                                     text: modelData.name
                                     color: Theme.surface
-                                    font.family: curveTip.font.family
-                                    font.pixelSize: curveTip.font.pixelSize
+                                    font.family: subTip.font.family
+                                    font.pixelSize: subTip.font.pixelSize
                                     font.weight: Font.DemiBold
                                 }
                                 Text {
                                     text: modelData.description
                                     color: Theme.ringCenterSub
-                                    font: curveTip.font
+                                    font: subTip.font
                                 }
                             }
                             background: Rectangle { radius: 8; color: Theme.inkToolbar }
-                            visible: host.curveMenu && highlighted
-                            delay: host.curveKeyboard ? 0 : 400
+                            visible: host.subMenu && highlighted
+                            delay: host.subKeyboard ? 0 : 400
                             text: modelData.name
-                            x: Math.max(8,Math.min(host.width-width-8,host.ringOrigin.x+iconPosition.x*host.scaleFactor+22))
+                            x: {
+                                if (host.subAction==="cut") {
+                                    const left=host.ringOrigin.x-(host.subOuter-165)*host.scaleFactor-width-10
+                                    return left>=8 ? left : host.ringOrigin.x+host.ringSize+10
+                                }
+                                return Math.max(8,Math.min(host.width-width-8,host.ringOrigin.x+iconPosition.x*host.scaleFactor+22))
+                            }
                             y: Math.max(8,host.ringOrigin.y+iconPosition.y*host.scaleFactor-height-10)
                         }
                     }
@@ -547,7 +563,7 @@ Item {
                 acceptedButtons: Qt.LeftButton
                 pressAndHoldInterval: host.holdMs
                 containmentMask: QtObject {
-                    function contains(point) {
+                    function contains(point: point): bool {
                         const half = host.ringSize / 2;
                         return Math.hypot(point.x - half, point.y - half) <= Theme.ringOuter * host.scaleFactor;
                     }
@@ -600,7 +616,7 @@ Item {
                     host.draggingCenter = false;
                     host.hot = -1;
                 }
-                onExited: if (!host.draggingCenter && !host.curveMenu) host.hot = -1
+                onExited: if (!host.draggingCenter && !host.subMenu) host.hot = -1
                 onWheel: function(wheel) { host.wheel(wheel.angleDelta.y || wheel.pixelDelta.y) }
             }
         }

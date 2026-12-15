@@ -1,3 +1,4 @@
+#include "tools/pathsession.h"
 #include "tools/selectiondrag.h"
 #include "rendering/artwork.h"
 #include "qmlapi/boarditem.h"
@@ -482,10 +483,10 @@ void BoardItem::paint(QPainter *painter)
         for (const auto &item:document.items)
             m_renderBounds.append(item.sceneBounds().adjusted(-2,-2,2,2));
     }
-    const bool cutting=m_dragging && !m_marquee && m_moved && m_tool=="cut";
-    const CutGesture cut{m_press,m_cursor,unitsPerPixel()};
+    const bool cutting=m_dragging && !m_marquee && m_moved && CutGesture::matches(m_tool);
+    const CutGesture cut{m_press,m_cursor,unitsPerPixel(),m_tool=="cutBordered"};
     const auto preview=cutting && cut.valid()
-        ? document.cutPreview(cut.start,cut.end,cut.gap()) : Document::CutPieces{};
+        ? document.cutPreview(cut.start,cut.end,cut.gap(),cut.bordered) : Document::CutPieces{};
     ArtworkRenderer::paint(document,painter,visible,m_renderBounds,preview);
     if (!cutting && !document.selection.isEmpty()) {
         const auto part=m_fineTune ? m_backend->selectedPart() : Backend::PartSelection{};
@@ -793,8 +794,8 @@ void BoardItem::mousePressEvent(QMouseEvent *event)
     m_guideLines.clear();
     m_guideLabels.clear();
     m_rawPress=m_press=toScene(event->position());
-    m_extendSelection=m_tool=="cut" && event->modifiers().testFlag(Qt::ShiftModifier);
-    m_marquee=m_tool=="cut" && (m_extendSelection || !m_backend->hasCutTarget());
+    m_extendSelection=CutGesture::matches(m_tool) && event->modifiers().testFlag(Qt::ShiftModifier);
+    m_marquee=CutGesture::matches(m_tool) && (m_extendSelection || !m_backend->hasCutTarget());
     if (drawingTool() && !m_marquee) m_press=snap(m_press);
     m_cursor = m_press;
     m_moved = false;
@@ -900,7 +901,7 @@ void BoardItem::mouseMoveEvent(QMouseEvent *event)
         if (m_tool=="place" || !m_pending.isEmpty()) update();
         return;
     }
-    if (!m_moved && QLineF(m_tool=="cut" ? m_rawPress : m_press, raw).length() > 2*unitsPerPixel())
+    if (!m_moved && QLineF(CutGesture::matches(m_tool) ? m_rawPress : m_press, raw).length() > 2*unitsPerPixel())
         m_moved = true;
 
     if (m_tool == QLatin1String("select") && m_moved) {
@@ -932,7 +933,7 @@ void BoardItem::selectArea(QPointF end)
     const QRectF area=QRectF(m_press,end).normalized();
     QVector<QString> ids;
     for (const auto &item:doc.items) {
-        if (m_tool=="cut" && !doc.canCut(item)) continue;
+        if (CutGesture::matches(m_tool) && !doc.canCut(item)) continue;
         if ((m_extendSelection && item.selected) || area.intersects(item.selectionBounds()))
             ids.append(item.id);
     }
@@ -987,7 +988,7 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
     }
     const bool selecting=m_marquee;
     if (m_dragging && selecting && m_moved) selectArea(end);
-    else if (m_dragging && m_tool=="cut" && !m_moved) selectToolTarget();
+    else if (m_dragging && CutGesture::matches(m_tool) && !m_moved) selectToolTarget();
     m_marquee = false;
     const auto originals=std::move(m_original);
     m_guideLabels.clear();
@@ -1025,14 +1026,14 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
         return;
     }
 
-    if (wasDragging && m_tool=="cut" && (selecting || !m_moved)) {
+    if (wasDragging && CutGesture::matches(m_tool) && (selecting || !m_moved)) {
         m_moved=false;
         emit interactionFinished();
         event->accept();
         return;
     }
-    if (wasDragging && m_tool == QLatin1String("cut") && m_moved) {
-        const CutGesture cut{m_press,end,unitsPerPixel()};
+    if (wasDragging && CutGesture::matches(m_tool) && m_moved) {
+        const CutGesture cut{m_press,end,unitsPerPixel(),m_tool=="cutBordered"};
         if (!cut.valid()) m_backend->setHint(QStringLiteral("请拖出更长的切割线"));
         else m_backend->command(cut.command());
         m_moved = false;

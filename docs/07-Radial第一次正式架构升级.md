@@ -10,7 +10,7 @@ ARCH-1.0 · Draft 2 · Trace 0.3.0 基线 fd0f9d8。本文定义目标与验收�
 
 ## 当前程序架构图
 
-核对日期为 2026-12-15，代码基准为 `e2f45dc` 加本次工具内选取提交。图中实线表示调用或数据访问，虚线表示状态通知。下节描述目标约束。本图只列已接入的模块。
+核对日期为 2026-12-15，代码基准为 `76f0ff8` 加本次切割模式提交。图中实线表示调用或数据访问，虚线表示状态通知。下节描述目标约束。本图只列已接入的模块。
 
 ```mermaid
 flowchart TB
@@ -57,6 +57,8 @@ flowchart TB
     backend -->|查找领域| registry
     batch -->|校验资格| registry
     board --> tools["PathSession、CutGesture 与 DrawingTools"]
+    board -->|含边或无边| cut["Document.cutPreview · 切片与局部补边"]
+    cut -.->|预览数据| renderer
     ui -->|editor| backend
     cli -->|普通编辑请求| backend
     batch -->|复核后一次提交| backend

@@ -109,13 +109,13 @@ bool DrawingTools::isPath(const QString &tool)
 bool DrawingTools::isDrawing(const QString &tool)
 {
     return isPath(tool) || tool=="line" || tool=="arrow" || tool=="rect" || tool=="ellipse" ||
-           tool=="place" || tool=="text" || tool=="formula" || tool=="cut";
+           tool=="place" || tool=="text" || tool=="formula" || CutGesture::matches(tool);
 }
 
 QVariantMap CutGesture::command() const
 {
     if (!valid()) return {};
-    return {{"op","cut"},{"gap",gap()},{"x1",start.x()},{"y1",start.y()},{"x2",end.x()},{"y2",end.y()}};
+    return {{"op","cut"},{"bordered",bordered},{"gap",gap()},{"x1",start.x()},{"y1",start.y()},{"x2",end.x()},{"y2",end.y()}};
 }
 
 std::optional<PathSession> PathSession::advanced(QPointF press,QPointF end,bool dragging,double pixel) const

@@ -153,7 +153,7 @@ QtObject {
             return {ok:true,bindings:shortcutDefinitions.map(s=>({id:s.id,label:s.label,key:shortcutLabel(s.id)}))}
         }
         if (r.op==="tool") {
-            const names=["select","hand","cut","text","formula","rect","ellipse","pen","line","arrow","curve","arc","spline","cubic","place"]
+            const names=["select","hand","cut","cutBordered","text","formula","rect","ellipse","pen","line","arrow","curve","arc","spline","cubic","place"]
             if (!boardItemRef && (action==="finish" || action==="cancel" || (action==="set" && r.name==="place")))
                 return error("当前工作区未连接绘制会话")
             if (action==="finish") boardItemRef.finishPendingPath()
@@ -180,14 +180,15 @@ QtObject {
                 ringHostRef.togglePinned(r.name,Qt.point(viewportWidth/2,viewportHeight/2))
                 if (r.subject) ringHostRef.pickSubject(r.subject)
             } else if (action==="wheel" && ringHostRef.opened && Number.isFinite(r.delta)) ringHostRef.wheel(r.delta)
-            else if (action==="curve" && ringHostRef.opened && ringHostRef.curveEntryIndex>=0 && Number.isInteger(r.index) &&
-                     r.index>=0 && r.index<ringHostRef.curveChoices.length) ringHostRef.selectCurve(r.index)
+            else if (action===ringHostRef.subAction && ringHostRef.opened && ringHostRef.subEntryIndex>=0 && Number.isInteger(r.index) &&
+                     r.index>=0 && r.index<ringHostRef.subChoices.length) ringHostRef.selectSubtool(r.index)
             else if (action==="pick" && ringHostRef.opened && Number.isInteger(r.index) &&
                      r.index>=0 && r.index<ringHostRef.entries.length && ringHostRef.entries[r.index] && ringHostRef.entries[r.index].action)
                 ringHostRef.execute(ringHostRef.ringName,ringHostRef.entries[r.index])
             else if (action!=="get") return error("轮盘操作无效")
             return {ok:true,opened:ringHostRef.opened,name:ringHostRef.ringName,subject:ringHostRef.subject,
-                    curves:ringHostRef.opened && ringHostRef.curveEntryIndex>=0 ? ringHostRef.curveChoices.map((c,i)=>({index:i,label:c.name,tool:c.tool})) : [],
+                    cuts:ringHostRef.opened && ringHostRef.subAction==="cut" ? ringHostRef.cutChoices.map((c,i)=>({index:i,label:c.name,tool:c.tool})) : [],
+                    curves:ringHostRef.opened && ringHostRef.subAction==="curve" && ringHostRef.subEntryIndex>=0 ? ringHostRef.curveChoices.map((c,i)=>({index:i,label:c.name,tool:c.tool})) : [],
                     entries:ringHostRef.entries.map((e,i)=>e ? {index:i,label:e.label,action:e.action} : null)}
         }
         return error("未知操作")

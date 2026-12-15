@@ -21,6 +21,19 @@ function runSelfTest(window,editor,ringHost) {
     ringHost.endPress();
     check("操作环空扇区不执行命令", ringHost.hot === -1 && window.currentTool === "select");
 
+    for (const index of [0,1]) {
+        ringHost.cancel();
+        ringHost.beginPress();
+        ringHost.openRing();
+        const center=window.ringCenterProbe;
+        const offset=106*ringHost.scaleFactor/Math.sqrt(2);
+        ringHost.moveTo(Qt.point(center.x-offset,center.y+offset));
+        check("悬停切割显示两种切法",ringHost.subMenu && ringHost.subChoices.length===2);
+        ringHost.moveTo(window.subChoicePoint(index));
+        ringHost.endPress();
+        check("松开 R 选择切法 "+index,window.currentTool===(index===0?"cutBordered":"cut") && !ringHost.opened);
+    }
+    window.currentTool="select";
     function openCommon() {
         ringHost.cancel();
         ringHost.beginPress();
@@ -44,23 +57,23 @@ function runSelfTest(window,editor,ringHost) {
     }
     openCommon();
     ringHost.moveTo(commonPoint(1, 106));
-    check("悬停曲线即展开二级轮盘",ringHost.curveMenu && ringHost.curveIndex === -1);
+    check("悬停曲线即展开二级轮盘",ringHost.subMenu && ringHost.subIndex === -1);
     ringHost.moveTo(commonPoint(1, 164));
-    check("两级扇区的间隙保持展开",ringHost.curveMenu && ringHost.curveIndex === -1);
-    ringHost.moveTo(window.curveChoicePoint(1));
+    check("两级扇区的间隙保持展开",ringHost.subMenu && ringHost.subIndex === -1);
+    ringHost.moveTo(window.subChoicePoint(1));
     ringHost.endPress();
     check("松开 R 选中悬停的三次贝塞尔",window.currentTool === "cubic" && !ringHost.opened);
     openCommon();
     ringHost.moveTo(commonPoint(1, 106));
     ringHost.moveTo(commonPoint(2, 106));
-    check("离开曲线时收起二级轮盘",!ringHost.curveMenu);
+    check("离开曲线时收起二级轮盘",!ringHost.subMenu);
     ringHost.endPress();
     check("离开曲线后松键仍可选择主扇区",window.currentTool === "line");
     ringHost.togglePinned("library",Qt.point(350,350));
     ringHost.pickSubject("常用");
     ringHost.execute("library",ringHost.commonTools[1]);
-    ringHost.selectCurve(3);
-    check("固定元件环选曲线后保持展开",window.currentTool === "arc" && ringHost.pinned && !ringHost.curveMenu);
+    ringHost.selectSubtool(3);
+    check("固定元件环选曲线后保持展开",window.currentTool === "arc" && ringHost.pinned && !ringHost.subMenu);
 
     // 轻点一次再长按 → 元件环
     ringHost.cancel();

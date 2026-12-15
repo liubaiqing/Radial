@@ -43,7 +43,7 @@ selection.duplicate 与 copy 均创建副本，clipboard.copy 与 clipCopy 写�
 | `copy`、`flip`、`nudge` | `copy {dx,dy}` 缺省各 16，`flip` 水平翻转选区，`nudge {dx,dy}` 平移选区 |
 | `clipCopy`、`clipCut`、`clipPaste` | Trace 进程内剪贴板；粘贴可传 `dx,dy` |
 | `group`、`ungroup` | 按当前选区编组或解组，成功返回 `ids`。层级操作见 layers |
-| `cut` | `{x1,y1,x2,y2,gap?}` 直接命令仍需先选中目标。通过工具模拟输入时支持单击、框选后继续切割。指定无限直线和两侧的总间距。gap 为 0–1000 画布 px，默认 6，设为 0 可原位切割。返回 ids 和 gap。两个端点须不同，选中对象均未被穿过时返回失败 |
+| `cut` | `{x1,y1,x2,y2,gap?,bordered?}` bordered 为布尔值，true 含边，默认 false 无边。直接命令仍需先选中目标。通过工具模拟输入时支持单击、框选后继续切割。指定无限直线和两侧的总间距。gap 为 0–1000 画布 px，默认 6，设为 0 可原位切割。返回 ids 和 gap。两个端点须不同，选中对象均未被穿过时返回失败 |
 | `undo`、`redo` | 操作当前画板历史 |
 | `artboard` | `action: list / add / switch / delete`；删除需要 `confirm:true`。切换和删除传从 0 开始的 `index`；返回 `boardCount` 与 `activeBoard` |
 | `new`、`open`、`save` | 新建空工程；打开或保存时传 `path`。直接调用 CLI 时，由调用方决定何时保存当前修改 |
@@ -106,7 +106,7 @@ selection.duplicate 与 copy 均创建副本，clipboard.copy 与 clipCopy 写�
 | settings | 无参数读取 values、ranges、choices。传 fields 对象修改其中的键，目录 exportFolder 为 file:/// URL 或空字符串，设置在本机持久化 |
 | shortcuts | 读取 bindings，用 action=set、id 和 key（如 Ctrl+J）改键，action=reset 恢复所有默认键 |
 | tool | 无参数列出 tools。action=set 传 name，place 另传 symbol 和可选 sides。finish 提交完整段，cancel 取消 |
-| ring | action=open 传 name（main、library、object）和可选 subject（常用、物理、数学、化学）。wheel 传 delta，pick 用 entries 的 index。选中曲线后读取 curves，用 action=curve 和对应 index 选定绘制方式。close 关闭 |
+| ring | action=open 传 name（main、library、object）和可选 subject（常用、物理、数学、化学）。wheel 传 delta，pick 用 entries 的 index。操作环选切割后读取 cuts，用 action=cut 和 index 0（含边）或 1（无边）。选中曲线后读取 curves，用 action=curve 和对应 index 选定绘制方式。close 关闭 |
 | snapshot | path 指向 PNG，返回图片宽高和 pixelRatio。包含窗口控件，不替代导出 |
 | ui | action=inspect 查询有名称的可见控件及中心坐标。click、double、hover 用 x、y，drag 加 x2、y2，可传 button（left、middle、right）和 shift、ctrl、alt。key 传 Qt PortableText 按键组合，text 传 text 写入已聚焦的输入框 |
 
@@ -170,3 +170,5 @@ Invoke-TraceRequest @{ op="export"; scope="selection"; transparent=$true; path=$
 ```
 
 以上为默认值。cursorSize 仅允许 22、28、36。其余依次表示方向跟随、操作角标、吸附标记和高对比度。snapMarkers 和实际吸附开关 snap 相互独立。
+
+直接激活工具使用 `{"op":"tool","action":"set","name":"cutBordered"}`。原有工具标识 cut 对应无边切割。已选中图形时可直接执行 `{"op":"cut","x1":50,"y1":0,"x2":50,"y2":100,"bordered":true}`。

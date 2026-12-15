@@ -118,6 +118,68 @@ double markerSetback(const QJsonObject &style, const QString &end, double capExt
     const double join=marker=="stealth"?0.79:marker=="latex"?0.82:0.9;
     return length*join+capExtension;
 }
+
+void paintStroke(QPainter *painter,const Item &item,const QPainterPath &path,const QJsonObject &style)
+{
+    QColor color(style.value("stroke").toString(item.stroke.name(QColor::HexArgb)));
+    color.setAlphaF(color.alphaF()*qBound(0.0,style.value("opacity").toDouble(1),1.0));
+    const double width=style.value("width").toDouble(item.width);
+    const QString pattern=style.value("pattern").toString();
+    const QString cap=style.value("cap").toString();
+    QPen pen(color,width,Qt::SolidLine,cap=="round"?Qt::RoundCap:cap=="square"?Qt::SquareCap:Qt::FlatCap);
+    const QMap<QString,QList<qreal>> rhythms{
+        {"dash",{6,4}},{"dense",{3,2}},{"loose",{6,9}},{"dot",{0.15,3}},
+        {"dashdot",{7,3,1,3}},{"dashdotdot",{7,3,1,3,1,3}}};
+    if (width>0 && rhythms.contains(pattern)) {
+        auto rhythm=rhythms.value(pattern);
+        for (auto &v : rhythm) v *= (96./72.)/width;
+        pen.setDashPattern(rhythm);
+    }
+    if (width>0 && pattern.isEmpty() && style.contains("absoluteDash")) {
+        QList<qreal> rhythm;
+        for (auto value : style.value("absoluteDash").toArray()) rhythm.append(value.toDouble()/width);
+        if (!rhythm.isEmpty()) pen.setDashPattern(rhythm);
+    }
+    const double capExtension=pen.capStyle()==Qt::FlatCap?0:width*(pattern=="double"?1.35:0.5);
+    const auto shaft=shortenShaft(path,markerSetback(style,"start",capExtension),markerSetback(style,"end",capExtension));
+    painter->setBrush(Qt::NoBrush);
+    if (width>0 && pattern!="none") {
+        if (pattern=="double") {
+            QPainterPathStroker outer,inner;
+            outer.setWidth(width*2.7);inner.setWidth(width*0.75);
+            outer.setCapStyle(pen.capStyle());inner.setCapStyle(pen.capStyle());
+            painter->fillPath(outer.createStroke(shaft).subtracted(inner.createStroke(shaft)),color);
+        } else {
+            painter->setPen(pen); painter->drawPath(shaft);
+        }
+    }
+    for (bool start : {false,true}) {
+        const auto marker=Item::markerPath(path,start,style);
+        if (marker.isEmpty()) continue;
+        const auto key=style.value(start?"start":"end").toString();
+        if (key.endsWith("Open") || key=="bar" || key=="hook") {
+            painter->setPen(QPen(color,qMax(0.75,width),Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+            painter->drawPath(marker);
+        } else painter->fillPath(marker,color);
+    }
+}
+
+void paintCutBorders(QPainter *painter,const Item &item,const QTransform &map)
+{
+    if (item.cutBorders.isEmpty()) return;
+    auto style=item.lineStyle;
+    style.remove("start");
+    style.remove("end");
+    style["cap"]="flat";
+    // The fragment clip keeps only the inward half of a centered pen.
+    style["width"]=2*style.value("width").toDouble(item.width);
+    for (const auto &line:item.cutBorders) {
+        QPainterPath path(map.map(line.p1()));
+        path.lineTo(map.map(line.p2()));
+        paintStroke(painter,item,path,style);
+    }
+}
+
 }
 
 void ArtworkRenderer::paintItem(QPainter *painter, const Item &item)
@@ -195,49 +257,9 @@ void ArtworkRenderer::paintItem(QPainter *painter, const Item &item)
         for (const auto &edge : item.edges) {
             auto style=item.lineStyle;
             for (auto it=edge.style.begin();it!=edge.style.end();++it) style[it.key()]=it.value();
-            QColor color(style.value("stroke").toString(item.stroke.name(QColor::HexArgb)));
-            color.setAlphaF(color.alphaF()*qBound(0.0,style.value("opacity").toDouble(1),1.0));
-            const double width=style.value("width").toDouble(item.width);
-            const QString pattern=style.value("pattern").toString();
-            const QString cap=style.value("cap").toString();
-            QPen pen(color,width,Qt::SolidLine,cap=="round"?Qt::RoundCap:cap=="square"?Qt::SquareCap:Qt::FlatCap);
-            const QMap<QString,QList<qreal>> rhythms{
-                {"dash",{6,4}},{"dense",{3,2}},{"loose",{6,9}},{"dot",{0.15,3}},
-                {"dashdot",{7,3,1,3}},{"dashdotdot",{7,3,1,3,1,3}}};
-            if (width>0 && rhythms.contains(pattern)) {
-                auto rhythm=rhythms.value(pattern);
-                for (auto &v : rhythm) v *= (96./72.)/width;
-                pen.setDashPattern(rhythm);
-            }
-            if (width>0 && pattern.isEmpty() && style.contains("absoluteDash")) {
-                QList<qreal> rhythm;
-                for (auto value : style.value("absoluteDash").toArray()) rhythm.append(value.toDouble()/width);
-                if (!rhythm.isEmpty()) pen.setDashPattern(rhythm);
-            }
-            const auto path=map.map(item.edgePath(edge));
-            const double capExtension=pen.capStyle()==Qt::FlatCap?0:width*(pattern=="double"?1.35:0.5);
-            const auto shaft=shortenShaft(path,markerSetback(style,"start",capExtension),markerSetback(style,"end",capExtension));
-            painter->setBrush(Qt::NoBrush);
-            if (width>0 && pattern!="none") {
-                if (pattern=="double") {
-                    QPainterPathStroker outer,inner;
-                    outer.setWidth(width*2.7);inner.setWidth(width*0.75);
-                    outer.setCapStyle(pen.capStyle());inner.setCapStyle(pen.capStyle());
-                    painter->fillPath(outer.createStroke(shaft).subtracted(inner.createStroke(shaft)),color);
-                } else {
-                    painter->setPen(pen); painter->drawPath(shaft);
-                }
-            }
-            for (bool start : {false,true}) {
-                const auto marker=Item::markerPath(path,start,style);
-                if (marker.isEmpty()) continue;
-                const auto key=style.value(start?"start":"end").toString();
-                if (key.endsWith("Open") || key=="bar" || key=="hook") {
-                    painter->setPen(QPen(color,qMax(0.75,width),Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
-                    painter->drawPath(marker);
-                } else painter->fillPath(marker,color);
-            }
+            paintStroke(painter,item,map.map(item.edgePath(edge)),style);
         }
+        paintCutBorders(painter,item,map);
         painter->restore();
         return;
     }
@@ -256,6 +278,7 @@ void ArtworkRenderer::paintItem(QPainter *painter, const Item &item)
         painter->setBrush(QBrush(item.stroke));
         painter->drawPath(ink);
     }
+    paintCutBorders(painter,item,map);
     painter->restore();
 }
 
