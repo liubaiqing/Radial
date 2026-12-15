@@ -42,13 +42,19 @@ bool CliServer::listen(const QString &name)
 void CliServer::setWindow(QQuickWindow *window)
 {
     m_window=window;
-    window->installEventFilter(this);
+    QCoreApplication::instance()->installEventFilter(this);
+    connect(m_backend,&Backend::boardsChanged,this,[this] {
+        QSet<QUuid> keep;
+        for (int i=0;i<m_backend->boardCount();++i)
+            if (m_backend->pendingOnBoard(i)) keep.insert(m_backend->boardKey(i));
+        m_userPaths.intersect(keep);
+    });
     connect(window,&QObject::destroyed,this,[this]{ m_window=nullptr; });
 }
 
 bool CliServer::eventFilter(QObject *watched,QEvent *event)
 {
-    if (!m_external && watched==m_window) {
+    if (!m_external && (watched==m_window || watched==QCoreApplication::instance())) {
         switch (event->type()) {
         case QEvent::MouseButtonPress:
         case QEvent::MouseButtonDblClick:
@@ -58,6 +64,9 @@ bool CliServer::eventFilter(QObject *watched,QEvent *event)
         case QEvent::KeyPress:
         case QEvent::Wheel:
             m_aiEditing=false;
+            if (m_window && m_backend->pendingOnBoard(m_backend->activeBoard()))
+                m_userPaths.insert(m_backend->document().boardId);
+            ++m_inputEpoch;
             break;
         default: break;
         }
@@ -72,11 +81,14 @@ bool CliServer::interacting() const
 
 bool CliServer::busy() const
 {
-    return QGuiApplication::modalWindow() || (!m_aiEditing && interacting());
+    const bool userPath=m_backend->pendingOnBoard(m_backend->activeBoard()) &&
+                        m_userPaths.contains(m_backend->document().boardId);
+    return QGuiApplication::modalWindow() || userPath || (!m_aiEditing && interacting());
 }
 
 QVariantMap CliServer::check(QVariantMap &request) const
 {
+    if (!m_window) return {{"ok",false},{"error","工作区还未就绪"}};
     if (!commands::readOnly(request) && busy())
         return {{"ok",false},{"code","USER_BUSY"},{"error","用户正在编辑，请重新读取状态"}};
     const auto op=request.value("op").toString();
@@ -204,14 +216,14 @@ void CliServer::reply(QLocalSocket *socket,QVariantMap result)
     socket->write(QJsonDocument(QJsonObject::fromVariantMap(result)).toJson(QJsonDocument::Compact)+'\n');
     socket->flush();
     socket->setProperty("processing",false);
-    if (socket->canReadLine()) QTimer::singleShot(0,socket,[this,socket]{handle(socket);});
+    if (socket->bytesAvailable()>0) QTimer::singleShot(0,socket,[this,socket]{handle(socket);});
 }
 
 void CliServer::advance(QLocalSocket *socket,std::shared_ptr<EditBatch> batch)
 {
     if (socket->state()!=QLocalSocket::ConnectedState) return;
     if (busy()) return reply(socket,{{"ok",false},{"code","USER_BUSY"},{"error","用户正在编辑"}});
-    if (!batch->current(*m_backend))
+    if (socket->property("inputEpoch").toULongLong()!=m_inputEpoch || !batch->current(*m_backend))
         return reply(socket,{{"ok",false},{"code","STATE_CONFLICT"},{"error","工作区已改变"}});
     if (batch->step()) {
         if (socket->state()==QLocalSocket::ConnectedState) reply(socket,batch->commit(*m_backend));
@@ -241,8 +253,11 @@ void CliServer::handle(QLocalSocket *socket)
     if (!rejection.isEmpty()) return reply(socket,rejection);
     if (request.value("op")=="batch") {
         if (m_backend->previewing()) return reply(socket,{{"ok",false},{"code","USER_BUSY"},{"error","编辑未结束"}});
+        socket->setProperty("inputEpoch",m_inputEpoch);
         return advance(socket,std::make_shared<EditBatch>(*m_backend,request.value("commands").toList()));
     }
+    if (!m_backend->pendingOnBoard(m_backend->activeBoard()))
+        m_userPaths.remove(m_backend->document().boardId);
     const bool before=interacting();
     QScopedValueRollback<bool> external(m_external,true);
     auto result=dispatch(request);

@@ -1,5 +1,5 @@
 """Additional public protocol invariants. Invoked in the isolated live_cli desktop."""
-def verify(need, command, base):
+def verify(need, command, base, pipe):
     initial=need("project.new")
     a=need("info")
     assert a["projectId"]==initial["projectId"]
@@ -46,5 +46,16 @@ def verify(need, command, base):
         need("tool",action="finish")
         assert need("info")["count"]==1
     need("save",path=str(base/"finished.trace"))
+    need("new")
+    import json, time
+    with open(chr(92)*2+"."+chr(92)+"pipe"+chr(92)+pipe,"r+b",buffering=0) as client:
+        requests=[dict(op="add",type="rect",id=f"temp{i}") for i in range(1800)]
+        client.write(json.dumps(dict(op="batch",commands=requests)).encode()+b"\n")
+        time.sleep(.015)
+        assert need("info")["count"]==0
+        need("add",type="rect",id="winner")
+        conflict=json.loads(client.readline())
+        assert conflict.get("code")=="STATE_CONFLICT",str(conflict)[:150]
+        assert need("info")["count"]==1 and need("get",id="winner")["ok"]
     need("new")
     print("architecture: shared commands, conflict, redo, batch and board sessions PASS")

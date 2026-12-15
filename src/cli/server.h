@@ -3,6 +3,8 @@
 #include <QLocalServer>
 #include <QObject>
 #include <memory>
+#include <QUuid>
+#include <QSet>
 
 class QQuickWindow;
 
@@ -26,6 +28,8 @@ private:
     bool eventFilter(QObject *,QEvent *) override;
     bool interacting() const;
     bool busy() const;
+    quint64 m_inputEpoch=0;
+    QSet<QUuid> m_userPaths;
     bool m_external=false;
     bool m_aiEditing=false;
     QVariantMap check(QVariantMap &request) const;
