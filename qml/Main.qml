@@ -684,6 +684,9 @@ Window {
                 backend: editor
                 exportPreview: window.croppingExport
                 overlayColors: Theme.overlay
+                cursorOptions: ({size:prefs.cursorSize,follow:prefs.cursorFollow,badges:prefs.cursorBadges,
+                                 markers:prefs.snapMarkers,contrast:prefs.cursorContrast,
+                                 accent:Theme.cursorAccent,shift:window.shiftHeld})
                 tool: window.currentTool
                 snapEnabled: window.snapOn
                 smartGuides: prefs.guides
@@ -798,7 +801,7 @@ Window {
             property point origin
             property bool grabbing: window.spaceDown || window.currentTool === "hand"
             acceptedButtons: Qt.MiddleButton | (grabbing ? Qt.LeftButton : Qt.NoButton)
-            cursorShape: pressed ? Qt.ClosedHandCursor : grabbing ? Qt.OpenHandCursor : Qt.ArrowCursor
+            cursorShape: pressed ? Qt.ClosedHandCursor : grabbing ? Qt.OpenHandCursor : undefined
             onPressed: mouse => { origin = Qt.point(mouse.x-window.panX, mouse.y-window.panY) }
             onPositionChanged: mouse => {
                 if (pressed) { window.panX = mouse.x-origin.x; window.panY = mouse.y-origin.y }

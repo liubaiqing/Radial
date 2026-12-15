@@ -162,3 +162,11 @@ Invoke-TraceRequest @{ op="export"; scope="selection"; transparent=$true; path=$
 ```
 
 用 `{"op":"settings"}` 查询。返回的 `values.theme` 是持久化偏好，顶层 `effectiveTheme` 是只读的当前配色。默认 `system` 跟随系统明暗。固定值可用 iris、dusk、lagoon、peony、paper、aurora、ember、cobalt、ink。未知值与写入只读字段均会被拒绝。
+
+## 指针偏好
+
+```json
+{"op":"settings","action":"set","fields":{"cursorSize":28,"cursorFollow":true,"cursorBadges":true,"snapMarkers":true,"cursorContrast":false}}
+```
+
+以上为默认值。cursorSize 仅允许 22、28、36。其余依次表示方向跟随、操作角标、吸附标记和高对比度。snapMarkers 和实际吸附开关 snap 相互独立。

@@ -35,6 +35,7 @@ public:
     QVector<Item *> selectedItems();
     QRectF selectionBounds() const;
     QRectF contentBounds() const;
+    static bool hitsItem(const Item &item,const QPointF &point,double tolerance);
     const Item *hitTest(const QPointF &point, double tolerance = 6.0) const;
     QVector<QString> hitTestAll(const QPointF &point, double tolerance = 6.0) const;
     QString nextId();

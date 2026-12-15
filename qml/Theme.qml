@@ -8,6 +8,7 @@ QtObject {
     readonly property var colors: ThemeCatalog.roles(effectiveTheme)
     function resolve(role, fallback) { return overrides[role] ?? colors[role] ?? fallback }
     readonly property color originGuide: resolve("originGuide","#9989AB")
+    readonly property color cursorAccent: resolve("cursorAccent",effectiveTheme==="iris" ? "#6945DD" : selectionOutline)
     readonly property color selectionOutline: resolve("selectionOutline","#6441D6")
     readonly property color selectionActive: resolve("selectionActive","#B8A4EF")
     readonly property color selectionHandle: resolve("selectionHandle","#E8E0FC")

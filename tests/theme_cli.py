@@ -64,9 +64,15 @@ def verify(folder):
             else:
                 raise TimeoutError("theme test did not start")
             assert initial["values"]["theme"] == ("ink" if phase == "restart" else "system"),initial
+            if phase == "restart":
+                assert initial["values"]["cursorSize"] == 36 and initial["values"]["cursorContrast"]
+                assert not initial["values"]["snapMarkers"]
             if phase != "first":
                 continue
             assert initial["effectiveTheme"] in ("iris","dusk")
+            assert not request("settings",action="set",fields={"cursorSize":30,"cursorContrast":True})["ok"]
+            assert not run("settings")["values"]["cursorContrast"]
+            run("settings",action="set",fields={"cursorSize":36,"cursorContrast":True,"snapMarkers":False})
             run("new")
             run("add",type="rect",id="sample",x=25,y=40,w=150,h=95,fill="#8fa8d0",stroke="#202020")
             run("save", path=str(folder/"saved.trace"))

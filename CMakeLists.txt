@@ -14,12 +14,14 @@ qt_add_executable(trace WIN32
     src/core/item.cpp
     src/core/document.cpp
     src/rendering/artwork.cpp
+    src/rendering/toolcursor.cpp
     src/tools/drawing.cpp
     src/tools/selectiondrag.cpp
     src/services/export.cpp
     src/core/documentlayers.cpp
     src/qmlapi/backend.cpp
     src/qmlapi/boarditem.cpp
+    src/qmlapi/boardcursor.cpp
     src/qmlapi/snapping.cpp
     src/workspace/projectstate.cpp
     src/commands/registry.cpp

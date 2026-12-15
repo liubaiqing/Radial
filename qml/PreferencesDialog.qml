@@ -14,7 +14,7 @@ TraceDialog {
     property QtObject shortcutSource
     property string editingShortcut: ""
     property string shortcutError: ""
-    readonly property var categories: ["画布与导航", "R 键手势", "导出", "快捷键", "参考线与吸附", "外观"]
+    readonly property var categories: ["画布与导航", "R 键手势", "导出", "快捷键", "参考线与吸附", "外观", "指针与反馈"]
     onCategoryChanged: { editingShortcut = ""; shortcutError = "" }
     onClosed: { editingShortcut = ""; shortcutError = "" }
 
@@ -405,6 +405,66 @@ TraceDialog {
                 Item { Layout.fillHeight: true }
             }
             AppearancePanel { settings: dialog.settings }
+            ColumnLayout {
+                spacing: 12
+                RowLayout {
+                    Heading { text: "指针与反馈" }
+                    Item { Layout.fillWidth: true }
+                    Action {
+                        text: "恢复默认"
+                        objectName: "cursorReset"
+                        onClicked: {
+                            for (const key of ["cursorSize","cursorFollow","cursorBadges","snapMarkers","cursorContrast"])
+                                dialog.settings[key]=SettingsSchema.defaults[key]
+                        }
+                    }
+                }
+                Rule {}
+                RowLayout {
+                    Label { text: "指针大小" }
+                    Item { Layout.fillWidth: true }
+                    Repeater {
+                        model: SettingsSchema.choices.cursorSize
+                        Controls.Button {
+                            required property int modelData
+                            required property int index
+                            objectName: "cursorSize"+modelData
+                            implicitWidth: 92
+                            implicitHeight: 36
+                            text: ["小","中","大"][index]+"  "+modelData+" px"
+                            highlighted: dialog.settings.cursorSize===modelData
+                            onClicked: dialog.settings.cursorSize=modelData
+                            background: Rectangle {
+                                radius: 10
+                                color: parent.highlighted ? Theme.inkToolbar : parent.hovered ? Theme.helpChipBg : Theme.sector
+                            }
+                            contentItem: Label {
+                                text: parent.text
+                                color: parent.highlighted ? Theme.surface : Theme.ink
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                    }
+                }
+                Repeater {
+                    model: [{key:"cursorFollow",label:"跟随切割与端点方向"},
+                            {key:"cursorBadges",label:"操作角标"},
+                            {key:"snapMarkers",label:"吸附目标标记"},
+                            {key:"cursorContrast",label:"高对比度指针"}]
+                    PreferenceSwitch {
+                        required property var modelData
+                        objectName: modelData.key
+                        Layout.fillWidth: true
+                        implicitHeight: 36
+                        text: modelData.label
+                        checked: dialog.settings[modelData.key]
+                        onToggled: dialog.settings[modelData.key]=checked
+                    }
+                }
+                Caption { Layout.fillWidth: true; text: "隐藏标记不影响吸附。切割时，左侧刀尖始终指向落点。" }
+                Item { Layout.fillHeight: true }
+            }
         }
     }
 

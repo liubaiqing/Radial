@@ -339,7 +339,7 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         auto visual=[&](const QString &name) {
             return findVisualItem(findVisualItem,testWindow->contentItem(),name);
         };
-        for(int page=0;page<6;++page) {
+        for(int page=0;page<7;++page) {
             const bool opened=clickItem("settingsCategory"+QString::number(page));
             auto *body=visual("settingsBody"), *nav=visual("settingsNav");
             check("设置导航不越界 "+QString::number(page),opened && body && nav &&
@@ -356,6 +356,10 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
             auto a=luminance(fg),b=luminance(bg);
             return (std::max(a,b)+.05)/(std::min(a,b)+.05)>=threshold;
         };
+        check("指针大小与反馈可调整",clickItem("cursorSize36") && prefs->property("cursorSize")==36
+              && clickItem("cursorContrast") && prefs->property("cursorContrast").toBool());
+        check("恢复默认指针",clickItem("cursorReset") && prefs->property("cursorSize")==28
+              && !prefs->property("cursorContrast").toBool());
         check("外观分类打开",clickItem("settingsCategory5"));
         for (const auto &id:QStringList{"iris","dusk","lagoon","aurora","ember","peony","cobalt","paper","ink"}) {
             check("外观色卡 "+id,clickItem("theme-"+id) && prefs->property("theme").toString()==id && root->property("effectiveTheme").toString()==id);
@@ -569,6 +573,70 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
     if (viewport) {
         backend.command({{"op","new"}});
         root->setProperty("zoomPercent",100);
+        for (double dpr:{1.,1.5,2.}) {
+            bool stable=true;
+            for (int size:{22,28,36}) {
+                trace::ToolCursor style;
+                style.size=size; style.dpr=dpr; style.accent=QColor("#6945dd");
+                style.shape=trace::ToolCursor::Scissors;
+                const auto tip=style.render().hotSpot();
+                for (int angle:{0,45,90,180,270}) {
+                    style.angle=angle;
+                    style.active=angle!=0;
+                    const auto cursor=style.render();
+                    const auto pixmap=cursor.pixmap();
+                    stable &= cursor.hotSpot()==tip && !pixmap.isNull() &&
+                              pixmap.toImage().pixelColor((QPointF(tip)*dpr).toPoint()).alpha()>0;
+                }
+            }
+            check("剪刀刀尖定位 DPR "+QString::number(dpr),stable);
+        }
+        const auto cursorCenter=viewport->viewOrigin();
+        root->setProperty("currentTool","text");
+        mouse(QEvent::MouseMove,cursorCenter,Qt::NoButton);
+        check("画布接管文字指针",viewport->cursor().hotSpot()==QPoint(12,14) &&
+              testWindow->cursor().hotSpot()==QPoint(12,14));
+        mouse(QEvent::MouseMove,QPointF(50,50),Qt::NoButton);
+        check("工具指针让位给顶栏",testWindow->cursor().shape()!=Qt::BitmapCursor);
+        mouse(QEvent::MouseMove,cursorCenter,Qt::NoButton);
+        check("返回画布恢复文字指针",testWindow->cursor().hotSpot()==QPoint(12,14));
+        root->setProperty("currentTool","cut");
+        mouse(QEvent::MouseButtonPress,cursorCenter);
+        auto tip=viewport->cursor().hotSpot();
+        mouse(QEvent::MouseMove,cursorCenter+QPointF(60,15));
+        check("真实切割拖动保持刀尖",viewport->cursor().hotSpot()==tip && tip.x()>28);
+        mouse(QEvent::MouseButtonRelease,cursorCenter+QPointF(60,15));
+        root->setProperty("currentTool","select");
+        check("选择工具恢复箭头",viewport->cursor().hotSpot()==QPoint(3,2));
+        const auto snapBefore=root->property("snapOn");
+        root->setProperty("snapOn",true);
+        auto *cursorPrefs=root->findChild<QObject *>("tracePreferences");
+        cursorPrefs->setProperty("snapMarkers",false);
+        trace::Item ellipse;
+        ellipse.kind=trace::Kind::Ellipse;
+        ellipse.pos={-50,-50}; ellipse.w=ellipse.h=100;
+        backend.addDrawnItem(ellipse);
+        root->setProperty("currentTool","line");
+        mouse(QEvent::MouseButtonPress,cursorCenter+QPointF(100,0));
+        mouse(QEvent::MouseMove,cursorCenter+QPointF(26,44));
+        check("隐藏标记保留切点吸附",QLineF(viewport->dragCursor(),QPointF(25,25*std::sqrt(3.))).length()<.01);
+        mouse(QEvent::MouseButtonRelease,cursorCenter+QPointF(26,44));
+        cursorPrefs->setProperty("snapMarkers",true);
+        backend.command({{"op","new"}});
+        trace::Item line;
+        line.kind=trace::Kind::Path; line.pos={40,0};
+        line.points={{-90,-30},{60,20}};
+        backend.addDrawnItem(line);
+        line.points={{-50,50},{30,-30}};
+        backend.addDrawnItem(line);
+        root->setProperty("currentTool","line");
+        mouse(QEvent::MouseButtonPress,cursorCenter+QPointF(110,100));
+        mouse(QEvent::MouseMove,cursorCenter+QPointF(42,3));
+        check("线段交点吸附",viewport->dragCursor()==QPointF(40,0));
+        mouse(QEvent::MouseButtonRelease,cursorCenter+QPointF(42,3));
+        root->setProperty("snapOn",snapBefore);
+        root->setProperty("currentTool","select");
+        backend.command({{"op","new"}});
         const QSizeF normal(viewport->width(),viewport->height());
         const QPointF screenCenter(normal.width()/2,normal.height()/2);
         trace::Item viewSample;

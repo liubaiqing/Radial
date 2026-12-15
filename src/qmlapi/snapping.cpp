@@ -20,6 +20,7 @@ struct Match {
 
 QPointF BoardItem::snap(QPointF point, Qt::KeyboardModifiers modifiers)
 {
+    m_snapHit.reset();
     m_guideLabels.clear();
     m_guideLines.clear();
     m_guidePosition=point;
@@ -36,7 +37,9 @@ QPointF BoardItem::snap(QPointF point, Qt::KeyboardModifiers modifiers)
     const auto tolerance=qBound(1,m_tolerance,24)*unitsPerPixel();
     if (!m_targetsReady) {
         m_targets.clear();
-        m_anchors={QPointF()};
+        m_anchors={{QPointF(),SnapKind::Center}};
+        m_segments.clear();
+        m_unitCircles.clear();
         const auto &doc=m_backend->document();
         if (compare) {
             for (const auto &item : doc.items) {
@@ -45,19 +48,32 @@ QPointF BoardItem::snap(QPointF point, Qt::KeyboardModifiers modifiers)
                 m_targets.append(box);
                 // Translation and box resize use axis projections only.
                 if (moving || resize) continue;
-                m_anchors.append(item.geometryCenter());
+                m_anchors.append({item.geometryCenter(),SnapKind::Center});
                 const auto map=item.localToScene();
-                for (const auto &p : item.nodes) m_anchors.append(map.map(p));
+                for (const auto &p : item.nodes) m_anchors.append({map.map(p),SnapKind::End});
                 if (item.nodes.isEmpty())
-                    for (const auto &p : item.points) m_anchors.append(map.map(p));
+                    for (const auto &p : item.points) m_anchors.append({map.map(p),SnapKind::End});
+                if (item.kind==Kind::Ellipse && !item.geometryEdited && item.clip.isEmpty() && item.w>0 && item.h>0) {
+                    auto circle=map;
+                    circle.translate(item.w/2,item.h/2);
+                    circle.scale(item.w/2,item.h/2);
+                    m_unitCircles.append(circle);
+                }
                 const auto path=item.scenePath();
                 for (int i=0;i<path.elementCount();++i) {
                     const auto e=path.elementAt(i);
-                    if (e.isMoveTo() || e.isLineTo()) m_anchors.append(QPointF(e.x,e.y));
+                    if (e.isMoveTo() || e.isLineTo()) m_anchors.append({QPointF(e.x,e.y),SnapKind::End});
+                    if (i && e.isLineTo() && item.clip.isEmpty()) {
+                        const QLineF segment(path.elementAt(i-1),e);
+                        if (!segment.isNull()) {
+                            m_segments.append(segment);
+                            m_anchors.append({segment.center(),SnapKind::Middle});
+                        }
+                    }
                     if (e.isCurveTo()) {
                         i+=2;
                         const auto end=path.elementAt(i);
-                        m_anchors.append(QPointF(end.x,end.y));
+                        m_anchors.append({QPointF(end.x,end.y),SnapKind::End});
                     }
                 }
             }
@@ -147,17 +163,44 @@ QPointF BoardItem::snap(QPointF point, Qt::KeyboardModifiers modifiers)
     if (compare && !moving && !resize) {
         double best=tolerance;
         std::optional<QPointF> hit;
-        auto consider=[&](QPointF p) {
+        SnapKind kind=SnapKind::End;
+        auto consider=[&](QPointF p,SnapKind type) {
             const auto distance=QLineF(p,target).length();
-            if (distance<=best) { best=distance; hit=p; }
+            if (distance<=best && (!hit || distance<best)) { best=distance; hit=p; kind=type; }
         };
-        for (const auto &p : std::as_const(m_anchors)) consider(p);
-        for (const auto &p : std::as_const(m_pending)) consider(p);
+        for (const auto &p : std::as_const(m_anchors)) consider(p.position,p.kind);
+        for (const auto &p : std::as_const(m_pending)) consider(p,SnapKind::End);
+        // Only segments crossing the tolerance box can intersect under the pointer.
+        QVector<QLineF> nearby;
+        for (const auto &line : std::as_const(m_segments)) {
+            if (best==0) break;
+            if (!QRectF(line.p1(),line.p2()).normalized().adjusted(-best,-best,best,best).contains(target)) continue;
+            for (const auto &other:std::as_const(nearby)) {
+                QPointF cross;
+                if (line.intersects(other,&cross)==QLineF::BoundedIntersection)
+                    consider(cross,SnapKind::Intersection);
+            }
+            nearby.append(line);
+        }
+        if (m_dragging && (m_tool=="line" || m_tool=="arrow" || m_tool=="pen")) {
+            const auto from=m_pending.isEmpty()?m_press:m_pending.last();
+            for (const auto &circle:std::as_const(m_unitCircles)) {
+                const QPointF v=circle.inverted().map(from);
+                const double d=QPointF::dotProduct(v,v);
+                if (d<=1) continue;
+                const auto normal=QPointF(-v.y(),v.x())*std::sqrt(d-1);
+                consider(circle.map((v+normal)/d),SnapKind::Tangent);
+                consider(circle.map((v-normal)/d),SnapKind::Tangent);
+            }
+        }
         if (hit) {
             const double r=7*unitsPerPixel();
-            m_guideLines={{*hit-QPointF(r,0),*hit+QPointF(r,0)},{*hit-QPointF(0,r),*hit+QPointF(0,r)}};
+            if (!objects) m_guideLines={{*hit-QPointF(r,0),*hit+QPointF(r,0)},{*hit-QPointF(0,r),*hit+QPointF(0,r)}};
             m_guideLabels<<"对齐点";
-            if (objects) return withAlignments(point+(*hit-target));
+            if (objects) {
+                m_snapHit=SnapPoint{*hit,kind};
+                return withAlignments(point+(*hit-target));
+            }
         }
     }
 
@@ -290,6 +333,23 @@ QPointF BoardItem::snap(QPointF point, Qt::KeyboardModifiers modifiers)
     if (constrained>=0 && !correction.isNull())
         correction=scaleAxis*(constrained ? correction.y()/scaleAxis.y() : correction.x()/scaleAxis.x());
     return withAlignments(point+correction);
+}
+
+void BoardItem::paintSnapMarker(QPainter *p) const
+{
+    p->save();
+    p->translate(m_viewOrigin+m_snapHit->position*m_viewScale);
+    p->setRenderHint(QPainter::Antialiasing);
+    p->setBrush(Qt::white);
+    p->setPen(QPen(overlay("smartGuide"),1.7));
+    switch (m_snapHit->kind) {
+    case SnapKind::End: p->drawRect(-4,-4,8,8); break;
+    case SnapKind::Middle: p->drawPolygon(QPolygonF{{0,-5},{5,4},{-5,4}}); break;
+    case SnapKind::Center: p->drawEllipse(-5,-5,10,10);p->drawLine(-7,0,7,0);p->drawLine(0,-7,0,7);break;
+    case SnapKind::Intersection: p->drawLine(-5,-5,5,5);p->drawLine(-5,5,5,-5);break;
+    case SnapKind::Tangent: p->drawEllipse(-4,0,8,8);p->drawLine(-7,0,7,0);break;
+    }
+    p->restore();
 }
 
 void BoardItem::paintGuides(QPainter *painter) const

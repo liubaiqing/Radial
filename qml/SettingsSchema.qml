@@ -4,6 +4,11 @@ import QtQml
 QtObject {
     readonly property var defaults: Object.freeze({
         theme:"system",
+        cursorSize:28,
+        cursorFollow:true,
+        cursorBadges:true,
+        snapMarkers:true,
+        cursorContrast:false,
         snap:false,
         guides:true,
         snapPoints:true,
@@ -36,5 +41,5 @@ QtObject {
         return choices[key].map(v=>({text:key==="exportDpi"?v+" DPI":(labels[v] || v.toUpperCase()),value:v}))
     }
     readonly property var ranges: ({hold:[120,800],gap:[160,900],gridStep:[1,256],snapTolerance:[1,24]})
-    readonly property var choices: ({theme:ThemeCatalog.ids,exportNaming:["timestamp","compact-time","project-board"],exportFormat:["png","svg","pdf","jpg"],exportDpi:[96,192,300]})
+    readonly property var choices: ({cursorSize:[22,28,36],theme:ThemeCatalog.ids,exportNaming:["timestamp","compact-time","project-board"],exportFormat:["png","svg","pdf","jpg"],exportDpi:[96,192,300]})
 }

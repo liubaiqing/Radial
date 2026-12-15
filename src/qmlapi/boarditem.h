@@ -5,6 +5,9 @@
 #include <QQuickPaintedItem>
 #include <QVariantMap>
 #include <optional>
+#include "rendering/toolcursor.h"
+
+class QSinglePointEvent;
 
 namespace trace {
 
@@ -25,6 +28,7 @@ class BoardItem : public QQuickPaintedItem
     Q_PROPERTY(trace::Backend *backend READ backend WRITE setBackend NOTIFY backendChanged)
     Q_PROPERTY(QString tool READ tool WRITE setTool NOTIFY toolChanged)
     Q_PROPERTY(QString pendingSymbol READ pendingSymbol WRITE setPendingSymbol NOTIFY pendingSymbolChanged)
+    Q_PROPERTY(QVariantMap cursorOptions MEMBER m_cursorOptions NOTIFY cursorOptionsChanged)
     Q_PROPERTY(bool smartGuides MEMBER m_guides)
     Q_PROPERTY(bool snapPoints MEMBER m_points)
     Q_PROPERTY(bool snapGrid MEMBER m_grid)
@@ -69,6 +73,7 @@ public:
     bool endpointDrag() const { return m_localDrag && m_endpointPivot.has_value(); }
 
 signals:
+    void cursorOptionsChanged();
     void viewChanged();
     void lockedChanged();
     void draggingChanged();
@@ -99,7 +104,11 @@ private:
     int m_tolerance=6, m_gridStep=8;
     bool m_targetsReady=false;
     QVector<QRectF> m_targets;
-    QPolygonF m_anchors;
+    enum class SnapKind { End, Center, Middle, Intersection, Tangent };
+    struct SnapPoint { QPointF position; SnapKind kind; };
+    QVector<SnapPoint> m_anchors;
+    QVector<QLineF> m_segments;
+    QVector<QTransform> m_unitCircles;
     QRectF m_moveBounds;
     QVector<QLineF> m_guideLines;
     QStringList m_guideLabels;
@@ -116,7 +125,29 @@ private:
     bool drawingTool() const;
     std::optional<Item> pathItem(const QPolygonF &points) const;
     std::optional<Item> dragItem(QPointF end) const;
-    bool pickTransformHandle(QPointF point);
+    struct HandleHit {
+        int x=0,y=0,rod=-1;
+        QRectF box;
+        QPointF center;
+        QString piece;
+        explicit operator bool() const { return x || y || rod>=0; }
+    };
+    struct PartHit {
+        QString id;
+        QPointF position;
+        int node=-1, edge=-1, tangent=0;
+        QPointF direction;
+    };
+    HandleHit transformAt(QPointF point) const;
+    PartHit partAt(QPointF point,Qt::KeyboardModifiers mods,bool endpointsOnly) const;
+    void refreshCursor();
+    void trackCursor(const QSinglePointEvent *event);
+    QVariantMap m_cursorOptions;
+    std::optional<ToolCursor> m_lastCursor;
+    QPointF m_pointer;
+    Qt::KeyboardModifiers m_mods{};
+    std::optional<SnapPoint> m_snapHit;
+    void paintSnapMarker(QPainter *painter) const;
     void applySelectionDrag(Qt::KeyboardModifiers modifiers);
 
     // Keep geometry bounds across camera changes. The view transform does not

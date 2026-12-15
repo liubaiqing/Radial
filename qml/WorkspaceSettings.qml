@@ -9,6 +9,16 @@ Settings {
     Component.onCompleted: {
         if (!SettingsSchema.valid("theme",theme)) theme=SettingsSchema.defaults.theme
     }
+    property int cursorSize: SettingsSchema.defaults.cursorSize
+    onCursorSizeChanged: editor.workspaceChanged()
+    property bool cursorFollow: SettingsSchema.defaults.cursorFollow
+    onCursorFollowChanged: editor.workspaceChanged()
+    property bool cursorBadges: SettingsSchema.defaults.cursorBadges
+    onCursorBadgesChanged: editor.workspaceChanged()
+    property bool snapMarkers: SettingsSchema.defaults.snapMarkers
+    onSnapMarkersChanged: editor.workspaceChanged()
+    property bool cursorContrast: SettingsSchema.defaults.cursorContrast
+    onCursorContrastChanged: editor.workspaceChanged()
     property bool snap: SettingsSchema.defaults.snap
     property bool guides: SettingsSchema.defaults.guides
     property bool snapPoints: SettingsSchema.defaults.snapPoints

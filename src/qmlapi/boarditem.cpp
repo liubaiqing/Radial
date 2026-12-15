@@ -3,6 +3,7 @@
 #include "qmlapi/boarditem.h"
 
 #include <QDebug>
+#include <QScopeGuard>
 #include <QGuiApplication>
 #include <QStyleHints>
 #include <QMouseEvent>
@@ -18,6 +19,15 @@ BoardItem::BoardItem(QQuickItem *parent)
     : QQuickPaintedItem(parent)
 {
     setAcceptHoverEvents(true);
+    connect(this,&BoardItem::cursorOptionsChanged,this,[this] {
+        m_mods.setFlag(Qt::ShiftModifier,m_cursorOptions.value("shift").toBool());
+        refreshCursor();
+        if (m_snapHit) update();
+    });
+    for (auto signal : {&BoardItem::toolChanged,&BoardItem::fineTuneChanged,
+                        &BoardItem::snapEnabledChanged,
+                        &BoardItem::viewChanged})
+        connect(this,signal,this,&BoardItem::refreshCursor);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
     setFlag(QQuickItem::ItemIsFocusScope, true);
 }
@@ -36,7 +46,10 @@ void BoardItem::setBackend(Backend *backend)
             emit drawingFinished();
         });
         connect(m_backend,&Backend::changed,this,[this] {
-            if (!dragging()) m_targetsReady=false;
+            if (!dragging()) {
+                m_targetsReady=false;
+                if (m_pointerOnBoard) refreshCursor();
+            }
             if (m_backend->selectionChangeOnly()) { update(); return; }
             if (m_backend->dragPreviewActive() && !m_renderBounds.isEmpty()) {
                 const auto &doc=m_backend->document();
@@ -64,6 +77,7 @@ void BoardItem::setBackend(Backend *backend)
         m_renderBounds.clear();
         update();
     });
+    refreshCursor();
     emit backendChanged();
     update();
 }
@@ -73,6 +87,7 @@ void BoardItem::setTool(const QString &tool)
     if (m_tool == tool)
         return;
     commitPendingPath();
+    m_snapHit.reset();
     m_tool = tool;
     emit toolChanged();
     update();
@@ -114,6 +129,7 @@ void BoardItem::cancelPending()
         m_backend->finishPreview(false);
     }
     m_targetsReady=false;
+    m_snapHit.reset();
     m_guideLines.clear();
     m_guideLabels.clear();
     m_original.clear();
@@ -125,6 +141,7 @@ void BoardItem::cancelPending()
     emit draggingChanged();
     m_moved = false;
     emit pendingPathChanged(0);
+    refreshCursor();
     update();
 }
 
@@ -206,6 +223,9 @@ void BoardItem::setSnapEnabled(bool enabled)
     if (m_snap == enabled)
         return;
     m_snap = enabled;
+    m_snapHit.reset();
+    m_targetsReady=false;
+    update();
     emit snapEnabledChanged();
 }
 
@@ -230,8 +250,9 @@ QVector<QPointF> boxHandles(const QRectF &box)
 
 }
 
-bool BoardItem::pickTransformHandle(QPointF point)
+BoardItem::HandleHit BoardItem::transformAt(QPointF point) const
 {
+    HandleHit hit;
     auto &document=m_backend->document();
     if (document.separateCutFrames()) {
         // Resolve nearby handles by distance, preferring the front layer on ties.
@@ -249,34 +270,34 @@ bool BoardItem::pickTransformHandle(QPointF point)
                 index=i;
             }
         }
-        if (picked.isEmpty()) return false;
-        m_backend->selectCanvasItems({picked});
+        if (picked.isEmpty()) return {};
+        hit.piece=picked;
         const auto *piece=document.find(picked);
-        m_box=piece->fragmentDimensions();
-        m_transformCenter=piece->geometryCenter();
-        m_rx=handleSides[index].x();
-        m_ry=handleSides[index].y();
-        return true;
+        hit.box=piece->fragmentDimensions();
+        hit.center=piece->geometryCenter();
+        hit.x=handleSides[index].x();
+        hit.y=handleSides[index].y();
+        return hit;
     }
     const auto *item=document.selection.size()==1 ? document.find(*document.selection.cbegin()) : nullptr;
-    if (document.selection.isEmpty()) return false;
+    if (document.selection.isEmpty()) return {};
     if (m_fineTune && item) {
         auto geometry=*item;
-        if (geometry.ensureEdges()) return false;
+        if (geometry.ensureEdges()) return {};
     }
     const double unit=unitsPerPixel();
     const auto box=document.selectionBounds();
     const auto frame=selectionFrame(document,item,unit);
     const auto path=item && item->clip.isEmpty() ? item->scenePath() : QPainterPath{};
-    m_box=item && !item->clip.isEmpty() ? frame : (path.isEmpty() ? box : path.boundingRect());
-    m_transformCenter=item ? item->geometryCenter() : box.center();
+    hit.box=item && !item->clip.isEmpty() ? frame : (path.isEmpty() ? box : path.boundingRect());
+    hit.center=item ? item->geometryCenter() : box.center();
     double nearest=handleReach*unit;
     if (!m_fineTune && item) {
         const auto rods=item->geometryHandles();
         for (int i=0;i<rods.size();++i) {
             const double distance=QLineF(rods.at(i),point).length();
-            if (distance<=nearest && QLineF(m_transformCenter,rods.at(i)).length()>1e-6) {
-                m_geometryHandle=i;
+            if (distance<=nearest && QLineF(hit.center,rods.at(i)).length()>1e-6) {
+                hit.rod=i;
                 nearest=distance;
             }
         }
@@ -286,11 +307,11 @@ bool BoardItem::pickTransformHandle(QPointF point)
         const double distance=QLineF(handles.at(i),point).length();
         if (distance>=nearest) continue;
         nearest=distance;
-        m_geometryHandle=-1;
-        m_rx=handleSides[i].x();
-        m_ry=handleSides[i].y();
+        hit.rod=-1;
+        hit.x=handleSides[i].x();
+        hit.y=handleSides[i].y();
     }
-    return m_geometryHandle>=0 || m_rx || m_ry;
+    return hit;
 }
 
 void BoardItem::applySelectionDrag(Qt::KeyboardModifiers modifiers)
@@ -336,7 +357,11 @@ void BoardItem::beginPointDrag(const Item &item,QPointF pivot,QPointF click)
 
 void BoardItem::setEndpointShift(bool held)
 {
-    if (endpointDrag()) updatePointDrag(m_pointPointer,held);
+    if (endpointDrag()) {
+        updatePointDrag(m_pointPointer,held);
+        m_mods.setFlag(Qt::ShiftModifier,held);
+        refreshCursor();
+    }
 }
 
 void BoardItem::updatePointDrag(QPointF scenePoint, bool shift)
@@ -353,6 +378,7 @@ void BoardItem::updatePointDrag(QPointF scenePoint, bool shift)
         const double minimum=qMin(oldLength,12*unitsPerPixel());
         const double length=qMax(minimum,QLineF(*m_endpointPivot,point).length());
         point=*m_endpointPivot+axis*(length/oldLength);
+        m_snapHit.reset();
         m_guideLines.clear();
         m_guideLabels.clear();
         update();
@@ -401,6 +427,7 @@ void BoardItem::mouseUngrabEvent()
         cancelPending();
     }
     finishPointDrag(false);
+    refreshCursor();
     QQuickPaintedItem::mouseUngrabEvent();
 }
 
@@ -659,34 +686,16 @@ void BoardItem::paint(QPainter *painter)
     painter->restore();
     if (m_guides && (dragging() || (m_pointerOnBoard && (m_tool=="place" || !m_pending.isEmpty()))))
         paintGuides(painter);
+    if (m_snapHit && m_snap && m_points && m_cursorOptions.value("markers",true).toBool() &&
+        (dragging() || (m_pointerOnBoard && (m_tool=="place" || !m_pending.isEmpty()))))
+        paintSnapMarker(painter);
 }
 
-void BoardItem::mousePressEvent(QMouseEvent *event)
+BoardItem::PartHit BoardItem::partAt(QPointF point,Qt::KeyboardModifiers mods,bool endpointsOnly) const
 {
-    if (event->button() == Qt::RightButton && m_backend) {
-        if (!m_localDrag && (!m_dragging || drawingTool()))
-            m_rightPress = event->position();
-        event->accept();
-        return;
-    }
-    if (!m_backend || event->button() != Qt::LeftButton) {
-        QQuickPaintedItem::mousePressEvent(event);
-        return;
-    }
-    m_targetsReady=false;
-    m_guideLines.clear();
-    m_guideLabels.clear();
-    m_press = toScene(event->position());
-    if (drawingTool()) m_press=snap(m_press);
-    m_cursor = m_press;
-    m_moved = false;
-
-    const Document &document = m_backend->document();
-
-    m_rx=m_ry=0;
-    m_geometryHandle=-1;
+    const auto &document=m_backend->document();
     // A selected two-ended line can be adjusted directly in either edit mode.
-    if (m_tool=="select" && !m_fineTune && document.selection.size()==1) {
+    if (!m_fineTune && document.selection.size()==1) {
         const auto *selected=document.find(*document.selection.cbegin());
         if (selected && (selected->kind==Kind::Path || selected->kind==Kind::Arrow) &&
             selected->shape.isEmpty() && selected->clip.isEmpty() && document.isEditable(*selected)) {
@@ -694,24 +703,20 @@ void BoardItem::mousePressEvent(QMouseEvent *event)
             auto geometry=original;
             if (geometry.ensureEdges() && geometry.nodes.size()==2 && geometry.edges.size()==1) {
                 const auto map=geometry.localToScene();
-                const int i=QLineF(map.map(geometry.nodes[0]),m_press).length()<=
-                            QLineF(map.map(geometry.nodes[1]),m_press).length() ? 0 : 1;
+                const int i=QLineF(map.map(geometry.nodes[0]),point).length()<=
+                            QLineF(map.map(geometry.nodes[1]),point).length() ? 0 : 1;
                 const auto pos=map.map(geometry.nodes[i]);
-                if (QLineF(pos,m_press).length()<=handleReach*unitsPerPixel() && m_backend->selectPart(geometry.id,-1,i)) {
-                    beginPointDrag(original,pos,m_press);
-                    event->accept();
-                    return;
-                }
+                if (QLineF(pos,point).length()<=handleReach*unitsPerPixel())
+                    return {geometry.id,pos,i,-1,0,pos-map.map(geometry.nodes[1-i])};
             }
         }
     }
-    const bool onObjectHandle=m_tool=="select" && pickTransformHandle(toScene(event->position()));
-    if (m_fineTune && m_tool=="select" && !onObjectHandle && !(event->modifiers() & Qt::AltModifier)) {
-        const auto point=toScene(event->position());
+    if (endpointsOnly) return {};
+    if (m_fineTune && !(mods & Qt::AltModifier)) {
         const double tolerance=handleReach*unitsPerPixel();
-        m_curveHandle=0;
+        int handle=0;
         const auto part=m_backend->selectedPart();
-        const bool shift=event->modifiers().testFlag(Qt::ShiftModifier);
+        const bool shift=mods.testFlag(Qt::ShiftModifier);
         if (const auto *target=document.find(part.id);!shift && target && target->selected) {
             auto geometry=*target;
             if (geometry.ensureEdges()) {
@@ -724,25 +729,22 @@ void BoardItem::mousePressEvent(QMouseEvent *event)
                     const bool second = cubic && (part.edge == index || part.node == edge.to);
                     const auto p1 = map.map(edge.c1), p2 = map.map(edge.c2);
                     if (first && (!cubic || edge.c1!=geometry.nodes.at(edge.from)) && QLineF(p1,point).length()<=tolerance)
-                        m_curveHandle = 1;
+                        handle = 1;
                     else if (second && edge.c2!=geometry.nodes.at(edge.to) && QLineF(p2,point).length()<=tolerance)
-                        m_curveHandle = 2;
-                    if (m_curveHandle) {
-                        m_handleEdge = index;
-                        beginPointDrag(*target,m_curveHandle==1 ? p1 : p2,point);
-                        event->accept();
-                        return;
-                    }
+                        handle = 2;
+                    if (handle) return {target->id,handle==1?p1:p2,-1,index,handle,{}};
                 }
             }
         }
 
-        const auto objectHits=document.hitTestAll(point,4*unitsPerPixel());
+
         for (auto it=document.items.crbegin();it!=document.items.crend();++it) {
             const auto &item=*it;
             if (!document.isEditable(item)) continue;
             const double edgeReach=item.isLinework() ? item.lineHitRadius(unitsPerPixel()) : 6*unitsPerPixel();
             const auto padding=qMax(edgeReach,tolerance);
+            if (m_renderBounds.size()==document.items.size() &&
+                !m_renderBounds.at(&item-document.items.constData()).adjusted(-padding,-padding,padding,padding).contains(point)) continue;
             const auto bounds=item.selectionBounds().adjusted(-padding,-padding,padding,padding);
             if (!bounds.contains(point)) continue;
             const auto map=item.localToScene();
@@ -756,33 +758,81 @@ void BoardItem::mousePressEvent(QMouseEvent *event)
                     if (distance<=nearest) { closest=i; nearest=distance; }
                 }
                 if (closest>=0 && (!shift || (item.selected && item.isLinework()))) {
-                    const auto original=item;
-                    m_backend->selectPart(item.id,-1,closest);
-                    beginPointDrag(original,map.map(geometry.nodes.at(closest)),point);
-                    event->accept();
-                    return;
+                    return {item.id,map.map(geometry.nodes.at(closest)),closest,-1,0,{}};
                 }
                 if (shift) continue;
                 QPainterPathStroker hit;
                 hit.setWidth(2*edgeReach);
                 for (int i=0;i<geometry.edges.size();++i) {
                     if (!hit.createStroke(map.map(geometry.edgePath(geometry.edges[i]))).contains(point)) continue;
-                    Item original=item;
-                    original.selected=true;
-                    m_backend->selectPart(item.id,i);
-                    emit geometryPressed();
-                    m_original={original};
-                    m_rx=m_ry=0;
-                    m_marquee=false;
-                    m_dragging=true;
-                    emit draggingChanged();
-                    event->accept();
-                    return;
+                    return {item.id,point,-1,i,0,{}};
                 }
             }
-            if (objectHits.contains(item.id)) break;
+            if (Document::hitsItem(item,point,4*unitsPerPixel())) break;
         }
     }
+    return {};
+}
+
+void BoardItem::mousePressEvent(QMouseEvent *event)
+{
+    trackCursor(event);
+    const auto refresh=qScopeGuard([this]{refreshCursor();});
+    if (event->button() == Qt::RightButton && m_backend) {
+        if (!m_localDrag && (!m_dragging || drawingTool()))
+            m_rightPress = event->position();
+        event->accept();
+        return;
+    }
+    if (!m_backend || event->button() != Qt::LeftButton) {
+        QQuickPaintedItem::mousePressEvent(event);
+        return;
+    }
+    m_targetsReady=false;
+    m_snapHit.reset();
+    m_guideLines.clear();
+    m_guideLabels.clear();
+    m_press = toScene(event->position());
+    if (drawingTool()) m_press=snap(m_press);
+    m_cursor = m_press;
+    m_moved = false;
+
+    const Document &document = m_backend->document();
+
+    m_rx=m_ry=0;
+    m_geometryHandle=-1;
+    HandleHit handle;
+    if (m_tool=="select") {
+        auto part=partAt(m_press,event->modifiers(),true);
+        if (part.id.isEmpty()) handle=transformAt(m_press);
+        if (!handle && m_fineTune) part=partAt(m_press,event->modifiers(),false);
+        if (!part.id.isEmpty()) {
+            Item original=*document.find(part.id);
+            m_curveHandle=part.tangent;
+            if (part.tangent) m_handleEdge=part.edge;
+            else m_backend->selectPart(part.id,part.edge,part.node);
+            if (part.node>=0 || part.tangent) beginPointDrag(original,part.position,m_press);
+            else {
+                original.selected=true;
+                emit geometryPressed();
+                m_original={original};
+                m_marquee=false;
+                m_dragging=true;
+                emit draggingChanged();
+            }
+            event->accept();
+            return;
+        }
+        if (handle) {
+            if (!handle.piece.isEmpty()) m_backend->selectCanvasItems({handle.piece});
+            m_box=handle.box;
+            m_transformCenter=handle.center;
+            m_geometryHandle=handle.rod;
+            m_rx=handle.x;
+            m_ry=handle.y;
+        }
+    }
+    const bool onObjectHandle=bool(handle);
     if (m_tool=="select") m_backend->clearPartSelection();
     if (m_tool == QLatin1String("select")) {
         m_original.clear();
@@ -826,6 +876,8 @@ void BoardItem::mousePressEvent(QMouseEvent *event)
 
 void BoardItem::mouseMoveEvent(QMouseEvent *event)
 {
+    trackCursor(event);
+    const auto refresh=qScopeGuard([this]{refreshCursor();});
     if (!m_backend) {
         QQuickPaintedItem::mouseMoveEvent(event);
         return;
@@ -860,6 +912,8 @@ void BoardItem::mouseMoveEvent(QMouseEvent *event)
 
 void BoardItem::mouseReleaseEvent(QMouseEvent *event)
 {
+    trackCursor(event);
+    const auto refresh=qScopeGuard([this]{refreshCursor();});
     if (event->button() == Qt::RightButton) {
         const auto press = m_rightPress;
         m_rightPress.reset();
@@ -978,11 +1032,16 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
 
 void BoardItem::hoverMoveEvent(QHoverEvent *event)
 {
+    trackCursor(event);
+    const auto refresh=qScopeGuard([this]{refreshCursor();});
     if (m_dragging) return; // A synthetic hover must not overwrite the grabbed pointer.
     m_pointerOnBoard = true;
     if (m_tool=="place" || !m_pending.isEmpty()) {
         m_cursor = snap(toScene(event->position()));
-        if (m_tool=="place" && m_lastPlacement==m_cursor) m_guideLabels.clear();
+        if (m_tool=="place" && m_lastPlacement==m_cursor) {
+            m_guideLabels.clear();
+            m_snapHit.reset();
+        }
     }
     if (m_tool=="place" || !m_pending.isEmpty()) update();
     QQuickPaintedItem::hoverMoveEvent(event);
@@ -991,6 +1050,7 @@ void BoardItem::hoverMoveEvent(QHoverEvent *event)
 void BoardItem::hoverLeaveEvent(QHoverEvent *event)
 {
     m_pointerOnBoard = false;
+    m_snapHit.reset();
     if (m_tool == "place" || !m_pending.isEmpty())
         update();
     QQuickPaintedItem::hoverLeaveEvent(event);

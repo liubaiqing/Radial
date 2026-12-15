@@ -71,34 +71,40 @@ const Item *Document::hitTest(const QPointF &point, double tolerance) const
     return hits.isEmpty() ? nullptr : find(hits.first());
 }
 
+bool Document::hitsItem(const Item &item,const QPointF &point,double tolerance)
+{
+    if (item.kind == Kind::Text || item.kind == Kind::Formula) {
+        if (item.sceneBounds().adjusted(-2, -2, 2, 2).contains(point))
+            return true;
+        return false;
+    }
+    if (!item.clip.isEmpty() && !QPolygonF(item.clip).containsPoint(
+            item.localToScene().inverted().map(point),Qt::OddEvenFill)) return false;
+    QPainterPathStroker stroker;
+    // The board passes four screen pixels in scene units.
+    if (item.isLinework()) {
+        stroker.setCapStyle(Qt::RoundCap);
+        stroker.setJoinStyle(Qt::RoundJoin);
+        stroker.setWidth(2 * item.lineHitRadius(tolerance / 4.0));
+    } else {
+        stroker.setWidth(qMax(8.0, item.width + tolerance * 2));
+    }
+    const auto path=item.scenePath();
+    // Conservative broad phase before building the full stroke outline.
+    const auto pad=stroker.width()*2;
+    if (!path.controlPointRect().adjusted(-pad,-pad,pad,pad).contains(point)) return false;
+    if (stroker.createStroke(path).contains(point) || path.contains(point))
+        return true;
+    return false;
+}
+
 QVector<QString> Document::hitTestAll(const QPointF &point, double tolerance) const
 {
     QVector<QString> hits;
     for (int i = items.size() - 1; i >= 0; --i) {
         const Item &item = items.at(i);
         if (!isEditable(item)) continue;
-        if (item.kind == Kind::Text || item.kind == Kind::Formula) {
-            if (item.sceneBounds().adjusted(-2, -2, 2, 2).contains(point))
-                hits.append(item.id);
-            continue;
-        }
-        if (!item.clip.isEmpty() && !QPolygonF(item.clip).containsPoint(
-                item.localToScene().inverted().map(point),Qt::OddEvenFill)) continue;
-        QPainterPathStroker stroker;
-        // The board passes four screen pixels in scene units.
-        if (item.isLinework()) {
-            stroker.setCapStyle(Qt::RoundCap);
-            stroker.setJoinStyle(Qt::RoundJoin);
-            stroker.setWidth(2 * item.lineHitRadius(tolerance / 4.0));
-        } else {
-            stroker.setWidth(qMax(8.0, item.width + tolerance * 2));
-        }
-        const auto path=item.scenePath();
-        // Conservative broad phase before building the full stroke outline.
-        const auto pad=stroker.width()*2;
-        if (!path.controlPointRect().adjusted(-pad,-pad,pad,pad).contains(point)) continue;
-        if (stroker.createStroke(path).contains(point) || path.contains(point))
-            hits.append(item.id);
+        if (hitsItem(item,point,tolerance)) hits.append(item.id);
     }
     return hits;
 }
