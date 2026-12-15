@@ -27,7 +27,8 @@ Row {
                 width: 15
                 height: 15
                 name: modelData.icon
-                color: modelData.icon === "x" && bg.hovered ? Theme.dangerStrong : Theme.exportMuted
+                color: modelData.icon === "x" && bg.hovered ? Theme.dangerStrong
+                     : bg.hovered ? Theme.ink : Theme.windowControlInk
                 weight: 1.8
             }
             HoverHandler { id: bg; cursorShape: Qt.PointingHandCursor }

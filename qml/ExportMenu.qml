@@ -65,7 +65,7 @@ Card {
                         font.family: Theme.sans
                         font.pixelSize: 12
                         font.weight: Font.DemiBold
-                        color: root.format === modelData[1] ? Theme.onAccent : Theme.labelSoft
+                        color: root.format === modelData[1] ? Theme.contrastInk : Theme.labelSoft
                     }
                     HoverHandler { id: fmtHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: {
@@ -95,7 +95,7 @@ Card {
                         text: modelData[0]
                         font.family: Theme.sans
                         font.pixelSize: 12
-                        color: root.scope === modelData[1] ? Theme.onAccent : Theme.labelSoft
+                        color: root.scope === modelData[1] ? Theme.contrastInk : Theme.labelSoft
                     }
                     HoverHandler { id: scopeHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: {
@@ -143,7 +143,7 @@ Card {
             implicitHeight: 34
             radius: 17
             color: Theme.ink
-            Text { anchors.centerIn: parent; text: root.scope === "crop" ? "在画布上框选" : "选择位置并导出"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.onAccent }
+            Text { anchors.centerIn: parent; text: root.scope === "crop" ? "在画布上框选" : "选择位置并导出"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.contrastInk }
             HoverHandler { cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: {
                 if (root.scope === "crop") root.cropRequested()

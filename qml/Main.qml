@@ -55,7 +55,7 @@ Window {
     palette.text: Theme.ink
     palette.base: Theme.surface
     palette.highlight: Theme.accent
-    palette.highlightedText: Theme.onAccent
+    palette.highlightedText: Theme.contrastInk
     palette.placeholderText: Theme.inkMuted
     palette.toolTipBase: Theme.inkToolbar
     palette.toolTipText: Theme.surface

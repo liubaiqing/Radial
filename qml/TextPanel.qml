@@ -62,7 +62,7 @@ Card {
             Rectangle {
                 implicitWidth: 76; implicitHeight: 32; radius: 16
                 color: hoverOk.hovered ? Theme.pressedInk : Theme.ink
-                Text { anchors.centerIn: parent; text: "放到画板"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.onAccent }
+                Text { anchors.centerIn: parent; text: "放到画板"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.surface }
                 HoverHandler { id: hoverOk; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: root.submitted(input.text) }
             }

@@ -29,19 +29,19 @@ QtObject {
         if (!p) return {}
         const dark=p.dark, bg=p.workspace, face=p.surface, text=p.ink, accent=p.accent
         const mono=key==="ink" || key==="paper"
-        const muted=mix(text,face,dark ? .25 : .32)
+        const muted=mix(text,face,dark ? .22 : .24)
         const edge=mix(face,text,dark ? .24 : .17)
         const soft=mix(face,accent,dark ? .15 : .10)
         const selected=mix(face,accent,dark ? .29 : .20)
         const contrast=dark ? bg : face
         const bar=dark ? accent : text
-        const hint=mix(contrast,bar,.17)
+        const hint=mix(contrast,bar,.06)
         const danger=mono ? text : (dark ? "#FF9C9F" : "#B7374F")
         // The artwork plane stays white even with a dark control palette.
         const guide=dark ? mix(accent,bg,.55) : accent
         const colors={
             workspace:bg, surface:face, accent:accent, ink:text, inkToolbar:bar,
-            onAccent:contrast, pressedInk:mix(text,accent,.24), toolSelected:mix(bar,contrast,.20),
+            contrastInk:contrast, pressedInk:mix(text,accent,.24), toolSelected:mix(bar,contrast,.10),
             dockHover:mix(bar,contrast,.12), dockInk:contrast, ringCenter:bar,
             ringCenterSub:hint, ringTab:bar, ringPreviewInk:text, ringNumber:accent,
             sector:mix(face,accent,dark ? .085 : .055), sectorHot:selected, sectorDivider:face,
@@ -52,7 +52,7 @@ QtObject {
             dangerHover:mix(danger,text,.20), dangerTint:mix(face,danger,.14), dangerWash:mix(face,danger,.18),
             selectionOutline:guide, selectionActive:mix("#FFFFFF",guide,.47),
             selectionHandle:mix("#FFFFFF",guide,.15), pathPreview:guide, smartGuide:guide,
-            originGuide:mix("#FFFFFF",guide,.68), guideBadge:guide, guideText:"#FFFFFF",
+            windowControlInk:dark ? guide : muted, originGuide:mix("#FFFFFF",guide,.68), guideBadge:guide, guideText:"#FFFFFF",
             geometryCenter:mono ? "#151515" : "#D3262E", controlAlternate:mono ? guide : "#226BA5",
             toolBadgeText:"#FFFFFF", invalidCut:mono ? guide : "#B7374F",
             shadowInk:"#111111", dialogShade:"#49000000", cropShade:"#70000000",

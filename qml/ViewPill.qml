@@ -42,6 +42,7 @@ Card {
 
         Rectangle {
             id: exportButton
+            objectName: "exportButton"
             Layout.alignment: Qt.AlignVCenter
             Layout.preferredWidth: 104
             Layout.preferredHeight: 40
@@ -51,8 +52,8 @@ Card {
             RowLayout {
                 anchors.centerIn: parent
                 spacing: 8
-                Icon { Layout.alignment: Qt.AlignVCenter; Layout.preferredWidth: 16; Layout.preferredHeight: 16; name: "arrow-up-right"; color: Theme.onAccent; weight: 2 }
-                Text { Layout.alignment: Qt.AlignVCenter; text: "导出"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.onAccent }
+                Icon { Layout.alignment: Qt.AlignVCenter; Layout.preferredWidth: 16; Layout.preferredHeight: 16; name: "arrow-up-right"; color: Theme.surface; weight: 2 }
+                Text { Layout.alignment: Qt.AlignVCenter; objectName: "exportLabel"; text: "导出"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.surface }
             }
             HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: root.exportClicked() }

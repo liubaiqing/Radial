@@ -7,7 +7,7 @@ TraceDialog {
     id: dialog
     title: "设置"
     width: Math.min(720, parent.width - 48)
-    height: Math.min(category >= 3 ? 640 : 553, parent.height - 48)
+    height: Math.min(640, parent.height - 48)
     property QtObject settings
     property QtObject backend
     property int category: 0
@@ -65,9 +65,11 @@ TraceDialog {
     }
 
     contentItem: RowLayout {
+        objectName: "settingsBody"
         implicitHeight: 373
         spacing: 20
         Rectangle {
+            objectName: "settingsNav"
             Layout.preferredWidth: 156
             Layout.fillHeight: true
             radius: 14
@@ -106,6 +108,8 @@ TraceDialog {
             }
         }
         StackLayout {
+            Layout.minimumHeight: 0
+            Layout.minimumWidth: 0
             Layout.fillWidth: true
             Layout.fillHeight: true
             currentIndex: dialog.category

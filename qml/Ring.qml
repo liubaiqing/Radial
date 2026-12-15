@@ -325,7 +325,7 @@ Item {
         font.family: Theme.sans
         font.pixelSize: 13
         font.weight: Font.Bold
-        color: Theme.onAccent
+        color: Theme.contrastInk
     }
     Text {
         x: 165 - 54

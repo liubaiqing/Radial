@@ -31,6 +31,7 @@ QtObject {
     readonly property color exportInk: resolve("exportInk","#615770")
     readonly property color groupHover: resolve("groupHover","#6949BC")
     readonly property color groupInk: resolve("groupInk","#6A6080")
+    readonly property color windowControlInk: colors.windowControlInk ?? exportMuted
     readonly property color exportMuted: resolve("exportMuted","#6B6478")
     readonly property color cropShade: resolve("cropShade","#73251D3A")
     readonly property color inputFocus: resolve("inputFocus","#7754AE")
@@ -57,7 +58,7 @@ QtObject {
     readonly property color dockInk: resolve("dockInk","#F5F1FA")
     readonly property color dialogShade: resolve("dialogShade","#352A2246")
     readonly property color ringPreviewInk: resolve("ringPreviewInk","#3A4B67")
-    readonly property color onAccent: resolve("onAccent","#FFFFFF")
+    readonly property color contrastInk: resolve("contrastInk","#FFFFFF")
     readonly property color cutHandle: resolve("cutHandle","#FFFFFF")
     readonly property color cropHandle: resolve("cropHandle","#FFFFFF")
     readonly property color toolBadgeText: resolve("toolBadgeText","#FFFFFF")

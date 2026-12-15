@@ -1,3 +1,4 @@
+#include <cmath>
 #include <QStyleHints>
 #include "tools/selectiondrag.h"
 #include <QQmlEngine>
@@ -335,9 +336,32 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         QCoreApplication::processEvents();
         check("浅色系统默认鸢尾",root->property("effectiveTheme")=="iris");
         hints->unsetColorScheme();
+        auto visual=[&](const QString &name) {
+            return findVisualItem(findVisualItem,testWindow->contentItem(),name);
+        };
+        for(int page=0;page<6;++page) {
+            const bool opened=clickItem("settingsCategory"+QString::number(page));
+            auto *body=visual("settingsBody"), *nav=visual("settingsNav");
+            check("设置导航不越界 "+QString::number(page),opened && body && nav &&
+                  nav->y()>=0 && nav->y()+nav->height()<=body->height()+1 &&
+                  body->height()<=461);
+        }
+        auto luminance=[](QQuickItem *item) {
+            auto c=item->property("color").value<QColor>();
+            auto channel=[](double v){return v<=.04045?v/12.92:std::pow((v+.055)/1.055,2.4);};
+            return .2126*channel(c.redF())+.7152*channel(c.greenF())+.0722*channel(c.blueF());
+        };
+        auto readable=[&](QQuickItem *fg,QQuickItem *bg,double threshold) {
+            if(!fg || !bg) return false;
+            auto a=luminance(fg),b=luminance(bg);
+            return (std::max(a,b)+.05)/(std::min(a,b)+.05)>=threshold;
+        };
         check("外观分类打开",clickItem("settingsCategory5"));
         for (const auto &id:QStringList{"iris","dusk","lagoon","aurora","ember","peony","cobalt","paper","ink"}) {
             check("外观色卡 "+id,clickItem("theme-"+id) && prefs->property("theme").toString()==id && root->property("effectiveTheme").toString()==id);
+            auto *mark=visual("brandMark");
+            check("品牌图标对比度 "+id,mark && readable(mark,mark->parentItem(),3));
+            check("导出文字对比度 "+id,readable(visual("exportLabel"),visual("exportButton"),4.5));
         }
         check("恢复跟随系统",clickItem("theme-system") && prefs->property("theme")=="system");
         prefs->setProperty("theme",previous);

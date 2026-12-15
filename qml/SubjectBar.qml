@@ -6,7 +6,7 @@ Rectangle {
     id: root
     height: 40
     radius: 20
-    color: Theme.onAccent
+    color: Theme.surface
     border.width: 1
     border.color: Theme.railBorder
 
@@ -44,7 +44,7 @@ Rectangle {
                         font.family: Theme.sans
                         font.pixelSize: 13
                         font.weight: root.current === modelData ? Font.DemiBold : Font.Normal
-                        color: root.current === modelData ? Theme.onAccent : Theme.exportInk
+                        color: root.current === modelData ? Theme.contrastInk : Theme.exportInk
                     }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     TapHandler {
