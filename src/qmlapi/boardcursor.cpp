@@ -11,6 +11,22 @@ void BoardItem::trackCursor(const QSinglePointEvent *event)
     m_mods=event->modifiers();
 }
 
+const Item *BoardItem::pointerTarget(QPointF point,bool &blocked) const
+{
+    const auto &doc=m_backend->document();
+    const double unit=unitsPerPixel();
+    for (qsizetype i=doc.items.size();i-->0;) {
+        const auto &item=doc.items.at(i);
+        const double pad=qMax(4.+4*unit,item.lineHitRadius(unit));
+        if (m_renderBounds.size()==doc.items.size() &&
+            !m_renderBounds.at(i).adjusted(-pad,-pad,pad,pad).contains(point)) continue;
+        if (!doc.isVisible(item) || !Document::hitsItem(item,point,4*unit)) continue;
+        if (m_tool=="cut" ? doc.canCut(item) : doc.isEditable(item)) return &item;
+        blocked=true;
+    }
+    return nullptr;
+}
+
 void BoardItem::refreshCursor()
 {
     if (!m_backend || (m_tool!="select" && m_tool!="text" && m_tool!="formula" && m_tool!="cut")) {
@@ -27,21 +43,7 @@ void BoardItem::refreshCursor()
     c.active=dragging();
     const bool follow=m_cursorOptions.value("follow",true).toBool();
     const auto point=toScene(m_pointer);
-    const auto &doc=m_backend->document();
     bool locked=false;
-    auto target=[&]() -> const Item * {
-        const double unit=unitsPerPixel();
-        for (qsizetype i=doc.items.size();i-->0;) {
-            const auto &item=doc.items.at(i);
-            const double pad=qMax(4.+4*unit,item.lineHitRadius(unit));
-            if (m_renderBounds.size()==doc.items.size() &&
-                !m_renderBounds.at(i).adjusted(-pad,-pad,pad,pad).contains(point)) continue;
-            if (!doc.isVisible(item) || !Document::hitsItem(item,point,4*unit)) continue;
-            if (doc.isEditable(item)) return &item;
-            locked=true;
-        }
-        return nullptr;
-    };
     auto rotate=[&](QPointF vector,double offset=0.) {
         if (!follow) return;
         if (QPointF::dotProduct(vector,vector)>1e-10)
@@ -49,12 +51,20 @@ void BoardItem::refreshCursor()
         else if (m_lastCursor && m_lastCursor->shape==c.shape) c.angle=m_lastCursor->angle;
     };
     if (m_tool=="cut") {
-        c.shape=ToolCursor::Scissors;
-        if (m_dragging && m_moved) rotate(m_cursor-m_press,180.-qRadiansToDegrees(std::atan2(16.,13.)));
-        else if (!m_dragging) c.hot=target();
+        const bool extend=m_dragging ? m_extendSelection : m_mods.testFlag(Qt::ShiftModifier);
+        const bool picking=m_dragging ? m_marquee : extend || !m_backend->hasCutTarget();
+        c.shape=picking ? ToolCursor::Pointer : ToolCursor::Scissors;
+        if (!picking && m_dragging && m_moved)
+            rotate(m_cursor-m_press,180.-qRadiansToDegrees(std::atan2(16.,13.)));
+        if (!m_dragging) {
+            const auto *hit=pointerTarget(point,locked);
+            c.hot=hit!=nullptr;
+            if (extend) c.badge=hit && hit->selected ? ToolCursor::Remove : ToolCursor::Add;
+            if (picking && locked && !hit) c.badge=ToolCursor::Forbidden;
+        } else if (extend) c.badge=ToolCursor::Add;
     } else if (m_tool!="select") {
         c.shape=ToolCursor::Text;
-        c.hot=target();
+        c.hot=pointerTarget(point,locked);
     } else {
         c.fine=m_fineTune;
         HandleHit h;
@@ -85,7 +95,7 @@ void BoardItem::refreshCursor()
             }
         } else if (m_dragging) {
             if (!m_marquee) c.shape=ToolCursor::Move;
-        } else if (const auto *item=target()) {
+        } else if (const auto *item=pointerTarget(point,locked)) {
             c.hot=true;
             if (m_mods.testFlag(Qt::ShiftModifier))
                 c.badge=item->selected ? ToolCursor::Remove : ToolCursor::Add;
@@ -95,7 +105,7 @@ void BoardItem::refreshCursor()
             ((m_localDrag && m_endpointPivot) || h.x || h.y)) c.badge=ToolCursor::Constraint;
     }
     if (c.active && m_snap && m_points && m_snapHit && c.badge==ToolCursor::None) c.badge=ToolCursor::Snap;
-    if (!m_cursorOptions.value("badges",true).toBool()) c.badge=ToolCursor::None;
+    if (c.badge!=ToolCursor::Forbidden && !m_cursorOptions.value("badges",true).toBool()) c.badge=ToolCursor::None;
     if (locked && !c.hot && !c.active && m_tool=="select") c.badge=ToolCursor::Forbidden;
     if (m_lastCursor && *m_lastCursor==c) return;
     setCursor(c.render());

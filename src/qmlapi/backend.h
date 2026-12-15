@@ -19,6 +19,7 @@ class Backend : public QObject
     Q_OBJECT
     friend class EditBatch;
     Q_PROPERTY(int itemCount READ itemCount NOTIFY changed)
+    Q_PROPERTY(bool hasCutTarget READ hasCutTarget NOTIFY changed)
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY changed)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY changed)
     Q_PROPERTY(bool selectionHasGroup READ selectionHasGroup NOTIFY changed)
@@ -136,6 +137,7 @@ public:
     Q_INVOKABLE bool exportTo(const QString &path, const QString &scope, int dpi, bool transparentBackground, const QRectF &crop = {});
 
     int itemCount() const { return m_project.m_document.items.size(); }
+    bool hasCutTarget() const { return m_project.m_document.hasCutTarget(); }
     bool hasSelection() const { return !m_project.m_document.selection.isEmpty(); }
     int selectedCount() const { return m_project.m_document.selection.size(); }
     bool selectionHasGroup() const;

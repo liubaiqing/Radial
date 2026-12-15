@@ -171,6 +171,20 @@ def main():
             need("new")
             view=need("view",action="set",zoom=100,panX=0,panY=0,panel="closed",fineTune=False)
             ox,oy=view["origin"]
+            need("add",type="rect",id="target",x=-100,y=-40,w=80,h=80)
+            need("add",type="rect",id="locked",x=20,y=-40,w=80,h=80)
+            need("layers",action="flag",id="locked",flag="locked",value=True)
+            need("tool",action="set",name="cut")
+            need("ui",action="click",x=ox,y=oy-100)
+            need("ui",action="drag",x=ox-130,y=oy-60,x2=ox+130,y2=oy+60)
+            assert need("info")["count"]==2 and need("tool")["name"]=="cut"
+            need("ui",action="drag",x=ox-130,y=oy,x2=ox+130,y2=oy)
+            assert need("info")["count"]==3 and need("tool")["name"]=="cut"
+            need("undo")
+            assert need("info")["count"]==2
+            need("new")
+            view=need("view",action="set",zoom=100,panX=0,panY=0,panel="closed",fineTune=False)
+            ox,oy=view["origin"]
             need("tool",action="set",name="select")
             need("add",type="标准正方形",id="square",x=0,y=0)
             need("ui",action="drag",x=ox+101,y=oy+101,x2=ox+141,y2=oy+101)

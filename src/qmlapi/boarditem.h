@@ -140,6 +140,7 @@ private:
     };
     HandleHit transformAt(QPointF point) const;
     PartHit partAt(QPointF point,Qt::KeyboardModifiers mods,bool endpointsOnly) const;
+    const Item *pointerTarget(QPointF point,bool &blocked) const;
     void refreshCursor();
     void trackCursor(const QSinglePointEvent *event);
     QVariantMap m_cursorOptions;
@@ -177,6 +178,10 @@ private:
     QPointF m_cursor;
     bool m_dragging = false;
     bool m_marquee = false;
+    bool m_extendSelection = false;
+    QPointF m_rawPress;
+    void selectToolTarget();
+    void selectArea(QPointF end);
     int m_rx = 0, m_ry = 0;
     int m_geometryHandle = -1;
     QPointF m_transformCenter;

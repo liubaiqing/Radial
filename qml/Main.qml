@@ -173,7 +173,9 @@ Window {
     readonly property bool altHeld: (heldModifiers & Qt.AltModifier) !== 0
     readonly property string drawingHint: {
         switch (currentTool) {
-        case "cut": return hasSelection ? "拖线预览 · 松开切割并分开" : "请先选中图形，再使用切割"
+        case "cut": return shiftHeld ? "单击增减 · 拖动追加框选"
+                          : editor.hasCutTarget ? "拖动切割 · Shift 多选"
+                          : "单击或框选 · Shift 多选"
         case "curve": return !pathCount ? "点击起点或拖出曲线" : pathCount % 2 ? "点击控制点" : "点击终点完成一段"
         case "cubic": return "点击落锚点，拖动调切线"
         case "spline": return "依次点击曲线经过的点"

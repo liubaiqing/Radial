@@ -289,6 +289,20 @@ bool crossesCut(const Item &item,QPointF a,QPointF normal,const QPolygonF &regio
 }
 }
 
+bool Document::canCut(const Item &item) const
+{
+    return isEditable(item) && item.kind!=Kind::Text && item.kind!=Kind::Formula &&
+           item.localToScene().isInvertible();
+}
+
+bool Document::hasCutTarget() const
+{
+    if (selection.isEmpty()) return false;
+    for (const auto &item:items)
+        if (item.selected && canCut(item)) return true;
+    return false;
+}
+
 Document::CutPieces Document::cutPreview(QPointF a,QPointF b,double gap) const
 {
     CutPieces pieces;
@@ -296,9 +310,8 @@ Document::CutPieces Document::cutPreview(QPointF a,QPointF b,double gap) const
     if (length<1e-6 || !qIsFinite(length)) return pieces;
     const QPointF normal=QPointF(a.y()-b.y(),b.x()-a.x())/length;
     for (const auto &item:items) {
-        if (!item.selected || !isEditable(item) || item.kind==Kind::Text || item.kind==Kind::Formula) continue;
+        if (!item.selected || !canCut(item)) continue;
         const auto map=item.localToScene();
-        if (!map.isInvertible()) continue;
         auto region=map.map(QPolygonF(item.clip));
         if (!crossesCut(item,a,normal,region)) continue;
         if (region.isEmpty()) {
