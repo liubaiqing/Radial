@@ -91,7 +91,7 @@ MouseArea {
     Item {
         visible: crop.ready
         anchors.fill: parent
-        readonly property color shade: "#73251D3A"
+        readonly property color shade: Theme.cropShade
         Rectangle { color: parent.shade; width: parent.width; height: Math.max(0,crop.frame.y) }
         Rectangle { color: parent.shade; width: parent.width; y: crop.frame.y+crop.frame.height; height: Math.max(0,parent.height-y) }
         Rectangle { color: parent.shade; y: crop.frame.y; width: Math.max(0,crop.frame.x); height: crop.frame.height }

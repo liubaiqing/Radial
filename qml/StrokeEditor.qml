@@ -33,7 +33,7 @@ Card {
         signal picked()
         radius: 7
         color: chosen ? Theme.sectorHot : hover.hovered ? Theme.helpChipBg : Theme.sector
-        border.color: chosen ? "#CBB8F4" : "transparent"
+        border.color: chosen ? Theme.toolbarBadge : "transparent"
         Accessible.role: Accessible.Button
         Accessible.name: value
         C.ToolTip.visible: hover.hovered && value.length > 0
@@ -81,7 +81,7 @@ Card {
                 if (sample.kind==="cap") {
                     c.lineWidth=8;c.lineCap=name
                 } else if (name==="none") {
-                    c.strokeStyle="#B44D72"
+                    c.strokeStyle=Theme.warning
                     c.beginPath();c.arc(0,0,6,0,2*Math.PI);c.moveTo(-4,4);c.lineTo(4,-4);c.stroke()
                     return
                 } else {

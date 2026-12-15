@@ -486,7 +486,7 @@ Item {
                             preferredRendererType: Shape.CurveRenderer
                             ShapePath {
                                 fillColor: highlighted ? Theme.sectorHot : Theme.sector
-                                strokeColor: "#AD97E3"
+                                strokeColor: Theme.ringGuide
                                 strokeWidth: highlighted ? 1.5 : -1
                                 PathSvg { path: ring.roundedSector(host.curveBoundary(index)+.014,host.curveBoundary(index+1)-.014,host.curveInner,host.curveOuter) }
                             }
@@ -496,7 +496,7 @@ Item {
                             width: 28; height: 24
                             preferredRendererType: Shape.CurveRenderer
                             ShapePath {
-                                fillColor: "transparent"; strokeColor: "#9C87CB"; strokeWidth: 1
+                                fillColor: "transparent"; strokeColor: Theme.curveGuide; strokeWidth: 1
                                 strokeStyle: ShapePath.DashLine; dashPattern: [2,2]
                                 PathSvg { path: modelData.guide }
                             }

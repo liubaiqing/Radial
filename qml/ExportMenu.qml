@@ -9,7 +9,7 @@ Card {
     width: 268
     height: content.implicitHeight + 24
     radius: 16
-    stroke: "#DCD8E7"
+    stroke: Theme.menuBorder
     elevation: 1.4
 
     property QtObject backend
@@ -45,7 +45,7 @@ Card {
         anchors.margins: 12
         spacing: 8
 
-        Text { text: "格式"; font.family: Theme.sans; font.pixelSize: 11; color: "#8E86A3" }
+        Text { text: "格式"; font.family: Theme.sans; font.pixelSize: 11; color: Theme.secondaryMuted }
         RowLayout {
             Layout.fillWidth: true
             spacing: 6
@@ -55,17 +55,17 @@ Card {
                     Layout.fillWidth: true
                     implicitHeight: 30
                     radius: 15
-                    color: root.format === modelData[1] ? "#392A58"
-                           : (fmtHover.hovered ? "#F2EFF9" : "transparent")
+                    color: root.format === modelData[1] ? Theme.ringTab
+                           : (fmtHover.hovered ? Theme.sector : "transparent")
                     border.width: root.format === modelData[1] ? 0 : 1
-                    border.color: "#DDDAEC"
+                    border.color: Theme.divider
                     Text {
                         anchors.centerIn: parent
                         text: modelData[0]
                         font.family: Theme.sans
                         font.pixelSize: 12
                         font.weight: Font.DemiBold
-                        color: root.format === modelData[1] ? "#FFFFFF" : "#514A64"
+                        color: root.format === modelData[1] ? Theme.onAccent : Theme.labelSoft
                     }
                     HoverHandler { id: fmtHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: {
@@ -76,7 +76,7 @@ Card {
             }
         }
 
-        Text { text: "范围"; font.family: Theme.sans; font.pixelSize: 11; color: "#8E86A3" }
+        Text { text: "范围"; font.family: Theme.sans; font.pixelSize: 11; color: Theme.secondaryMuted }
         RowLayout {
             Layout.fillWidth: true
             spacing: 6
@@ -86,16 +86,16 @@ Card {
                     Layout.fillWidth: true
                     implicitHeight: 30
                     radius: 15
-                    color: root.scope === modelData[1] ? "#392A58"
-                           : (scopeHover.hovered ? "#F2EFF9" : "transparent")
+                    color: root.scope === modelData[1] ? Theme.ringTab
+                           : (scopeHover.hovered ? Theme.sector : "transparent")
                     border.width: root.scope === modelData[1] ? 0 : 1
-                    border.color: "#DDDAEC"
+                    border.color: Theme.divider
                     Text {
                         anchors.centerIn: parent
                         text: modelData[0]
                         font.family: Theme.sans
                         font.pixelSize: 12
-                        color: root.scope === modelData[1] ? "#FFFFFF" : "#514A64"
+                        color: root.scope === modelData[1] ? Theme.onAccent : Theme.labelSoft
                     }
                     HoverHandler { id: scopeHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: {
@@ -112,17 +112,17 @@ Card {
         RowLayout {
             Layout.fillWidth: true
             visible: root.format === "png" || root.format === "jpg"
-            Text { text: "DPI"; font.family: Theme.sans; font.pixelSize: 11; color: "#8E86A3" }
+            Text { text: "DPI"; font.family: Theme.sans; font.pixelSize: 11; color: Theme.secondaryMuted }
             Repeater {
                 model: [96, 192, 300]
                 delegate: Rectangle {
                     implicitWidth: 50
                     implicitHeight: 26
                     radius: 13
-                    color: root.dpi === modelData ? "#ECE6F6" : "transparent"
+                    color: root.dpi === modelData ? Theme.exportSelected : "transparent"
                     border.width: 1
-                    border.color: "#DDDAEC"
-                    Text { anchors.centerIn: parent; text: modelData; font.family: Theme.mono; font.pixelSize: 11; color: "#514A64" }
+                    border.color: Theme.divider
+                    Text { anchors.centerIn: parent; text: modelData; font.family: Theme.mono; font.pixelSize: 11; color: Theme.labelSoft }
                     TapHandler { onTapped: root.dpi = modelData }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }
@@ -143,7 +143,7 @@ Card {
             implicitHeight: 34
             radius: 17
             color: Theme.ink
-            Text { anchors.centerIn: parent; text: root.scope === "crop" ? "在画布上框选" : "选择位置并导出"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: "#FFFFFF" }
+            Text { anchors.centerIn: parent; text: root.scope === "crop" ? "在画布上框选" : "选择位置并导出"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.onAccent }
             HoverHandler { cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: {
                 if (root.scope === "crop") root.cropRequested()

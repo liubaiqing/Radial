@@ -14,14 +14,14 @@ Item {
         anchors.margins: -1
         anchors.topMargin: 2
         radius: root.radius + 1
-        color: "#0F1430"
+        color: Theme.shadowInk
         opacity: 0.055 * root.elevation
     }
     Rectangle {
         anchors.fill: face
         anchors.topMargin: 4
         radius: root.radius + 4
-        color: "#0F1430"
+        color: Theme.shadowInk
         opacity: 0.04 * root.elevation
     }
     Rectangle {

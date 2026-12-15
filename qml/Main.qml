@@ -587,7 +587,7 @@ Window {
         Rectangle { anchors.fill: parent; radius: 12; z: -3; color: Theme.board }
         clip: true
         border.width: 1
-        border.color: "#DCD8E8"
+        border.color: Theme.frameBorder
         focus: true
         Component.onCompleted: { window.resetView(true); forceActiveFocus(); if (editor.hint.includes("草稿")) window.showHint = editor.hint }
 
@@ -730,7 +730,7 @@ Window {
             x: pointer.x + width + 24 <= root.width ? pointer.x + 16 : pointer.x - width - 16
             y: pointer.y > height + 20 ? pointer.y - height - 14 : pointer.y + 48
             z: 5
-            color: "#503482"
+            color: Theme.guideBadge
             radius: 8
             width: badgeText.implicitWidth + 18
             height: 24
@@ -917,6 +917,7 @@ Window {
                 viewOrigin: work.viewOrigin
                 backend: editor
                 exportPreview: window.croppingExport
+                overlayColors: Theme.overlay
                 tool: window.currentTool
                 snapEnabled: window.snapOn
                 smartGuides: prefs.guides
@@ -1415,7 +1416,7 @@ Window {
             width: hintText.implicitWidth + 40
             height: 46
             radius: height/2
-            color: "#F1EEF9"
+            color: Theme.toastBackground
             Text {
                 id: hintText
                 objectName: "operationToastText"
@@ -1424,7 +1425,7 @@ Window {
                 font.family: Theme.sans
                 font.pixelSize: 15
                 font.weight: Font.DemiBold
-                color: "#514A64"
+                color: Theme.labelSoft
             }
         }
 

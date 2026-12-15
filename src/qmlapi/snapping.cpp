@@ -295,7 +295,7 @@ void BoardItem::paintGuides(QPainter *painter) const
     if (m_guideLabels.isEmpty()) return;
     painter->save();
     const auto screen=[this](QPointF p) { return m_viewOrigin+p*m_viewScale; };
-    painter->setPen(QPen(QColor("#A042BA"),1,Qt::DashLine));
+    painter->setPen(QPen(overlay("smartGuide"),1,Qt::DashLine));
     for (const auto &line : m_guideLines) {
         const auto a=screen(line.p1()), b=screen(line.p2());
         painter->drawLine(a,b);
@@ -311,9 +311,9 @@ void BoardItem::paintGuides(QPainter *painter) const
     const auto pos=screen(m_guidePosition)+QPointF(16,18);
     const QRectF tag(qMax(0.,qMin(pos.x(),width()-w-4)),qMax(0.,qMin(pos.y(),height()-28)),w,24);
     painter->setPen(Qt::NoPen);
-    painter->setBrush(QColor("#503482"));
+    painter->setBrush(overlay("guideBadge"));
     painter->drawRoundedRect(tag,8,8);
-    painter->setPen(Qt::white);
+    painter->setPen(overlay("guideText"));
     painter->drawText(tag,Qt::AlignCenter,text);
     painter->restore();
 }

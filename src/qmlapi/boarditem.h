@@ -14,6 +14,7 @@ class Backend;
 class BoardItem : public QQuickPaintedItem
 {
     Q_OBJECT
+    Q_PROPERTY(QVariantMap overlayColors READ overlayColors WRITE setOverlayColors)
     Q_PROPERTY(QPointF viewOrigin READ viewOrigin WRITE setViewOrigin NOTIFY viewChanged)
     Q_PROPERTY(qreal viewScale READ viewScale WRITE setViewScale NOTIFY viewChanged)
     Q_PROPERTY(bool exportPreview READ exportPreview WRITE setExportPreview)
@@ -33,6 +34,8 @@ class BoardItem : public QQuickPaintedItem
     Q_PROPERTY(bool snapEnabled READ snapEnabled WRITE setSnapEnabled NOTIFY snapEnabledChanged)
 
 public:
+    QVariantMap overlayColors() const { return m_overlayColors; }
+    void setOverlayColors(const QVariantMap &colors) { m_overlayColors=colors; update(); }
     explicit BoardItem(QQuickItem *parent = nullptr);
 
     void paint(QPainter *painter) override;
@@ -127,6 +130,8 @@ private:
     qreal m_viewScale=1;
     Backend *m_backend = nullptr;
     QString m_tool = QStringLiteral("select");
+    QVariantMap m_overlayColors;
+    QColor overlay(const QString &role) const { return m_overlayColors.value(role).value<QColor>(); }
     QString m_pendingSymbol;
     int m_polygonSides=5;
     std::optional<QPointF> m_lastPlacement;

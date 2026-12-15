@@ -7,7 +7,7 @@ Card {
     width: 380
     height: 68 + list.contentHeight
     radius: 16
-    stroke: "#DCD8E7"
+    stroke: Theme.menuBorder
     elevation: 1.5
 
     property QtObject backend
@@ -28,9 +28,9 @@ Card {
             Layout.fillWidth: true
             implicitHeight: 36
             radius: 8
-            color: "#FFFFFF"
+            color: Theme.surface
             border.width: 1
-            border.color: input.activeFocus ? "#7754AE" : "#CBD4DF"
+            border.color: input.activeFocus ? Theme.inputFocus : Theme.inputOutline
             TextInput {
                 id: input
                 anchors.fill: parent
@@ -55,7 +55,7 @@ Card {
                 width: list.width
                 height: 30
                 radius: 7
-                color: itemHover.hovered ? "#F2EFF9" : "transparent"
+                color: itemHover.hovered ? Theme.sector : "transparent"
                 Text {
                     anchors.left: parent.left
                     anchors.leftMargin: 10
@@ -63,7 +63,7 @@ Card {
                     text: modelData.name + "　·　" + modelData.group
                     font.family: Theme.sans
                     font.pixelSize: 12
-                    color: "#3D3554"
+                    color: Theme.searchInk
                 }
                 HoverHandler { id: itemHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: root.picked(modelData.name) }

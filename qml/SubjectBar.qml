@@ -6,9 +6,9 @@ Rectangle {
     id: root
     height: 40
     radius: 20
-    color: "#FFFFFF"
+    color: Theme.onAccent
     border.width: 1
-    border.color: "#E4E1EF"
+    border.color: Theme.railBorder
 
     property var subjects: []
     property string current: ""
@@ -36,7 +36,7 @@ Rectangle {
                     Layout.preferredHeight: 32
                     Layout.preferredWidth: implicitWidth
                     radius: 16
-                    color: root.current === modelData ? "#392A58" : "transparent"
+                    color: root.current === modelData ? Theme.ringTab : "transparent"
                     Text {
                         id: label
                         anchors.centerIn: parent
@@ -44,7 +44,7 @@ Rectangle {
                         font.family: Theme.sans
                         font.pixelSize: 13
                         font.weight: root.current === modelData ? Font.DemiBold : Font.Normal
-                        color: root.current === modelData ? "#FFFFFF" : "#615770"
+                        color: root.current === modelData ? Theme.onAccent : Theme.exportInk
                     }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     TapHandler {

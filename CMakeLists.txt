@@ -12,6 +12,7 @@ qt_add_executable(trace WIN32
     src/main.cpp
     src/core/item.cpp
     src/core/document.cpp
+    src/rendering/artwork.cpp
     src/core/documentlayers.cpp
     src/qmlapi/backend.cpp
     src/qmlapi/boarditem.cpp

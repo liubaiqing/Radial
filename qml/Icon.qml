@@ -6,7 +6,7 @@ import "IconData.js" as IconLib
 Item {
     id: root
     property string name: ""
-    property color color: "#2A2246"
+    property color color: Theme.ink
     property real weight: 1.8
     property real painted: 24
 

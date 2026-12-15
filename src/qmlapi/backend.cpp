@@ -1,3 +1,4 @@
+#include "rendering/artwork.h"
 #include <QSaveFile>
 #include <QBuffer>
 #include <QXmlStreamReader>
@@ -1594,7 +1595,7 @@ static bool exportCutSvg(const Document &doc,const QList<const Item *> &items,co
         if (!painter.begin(&generator)) return false;
         painter.translate(-bounds.topLeft());
         do {
-            doc.paintItem(&painter,*items.at(i++));
+            ArtworkRenderer::paintItem(&painter,*items.at(i++));
         } while (!clipped && i<items.size() && items.at(i)->clip.isEmpty());
         if (!painter.end()) return false;
         QXmlStreamReader xml(data);
@@ -1658,7 +1659,7 @@ bool Backend::exportTo(const QString &path, const QString &scope, int dpi, bool 
         painter.setClipRect(bounds);
         for (const Item &item : m_document.items)
             if (m_document.isVisible(item) && (scope != "selection" || item.selected))
-                m_document.paintItem(&painter,item);
+                ArtworkRenderer::paintItem(&painter,item);
     };
     if (suffix == QLatin1String("svg")) {
         // QSvgGenerator ignores painter clipping. Wrap clipped runs in native SVG

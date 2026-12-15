@@ -8,7 +8,7 @@ Card {
     width: implicitWidth
     height: 50
     radius: 25
-    stroke: "#E0DCEA"
+    stroke: Theme.attributeBorder
 
     property bool hasSelection: false
     property string selectionName: "三棱镜"
@@ -37,7 +37,7 @@ Card {
             Layout.alignment: Qt.AlignVCenter
             Layout.preferredWidth: 20
             Layout.preferredHeight: 20
-            Icon { anchors.centerIn: parent; width: 16; height: 16; name: "group"; color: groupHover.hovered ? "#6949BC" : "#6A6080" }
+            Icon { anchors.centerIn: parent; width: 16; height: 16; name: "group"; color: groupHover.hovered ? Theme.groupHover : Theme.groupInk }
             HoverHandler { id: groupHover; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: root.groupClicked() }
         }
@@ -53,7 +53,7 @@ Card {
             color: Theme.ink
         }
         Sep { Layout.alignment: Qt.AlignVCenter }
-        Text { Layout.alignment: Qt.AlignVCenter; text: root.objectSize; font.family: Theme.mono; font.pixelSize: 12; color: "#635D7E" }
+        Text { Layout.alignment: Qt.AlignVCenter; text: root.objectSize; font.family: Theme.mono; font.pixelSize: 12; color: Theme.inkSoft }
         Text {
             objectName: "selectionRotation"
             Layout.alignment: Qt.AlignVCenter
@@ -75,15 +75,15 @@ Card {
             Layout.alignment: Qt.AlignVCenter
             spacing: 6
             TapHandler { onTapped: root.styleClicked() }
-            Rectangle { Layout.alignment: Qt.AlignVCenter; Layout.preferredWidth: 15; Layout.preferredHeight: 15; radius: 8; color: root.fillColor; border.width: 1; border.color: "#C4BED2" }
-            Text { Layout.alignment: Qt.AlignVCenter; text: root.multi ? "多选" : root.fillColor.a ? "填充" : "无"; font.family: Theme.sans; font.pixelSize: 12; color: "#493B61" }
+            Rectangle { Layout.alignment: Qt.AlignVCenter; Layout.preferredWidth: 15; Layout.preferredHeight: 15; radius: 8; color: root.fillColor; border.width: 1; border.color: Theme.fillBorder }
+            Text { Layout.alignment: Qt.AlignVCenter; text: root.multi ? "多选" : root.fillColor.a ? "填充" : "无"; font.family: Theme.sans; font.pixelSize: 12; color: Theme.attributeInk }
         }
         RowLayout {
             Layout.alignment: Qt.AlignVCenter
             spacing: 6
             TapHandler { onTapped: root.styleClicked() }
             Rectangle { Layout.alignment: Qt.AlignVCenter; Layout.preferredWidth: 15; Layout.preferredHeight: 15; radius: 8; color: root.strokeColor }
-            Text { Layout.alignment: Qt.AlignVCenter; text: root.strokeWidth.toFixed(2).replace(/\.?0+$/, "") + " px"; font.family: Theme.sans; font.pixelSize: 12; color: "#493B61" }
+            Text { Layout.alignment: Qt.AlignVCenter; text: root.strokeWidth.toFixed(2).replace(/\.?0+$/, "") + " px"; font.family: Theme.sans; font.pixelSize: 12; color: Theme.attributeInk }
         }
         Sep { Layout.alignment: Qt.AlignVCenter }
         IconButton { Layout.alignment: Qt.AlignVCenter; icon: "copy"; iconSize: 16; onClicked: root.copyClicked() }

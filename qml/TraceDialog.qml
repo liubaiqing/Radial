@@ -17,7 +17,7 @@ C.Dialog {
     property string alternateText: ""
     signal alternateRequested()
     closePolicy: C.Popup.CloseOnEscape | C.Popup.CloseOnPressOutside
-    C.Overlay.modal: Rectangle { color: "#352A2246" }
+    C.Overlay.modal: Rectangle { color: Theme.dialogShade }
     background: Rectangle {
         radius: Theme.dialogRadius
         color: Theme.surface

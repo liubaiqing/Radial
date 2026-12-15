@@ -7,7 +7,7 @@ Rectangle {
     width: 520
     height: 72
     radius: height / 2
-    color: "#302940"
+    color: Theme.toolbarText
 
     property string currentTool: "select"
     signal toolSelected(string tool)

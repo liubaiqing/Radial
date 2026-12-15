@@ -8,7 +8,7 @@ Card {
     width: 247
     height: 48
     radius: 24
-    stroke: "#E4E1EF"
+    stroke: Theme.railBorder
 
     property int boardCount: 1
     property int activeBoard: 0

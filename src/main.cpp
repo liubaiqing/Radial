@@ -1,3 +1,4 @@
+#include "rendering/artwork.h"
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QGuiApplication>
@@ -606,7 +607,7 @@ int main(int argc, char *argv[])
         arrowImage.fill(Qt::transparent);
         {
             QPainter painter(&arrowImage);
-            backend.document().paintItem(&painter,arrow);
+            trace::ArtworkRenderer::paintItem(&painter,arrow);
         }
         check("双端箭头外没有露出的线身",arrowImage.pixelColor(27,30).alpha()==0 &&
               arrowImage.pixelColor(133,30).alpha()==0);
@@ -632,7 +633,7 @@ int main(int argc, char *argv[])
             thick.width=10;
             if (!thick.edges.isEmpty()) thick.edges.first().style.remove("width");
             QPainter painter(&plainImage);
-            backend.document().paintItem(&painter,thick);
+            trace::ArtworkRenderer::paintItem(&painter,thick);
         }
         check("默认线身为平头",plainImage.pixelColor(27,30).alpha()==0 &&
               plainImage.pixelColor(31,30)==QColor(Qt::black));

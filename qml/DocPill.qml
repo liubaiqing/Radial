@@ -8,7 +8,7 @@ Card {
     width: 478
     height: 54
     radius: height / 2
-    stroke: "#DBD8E6"
+    stroke: Theme.headerBorder
 
     signal renameRequested(string name)
     signal menuClicked()
@@ -33,7 +33,7 @@ Card {
             Layout.preferredHeight: 36
             radius: 18
             color: Theme.accent
-            Icon { anchors.centerIn: parent; width: 20; height: 20; name: "spline"; color: "#FFFFFF"; weight: 2 }
+            Icon { anchors.centerIn: parent; width: 20; height: 20; name: "spline"; color: Theme.onAccent; weight: 2 }
         }
 
         IconButton { Layout.alignment: Qt.AlignVCenter; icon: "menu"; iconSize: 19; selected: root.menuOpen; onClicked: root.menuClicked() }

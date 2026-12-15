@@ -1,3 +1,4 @@
+#include "rendering/artwork.h"
 #include "qmlapi/boarditem.h"
 
 #include <QDebug>
@@ -557,7 +558,7 @@ void BoardItem::paint(QPainter *painter)
         painter->save();
         painter->translate(m_viewOrigin);
         painter->scale(m_viewScale,m_viewScale);
-        document.paint(painter,visible,m_renderBounds);
+        ArtworkRenderer::paint(document,painter,visible,m_renderBounds);
         painter->restore();
         return;
     }
@@ -568,7 +569,7 @@ void BoardItem::paint(QPainter *painter)
     constexpr qreal firstDash = 4;
     constexpr qreal dashLength = 3;
     constexpr qreal dashSpacing = 5;
-    painter->setPen(QPen(QColor("#9989AB"), 1, Qt::SolidLine, Qt::FlatCap));
+    painter->setPen(QPen(overlay("originGuide"), 1, Qt::SolidLine, Qt::FlatCap));
     for (const QPointF &direction : directions) {
         for (int dash = 0; dash < dashCount; ++dash) {
             const qreal start = firstDash + dash * dashSpacing;
@@ -577,7 +578,7 @@ void BoardItem::paint(QPainter *painter)
         }
     }
     painter->setPen(Qt::NoPen);
-    painter->setBrush(QColor("#6441D6"));
+    painter->setBrush(overlay("selectionOutline"));
     painter->drawEllipse(m_viewOrigin, 1.5, 1.5);
     painter->restore();
 
@@ -594,7 +595,7 @@ void BoardItem::paint(QPainter *painter)
     const bool cutting=m_dragging && m_moved && m_tool=="cut";
     const auto preview=cutting && QLineF(m_press,m_cursor).length()>=4*unitsPerPixel()
         ? document.cutPreview(m_press,m_cursor,cutGap()) : Document::CutPieces{};
-    document.paint(painter,visible,m_renderBounds,preview);
+    ArtworkRenderer::paint(document,painter,visible,m_renderBounds,preview);
     if (!cutting && !document.selection.isEmpty()) {
         const auto part=m_fineTune ? m_backend->selectedPart() : Backend::PartSelection{};
         const auto id=document.selection.size()==1?*document.selection.cbegin():QString{};
@@ -604,20 +605,20 @@ void BoardItem::paint(QPainter *painter)
         const auto map=geometry.localToScene();
         const double unit=unitsPerPixel();
         const double pad=2*unit;
-        QPen border(QColor("#6441D6"),1,Qt::DashLine,Qt::FlatCap,Qt::RoundJoin);
+        QPen border(overlay("selectionOutline"),1,Qt::DashLine,Qt::FlatCap,Qt::RoundJoin);
         border.setCosmetic(true);
         border.setDashPattern({2,2});
-        QPen handle(QColor("#6441D6"),1);
+        QPen handle(overlay("selectionOutline"),1);
         handle.setCosmetic(true);
         auto square=[&](QPointF p,bool active=false) {
             const double side=(active?11:9)*unit;
             painter->setPen(handle);
-            painter->setBrush(active?QColor("#B8A4EF"):QColor("#E8E0FC"));
+            painter->setBrush(active?overlay("selectionActive"):overlay("selectionHandle"));
             painter->drawRect(QRectF(p.x()-side/2,p.y()-side/2,side,side));
         };
         auto circleHandle = [&](QPointF point) {
             painter->setPen(handle);
-            painter->setBrush(QColor("#E8E0FC"));
+            painter->setBrush(overlay("selectionHandle"));
             painter->drawEllipse(point,4.5*unit,4.5*unit);
         };
         auto midpoint=[](const QPainterPath &path){return path.pointAtPercent(path.percentAtLength(path.length()/2));};
@@ -699,7 +700,7 @@ void BoardItem::paint(QPainter *painter)
                 int index=0;
                 for (const auto &piece:document.items) {
                     if (!piece.selected) continue;
-                    const QColor ink(index++ % 2 ? "#226BA5" : "#6441D6");
+                    const QColor ink(index++ % 2 ? overlay("controlAlternate") : overlay("selectionOutline"));
                     border.setColor(ink);
                     handle.setColor(ink);
                     drawFrame(piece.fragmentDimensions());
@@ -718,7 +719,7 @@ void BoardItem::paint(QPainter *painter)
     if (!document.selection.isEmpty()) {
         const double radius=1.9*unitsPerPixel();
         painter->setPen(Qt::NoPen);
-        painter->setBrush(QColor("#D3262E"));
+        painter->setBrush(overlay("geometryCenter"));
         for (const auto &id:document.selection) {
             const auto *item=document.find(id);
             if (!item || !document.isVisible(*item)) continue;
@@ -728,13 +729,13 @@ void BoardItem::paint(QPainter *painter)
     }
 
     if (m_dragging && m_moved && m_marquee) {
-        QPen pen(QColor(QStringLiteral("#8A68CD")), 1.5);
+        QPen pen(overlay("pathPreview"), 1.5);
         pen.setDashPattern({4, 3});
         painter->setPen(pen);
         painter->setBrush(Qt::NoBrush);
         painter->drawRect(QRectF(m_press, m_cursor).normalized());
     } else if (cutting) {
-        const QColor color(preview.isEmpty() ? "#CE425D" : "#6441D6");
+        const QColor color(preview.isEmpty() ? overlay("invalidCut") : overlay("selectionOutline"));
         QPen guide(color,1,Qt::DashLine);
         guide.setCosmetic(true);
         painter->setPen(guide);
@@ -759,9 +760,9 @@ void BoardItem::paint(QPainter *painter)
         if (m_tool == "cubic" && points.size()>m_pending.size())
             handles.append(sweeping ? m_cursor-m_press : QPointF());
         const auto item = m_tool == "pen" ? pathItem(points) : Backend::curveItem(m_tool,points,handles);
-        if (item) document.paintItem(painter,*item);
+        if (item) ArtworkRenderer::paintItem(painter,*item);
         if (m_tool == "cubic" && sweeping) {
-            QPen pen(QColor("#8A68CD"),1);
+            QPen pen(overlay("pathPreview"),1);
             pen.setCosmetic(true);
             painter->setPen(pen);
             painter->setBrush(Qt::NoBrush);
@@ -773,15 +774,15 @@ void BoardItem::paint(QPainter *painter)
         }
     } else if (m_dragging) {
         if (const auto item = dragItem(m_cursor))
-            document.paintItem(painter,*item);
+            ArtworkRenderer::paintItem(painter,*item);
     }
 
     if (m_tool == "place" && !m_pendingSymbol.isEmpty() &&
         (m_dragging || (m_pointerOnBoard && m_lastPlacement != m_cursor)))
-        document.paintItem(painter,componentAt(m_cursor));
+        ArtworkRenderer::paintItem(painter,componentAt(m_cursor));
 
     if (!m_pending.isEmpty()) {
-        QPen pen(QColor(QStringLiteral("#8A68CD")), 1);
+        QPen pen(overlay("pathPreview"), 1);
         pen.setCosmetic(true);
         painter->setPen(pen);
         painter->setBrush(Qt::NoBrush);

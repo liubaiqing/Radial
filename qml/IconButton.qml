@@ -6,7 +6,7 @@ Item {
     id: root
     property string icon: ""
     property color iconColor: Theme.ink
-    property color hoverColor: "#EEE9FA"
+    property color hoverColor: Theme.buttonHover
     property bool selected: false
     property string tip: ({"layers":"图层","palette":"对象属性","magnet":"吸附","grid-2x2":"点阵","menu":"工程与设置","undo-2":"撤销","redo-2":"重做","sliders-horizontal":"对象属性","copy":"创建副本"})[icon] || ""
     ToolTip.visible: hover.hovered && tip !== ""

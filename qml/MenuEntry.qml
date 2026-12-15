@@ -38,7 +38,7 @@ Controls.MenuItem {
                 Layout.fillWidth: true
                 text: row.text
                 font: row.font
-                color: row.destructive ? "#9C3953" : row.currentChoice ? Theme.helpChipInk : Theme.ink
+                color: row.destructive ? Theme.dangerText : row.currentChoice ? Theme.helpChipInk : Theme.ink
                 opacity: row.enabled || row.selectionHeading ? 1 : 0.45
                 elide: Text.ElideMiddle
             }

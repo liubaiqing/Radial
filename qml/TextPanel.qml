@@ -7,7 +7,7 @@ Card {
     width: 340
     height: 150
     radius: 18
-    stroke: "#DCD8E7"
+    stroke: Theme.menuBorder
     elevation: 1.4
 
     property point at: Qt.point(0, 0)
@@ -31,9 +31,9 @@ Card {
             Layout.fillWidth: true
             Layout.preferredHeight: 38
             radius: 8
-            color: "#FFFFFF"
+            color: Theme.surface
             border.width: 1
-            border.color: input.activeFocus ? "#7754AE" : "#CBD4DF"
+            border.color: input.activeFocus ? Theme.inputFocus : Theme.inputOutline
             TextInput {
                 id: input
                 anchors.fill: parent
@@ -53,16 +53,16 @@ Card {
             spacing: 8
             Rectangle {
                 implicitWidth: 64; implicitHeight: 32; radius: 16
-                color: hoverCancel.hovered ? "#EFECF5" : "transparent"
-                border.width: 1; border.color: "#DDDAEC"
-                Text { anchors.centerIn: parent; text: "取消"; font.family: Theme.sans; font.pixelSize: 13; color: "#514A64" }
+                color: hoverCancel.hovered ? Theme.cancelHover : "transparent"
+                border.width: 1; border.color: Theme.divider
+                Text { anchors.centerIn: parent; text: "取消"; font.family: Theme.sans; font.pixelSize: 13; color: Theme.labelSoft }
                 HoverHandler { id: hoverCancel; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: root.cancelled() }
             }
             Rectangle {
                 implicitWidth: 76; implicitHeight: 32; radius: 16
-                color: hoverOk.hovered ? "#1C1730" : Theme.ink
-                Text { anchors.centerIn: parent; text: "放到画板"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: "#FFFFFF" }
+                color: hoverOk.hovered ? Theme.pressedInk : Theme.ink
+                Text { anchors.centerIn: parent; text: "放到画板"; font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.onAccent }
                 HoverHandler { id: hoverOk; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: root.submitted(input.text) }
             }

@@ -8,7 +8,7 @@ Card {
     width: 54
     height: 199
     radius: 27
-    stroke: "#E4E1EF"
+    stroke: Theme.railBorder
 
     property bool snapOn: false
     property bool gridOn: true

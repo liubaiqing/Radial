@@ -19,14 +19,14 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: width / 2
-        color: root.on ? Theme.toolSelected : (hover.hovered ? "#4A3B5E" : "transparent")
+        color: root.on ? Theme.toolSelected : (hover.hovered ? Theme.dockHover : "transparent")
     }
     Icon {
         anchors.centerIn: parent
         width: 24
         height: 24
         name: root.icon
-        color: "#F5F1FA"
+        color: Theme.dockInk
         weight: 1.7
     }
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }

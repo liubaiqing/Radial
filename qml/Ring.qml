@@ -134,7 +134,7 @@ Item {
             Behavior on y { NumberAnimation { duration: 80 } }
             preferredRendererType: Shape.CurveRenderer
             ShapePath {
-                strokeColor: "#AD97E3"
+                strokeColor: Theme.ringGuide
                 strokeWidth: wedge.selected ? 3 : -1
                 fillColor: root.pieceEntry(index) === root.hot ? Theme.sectorHot : Theme.sector
                 PathSvg { path: root.sectorPath(index) }
@@ -181,7 +181,7 @@ Item {
                         anchors.fill: parent
                         preferredRendererType: Shape.CurveRenderer
                         ShapePath {
-                            strokeColor: "#3A4B67"
+                            strokeColor: Theme.ringPreviewInk
                             strokeWidth: 1.35 / preview.unit
                             fillColor: "transparent"
                             capStyle: ShapePath.RoundCap
@@ -200,7 +200,7 @@ Item {
                 x: parent.iconPos.x - 11
                 y: parent.iconPos.y - 21
                 name: parent.entry ? parent.entry.icon : ""
-                color: "#503A74"
+                color: Theme.ringNumber
                 weight: 1.7
             }
 
@@ -213,7 +213,7 @@ Item {
                 font.family: Theme.sans
                 font.pixelSize: 12
                 font.weight: Font.DemiBold
-                color: "#302641"
+                color: Theme.ringLabel
             }
             Rectangle {
                 visible: parent.entry !== null
@@ -285,7 +285,7 @@ Item {
         radius: 47
         x: 165 - 47
         y: 165 - 47
-        color: "#312744"
+        color: Theme.inkToolbar
     }
     Shape {
         visible: root.scrollable
@@ -325,7 +325,7 @@ Item {
         font.family: Theme.sans
         font.pixelSize: 13
         font.weight: Font.Bold
-        color: "#FFFFFF"
+        color: Theme.onAccent
     }
     Text {
         x: 165 - 54
@@ -336,6 +336,6 @@ Item {
                             : root.pinned ? root.centerHint : root.scrollable ? "滚轮浏览" : root.centerHint)
         font.family: Theme.sans
         font.pixelSize: 11
-        color: "#E7DAFA"
+        color: Theme.ringCenterSub
     }
 }

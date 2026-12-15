@@ -7,7 +7,7 @@ Card {
     width: 283
     height: 54
     radius: height / 2
-    stroke: "#DBD8E6"
+    stroke: Theme.headerBorder
 
     property int zoomPercent: 100
     signal zoomOutClicked()
@@ -46,13 +46,13 @@ Card {
             Layout.preferredWidth: 104
             Layout.preferredHeight: 40
             radius: 20
-            color: hover.hovered ? "#1C1730" : Theme.ink
+            color: hover.hovered ? Theme.pressedInk : Theme.ink
 
             RowLayout {
                 anchors.centerIn: parent
                 spacing: 8
-                Icon { Layout.alignment: Qt.AlignVCenter; Layout.preferredWidth: 16; Layout.preferredHeight: 16; name: "arrow-up-right"; color: "#FFFFFF"; weight: 2 }
-                Text { Layout.alignment: Qt.AlignVCenter; text: "导出"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: "#FFFFFF" }
+                Icon { Layout.alignment: Qt.AlignVCenter; Layout.preferredWidth: 16; Layout.preferredHeight: 16; name: "arrow-up-right"; color: Theme.onAccent; weight: 2 }
+                Text { Layout.alignment: Qt.AlignVCenter; text: "导出"; font.family: Theme.sans; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.onAccent }
             }
             HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: root.exportClicked() }
