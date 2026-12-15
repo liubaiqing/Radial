@@ -2,6 +2,56 @@
 
 ARCH-1.0 · Draft 2 · Trace 0.3.0 基线 fd0f9d8。本文定义目标与验收，实施状态见文末。架构验收先于主题、指针、动态参数、全局提示及品牌迁移。
 
+## 当前程序架构图
+
+核对日期为 2026-12-15，代码基准为 `2d14c9b`。图中实线表示调用或数据访问，虚线表示状态通知。下节描述目标约束。本图只列已接入的模块。
+
+```mermaid
+flowchart TB
+    user["桌面用户"] --> ui["Main.qml · 面板、菜单、三环"]
+    ai["AI / trace.cmd"] -->|本地命名管道| cli["CliServer · 占用与版本检查"]
+    subgraph desktop["Qt Quick 工作区"]
+        ui --> wc["WorkspaceController.qml"]
+        wc --> prefs["QtCore.Settings · 偏好与快捷键"]
+        wc --> ring["轮盘宿主与视图"]
+        ui --> board["BoardItem · 指针、工具、辅助绘制"]
+        wc --> board
+    end
+    cli -->|模拟输入| ui
+    cli -->|经窗口 commandWorkspace| wc
+    cli -->|分段调度| batch["EditBatch · 隔离的 Backend 副本"]
+    subgraph shared["同一桌面进程内的正式工程"]
+        backend["Backend · 工程、画板、版本、编辑预览"]
+        cmd["Backend 领域命令 · src/commands"]
+        doc["Document · 图形、图层、选区、历史"]
+        backend -->|分派| cmd
+        cmd --> doc
+        backend -->|持有活动文档| doc
+    end
+    ui -->|editor| backend
+    cli -->|普通编辑请求| backend
+    batch -->|复核后一次提交| backend
+    board -->|直接访问活动文档| doc
+    backend -.->|changed 等信号| board
+    backend -.->|属性通知| ui
+    backend --> files["工程文件与自动草稿"]
+    backend --> exportSvc["Backend 导出路径"]
+    board -->|屏幕作品| renderer["ArtworkRenderer · 作品绘制"]
+    exportSvc -->|导出作品| renderer
+    classDef core fill:#EEE9FF,stroke:#7656C9,color:#292043
+    classDef boundary fill:#FFF3DB,stroke:#AD7019,color:#533400
+    class backend,cmd,doc core
+    class wc,board boundary
+```
+
+**紫色区域**标出共享工程的管理者及其内部实现。入口 [main.cpp](../src/main.cpp) 将同一个 Backend 以 `editor` 注入 QML，并传给 CliServer。领域命令仍是 Backend 的成员函数。批量请求仅在 [EditBatch](../src/interaction/batch.h) 的临时副本上逐条执行，失败不替换正式文档。
+
+**琥珀色节点**标出仍与界面绑定的职责。[CliServer](../src/cli/server.cpp) 通过主窗口调用 [WorkspaceController](../qml/WorkspaceController.qml)，后者引用画布、轮盘和偏好对象。[BoardItem](../src/qmlapi/boarditem.cpp) 可直接修改活动文档，并叠加选框、控制柄和参考线。导出复用 [ArtworkRenderer](../src/rendering/artwork.cpp) 的作品绘制路径，不经过画布辅助绘制。
+
+### 架构图维护
+
+当入口、跨模块调用、数据所有权、事务边界或渲染路径发生变化时，在同一提交中更新本图及相关说明，记录核对日期和对应代码基准。对照入口代码追踪桌面编辑、CLI 普通命令与批处理、保存和导出，核对每条变化的连线。同步检查 [架构与数据模型](02-架构与数据模型.md) 和文末剩余条件。只在本节维护现状图，其他文档使用链接引用。
+
 ## 模块依赖与所有权
 
 QML / CLI → 操作访问控制 → 分领域命令与工具 → 编辑事务 → 工程、文档和几何。底层通过信号和只读状态传递结果，不查找控件。命令执行一次操作，工具持有持续交互，界面负责布局、动画、命中和焦点。高频预览直接使用 C++。每项能力须能独立于界面布局测试。
