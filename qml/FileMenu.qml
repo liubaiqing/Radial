@@ -251,14 +251,14 @@ TraceMenu {
     FileDialog {
         id: openDialog
         title: "打开工程"
-        nameFilters: ["迹线工程 (*.trace)"]
+        nameFilters: [brand.projectFilter]
         onAccepted: project.requestOpen(selectedFile)
     }
     FileDialog {
         id: saveDialog
         fileMode: FileDialog.SaveFile
         defaultSuffix: "trace"
-        nameFilters: ["迹线工程 (*.trace)"]
+        nameFilters: [brand.projectFilter]
         property var continuation: null
         onAccepted: {
             const action = continuation;

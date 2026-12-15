@@ -1,4 +1,5 @@
 #include "qmlapi/backend.h"
+#include "branding.h"
 #include <QJsonArray>
 #include <QLineF>
 
@@ -17,7 +18,7 @@ QVariantMap Backend::clipboardCommand(const QVariantMap &request)
         m_clipboard.copySelectedFrom(m_document,{});
         if (op == "clipCut")
             for (const auto &id:m_document.selection.values()) m_document.remove(id);
-        return finishOk(QStringLiteral("已放入 Trace 剪贴板"));
+        return finishOk(QStringLiteral("已放入 %1 剪贴板").arg(brand::product));
     }
     if (op == "copy" || op == "clipPaste") {
         const double dx = request.value(QStringLiteral("dx"), 16).toDouble();

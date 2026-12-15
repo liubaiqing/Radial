@@ -6,7 +6,7 @@ from pipe_client import send
 
 def measure(n):
     pipe = f"Trace.Perf.{os.getpid()}.{n}"
-    exe = Path("build/ninja/Trace.exe").resolve()
+    exe = Path(os.environ.get("TRACE_TEST_EXE","build/ninja/Trace.exe")).resolve()
     log = exe.with_name("trace.log")
     offset = log.stat().st_size if log.exists() else 0
     with tempfile.TemporaryDirectory() as temp:
@@ -26,6 +26,7 @@ def measure(n):
                     run("info")
                     break
                 except OSError:
+                    if proc.poll() is not None: raise RuntimeError(f"editor exited {proc.returncode}")
                     time.sleep(.1)
             path = Path(temp)/"sample.trace"
             path.write_text(json.dumps(dict(version=3,boards=[dict(items=[

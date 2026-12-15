@@ -6,7 +6,14 @@
 #include "core/item.h"
 
 namespace trace {
+namespace DrawingTools {
+void applyDefaultStyle(Item &item);
+std::optional<Item> curveItem(const QString &tool,const QPolygonF &points,const QPolygonF &handles);
+Item component(const QString &symbol,int sides,QPointF position);
+std::optional<Item> drag(const QString &tool,QPointF press,QPointF end,double pixel);
+}
 struct PathSession {
+    QPolygonF through(QPointF press,QPointF end,bool dragging,double pixel) const;
     QString tool;
     QPolygonF anchors, handles;
     std::optional<Item> geometry() const;

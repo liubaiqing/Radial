@@ -129,18 +129,19 @@ void BoardItem::setFineTune(bool value)
     update();
 }
 
-Item BoardItem::componentAt(QPointF position) const
+Item BoardItem::componentAt(QPointF p) const
 {
-    Item item=Item::mathShape(m_pendingSymbol,m_polygonSides);
-    if (!item.shape.isEmpty()) {
-        item.pos=position-item.geometryCenter();
-        return item;
-    }
-    item.kind = Kind::Symbol;
-    item.symbol = m_pendingSymbol;
-    item.pos = position;
-    Backend::applyDefaultStyle(item);
-    return item;
+    return DrawingTools::component(m_pendingSymbol,m_polygonSides,p);
+}
+
+QPolygonF BoardItem::pointsThrough(QPointF end,bool dragging) const
+{
+    return PathSession{m_tool,QPolygonF(m_pending),m_handles}.through(m_press,end,dragging,unitsPerPixel());
+}
+
+std::optional<Item> BoardItem::dragItem(QPointF end) const
+{
+    return DrawingTools::drag(m_tool,m_press,end,unitsPerPixel());
 }
 
 bool BoardItem::pathTool() const
@@ -155,55 +156,9 @@ bool BoardItem::drawingTool() const
            m_tool == "ellipse" || m_tool == "place" || m_tool == "text" || m_tool == "formula" || m_tool == "cut";
 }
 
-QPolygonF BoardItem::pointsThrough(QPointF end, bool dragging) const
-{
-    QPolygonF points(m_pending);
-    if (m_tool == "cubic") {
-        const auto anchor = dragging ? m_press : end;
-        if (points.isEmpty() || anchor != points.last()) points.append(anchor);
-        return points;
-    }
-    if (dragging && points.isEmpty() && (m_tool == "curve" || m_tool == "pen"))
-        points.append(m_press);
-    if (dragging && m_tool == "curve" && points.size()%2 == 1) {
-        const QPointF start = points.last(), delta = end-start;
-        const bool straightSweep = QLineF(start,m_press).length() <= 2 * unitsPerPixel();
-        points.append(straightSweep ? start+(delta+QPointF(delta.y(),-delta.x()))/2 : m_press);
-    }
-    if (points.isEmpty() || end != points.last())
-        points.append(end);
-    return points;
-}
-
 std::optional<Item> BoardItem::pathItem(const QPolygonF &points) const
 {
     return PathSession{m_tool,points,m_handles}.geometry();
-}
-
-std::optional<Item> BoardItem::dragItem(QPointF end) const
-{
-    const double minimumSize = 2 * unitsPerPixel();
-    Item item;
-    if (m_tool == "line" || m_tool == "arrow") {
-        if (QLineF(m_press, end).length() <= minimumSize)
-            return std::nullopt;
-        item.kind = m_tool == "line" ? Kind::Path : Kind::Arrow;
-        item.pos = m_press;
-        item.points = {QPointF(), end - m_press};
-        item.width = 0.8 * 4 / 3;
-    } else if (m_tool == "rect" || m_tool == "ellipse") {
-        const QRectF box = QRectF(m_press, end).normalized();
-        if (box.width() <= minimumSize || box.height() <= minimumSize)
-            return std::nullopt;
-        item.kind = m_tool == "rect" ? Kind::Rect : Kind::Ellipse;
-        item.pos = box.topLeft();
-        item.w = box.width();
-        item.h = box.height();
-    } else {
-        return std::nullopt;
-    }
-    Backend::applyDefaultStyle(item);
-    return item;
 }
 
 void BoardItem::commitPendingPath()
@@ -759,7 +714,7 @@ void BoardItem::paint(QPainter *painter)
         QPolygonF handles = m_handles;
         if (m_tool == "cubic" && points.size()>m_pending.size())
             handles.append(sweeping ? m_cursor-m_press : QPointF());
-        const auto item = m_tool == "pen" ? pathItem(points) : Backend::curveItem(m_tool,points,handles);
+        const auto item = m_tool == "pen" ? pathItem(points) : DrawingTools::curveItem(m_tool,points,handles);
         if (item) ArtworkRenderer::paintItem(painter,*item);
         if (m_tool == "cubic" && sweeping) {
             QPen pen(overlay("pathPreview"),1);

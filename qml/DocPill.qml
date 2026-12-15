@@ -33,7 +33,7 @@ Card {
             Layout.preferredHeight: 36
             radius: 18
             color: Theme.accent
-            Icon { anchors.centerIn: parent; width: 20; height: 20; name: "spline"; color: Theme.onAccent; weight: 2 }
+            Icon { anchors.centerIn: parent; width: 20; height: 20; name: brand.logo; color: Theme.onAccent; weight: 2 }
         }
 
         IconButton { Layout.alignment: Qt.AlignVCenter; icon: "menu"; iconSize: 19; selected: root.menuOpen; onClicked: root.menuClicked() }

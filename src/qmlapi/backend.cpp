@@ -1,4 +1,5 @@
 #include "rendering/artwork.h"
+#include "branding.h"
 #include <QSaveFile>
 #include <QBuffer>
 #include <QXmlStreamReader>
@@ -386,65 +387,6 @@ void Backend::rotateSelection(double degrees)
 }
 
 namespace {
-QPointF cubicTangent(const QPolygonF &anchors, const QPolygonF &handles, int index)
-{
-    const QPointF manual = handles.value(index);
-    if (!manual.isNull())
-        return manual;
-
-    if (anchors.size() == 2 && handles.value(0).isNull() && handles.value(1).isNull()) {
-        const QPointF chord = anchors.last() - anchors.first();
-        const QPointF normal(chord.y(), -chord.x());
-        return chord / 3 + normal * (index == 0 ? 0.18 : -0.18);
-    }
-
-    const int first = qMax(0, index - 1);
-    const int last = qMin(int(anchors.size()) - 1, index + 1);
-    return (anchors.at(last) - anchors.at(first)) / 6;
-}
-}
-
-std::optional<Item> Backend::curveItem(const QString &tool,const QPolygonF &points,const QPolygonF &handles)
-{
-    if (points.isEmpty())
-        return std::nullopt;
-    Item item;
-    item.kind = Kind::Curve;
-    item.width = 0.8 * 4 / 3;
-    item.pos = points.first();
-    item.nodes.append(QPointF());
-    if (tool == "curve" || tool == "arc") {
-        for (int i=2; i<points.size(); i+=2) {
-            const int from = item.nodes.size()-1;
-            const QPointF through = points.at(i-1)-item.pos, end = points.at(i)-item.pos;
-            if (tool == "arc" && Item::circularArc(item.nodes.last(),through,end).isEmpty())
-                break;
-            item.nodes.append(end);
-            item.edges.append({from,from+1,true,through,{}, {},
-                               tool == "arc" ? CurveForm::Arc : CurveForm::Quadratic});
-        }
-    } else {
-        for (int i=1; i<points.size(); ++i) {
-            const QPointF start = points.at(i-1)-item.pos, end = points.at(i)-item.pos;
-            item.nodes.append(end);
-            if (tool == "spline") {
-                item.edges.append({i-1,i,true,{},{},{},CurveForm::Spline});
-                continue;
-            }
-            const QPointF outgoing = cubicTangent(points,handles,i-1);
-            const QPointF incoming = cubicTangent(points,handles,i);
-            item.edges.append({i-1,i,true,start+outgoing,end-incoming,{},CurveForm::Cubic});
-            if (i > 1 && !outgoing.isNull())
-                item.nodeModes[QString::number(i-1)] = "smooth";
-        }
-    }
-    if (item.edges.isEmpty())
-        return std::nullopt;
-    Backend::applyDefaultStyle(item);
-    return item;
-}
-
-namespace {
 bool readPoints(const QVariant &input,QPolygonF &out)
 {
     if (input.typeId()!=QMetaType::QVariantList) return false;
@@ -506,7 +448,7 @@ QVariantMap Backend::applyAdd(const QVariantMap &request, bool takeSnapshot)
             return invalid("曲线类型、锚点数或切线向量无效");
         if (item.kind!=Kind::Curve) return invalid("曲线不能指定元件");
         const auto offset=points.first();
-        const auto result=curveItem(form=="quadratic"?"curve":form,points,handles);
+        const auto result=DrawingTools::curveItem(form=="quadratic"?"curve":form,points,handles);
         if (!result || result->edges.size()!=(paired ? points.size()/2 : points.size()-1))
             return invalid("无法生成完整曲线，请检查圆弧是否共线");
         item.nodes=result->nodes;
@@ -515,7 +457,7 @@ QVariantMap Backend::applyAdd(const QVariantMap &request, bool takeSnapshot)
         for (auto &node:item.nodes) node+=offset;
         for (auto &edge:item.edges) { edge.c1+=offset; edge.c2+=offset; }
     }
-    applyDefaultStyle(item);
+    DrawingTools::applyDefaultStyle(item);
     auto fields=request;
     if (!item.edges.isEmpty()) fields.remove("points");
     applyFields(item,fields);
@@ -532,17 +474,6 @@ QVariantMap Backend::applyAdd(const QVariantMap &request, bool takeSnapshot)
     }
     Q_UNUSED(takeSnapshot)
     return {{"ok", true}, {"id", insertSelectedItem(std::move(item))}};
-}
-
-void Backend::applyDefaultStyle(Item &item)
-{
-    if (item.kind == Kind::Text || item.kind == Kind::Formula)
-        item.stroke = QColor(QStringLiteral("#233454"));
-    if (item.kind!=Kind::Symbol && item.kind!=Kind::Text && item.kind!=Kind::Formula)
-        item.stroke=Qt::black;
-    if (item.kind == Kind::Rect || item.kind == Kind::Ellipse)
-        item.fill = QColor(QStringLiteral("#E8DEF9"));
-
 }
 
 QString Backend::insertSelectedItem(Item item)
@@ -737,7 +668,7 @@ QVariantMap Backend::execute(const QVariantMap &request)
         return QVariantMap{
             {QStringLiteral("ok"), true},
             {QStringLiteral("protocol"), 2},
-            {QStringLiteral("application"), QStringLiteral("迹线 Trace")},
+            {QStringLiteral("application"), brand::title},
             {QStringLiteral("operations"), QStringLiteral(
                  "help list info get add update select remove batch undo redo layer align copy flip cut "
                  "group ungroup artboard save open export new clipCopy clipCut clipPaste nudge "
@@ -1370,21 +1301,6 @@ void Backend::undo()
 void Backend::redo()
 {
     command(QVariantMap{{QStringLiteral("op"), QStringLiteral("redo")}});
-}
-
-std::optional<Item> PathSession::geometry() const
-{
-    const auto &points=anchors;
-    if (tool != "pen") return Backend::curveItem(tool,points,handles);
-    if (points.size()<2) return std::nullopt;
-
-    Item item;
-    item.pos = points.first();
-    item.points.reserve(points.size());
-    for (const auto &point : points)
-        item.points.append(point-item.pos);
-    Backend::applyDefaultStyle(item);
-    return item;
 }
 
 QStringList Backend::pendingPaths() const

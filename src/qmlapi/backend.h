@@ -46,7 +46,6 @@ public:
                 {"revision",revision}};
     }
 
-    static void applyDefaultStyle(Item &item);
     void addDrawnItem(Item item);
     QUuid boardKey(int i) const { return i==m_activeBoard ? m_document.boardId : m_boards.at(i).boardId; }
     Q_INVOKABLE QStringList pendingPaths() const;
@@ -64,7 +63,6 @@ public:
     Document &document() { return m_document; }
     const Document &document() const { return m_document; }
 
-    static std::optional<Item> curveItem(const QString &tool,const QPolygonF &points,const QPolygonF &handles);
     Q_INVOKABLE QVariantMap command(const QVariantMap &request);
     Q_INVOKABLE QVariantList searchComponents(const QString &query) const;
     Q_INVOKABLE QVariantMap componentCatalog() const;

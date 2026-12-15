@@ -10,9 +10,11 @@ qt_standard_project_setup(REQUIRES 6.8)
 
 qt_add_executable(trace WIN32
     src/main.cpp
+    tests/desktop.cpp
     src/core/item.cpp
     src/core/document.cpp
     src/rendering/artwork.cpp
+    src/tools/drawing.cpp
     src/core/documentlayers.cpp
     src/qmlapi/backend.cpp
     src/qmlapi/boarditem.cpp
@@ -27,7 +29,7 @@ qt_add_executable(trace WIN32
     src/services/formula.cpp)
 
 target_include_directories(trace PRIVATE src)
-target_compile_definitions(trace PRIVATE TRACE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_compile_definitions(trace PRIVATE TRACE_VERSION="${PROJECT_VERSION}" TRACE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
 target_link_libraries(trace PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2
@@ -35,11 +37,13 @@ target_link_libraries(trace PRIVATE
 
 set_source_files_properties(qml/SettingsSchema.qml qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
+set_source_files_properties(tests/WorkspaceTests.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE QT_RESOURCE_ALIAS "qml/WorkspaceTests.js")
 qt_add_qml_module(trace
     URI Trace
     VERSION 1.0
     RESOURCE_PREFIX /qt/qml
     QML_FILES
+        tests/WorkspaceTests.js
         qml/SettingsSchema.qml
         qml/WorkspaceController.qml
         qml/TraceDialog.qml
