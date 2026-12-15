@@ -99,7 +99,7 @@ MouseArea {
         Item {
             x: crop.frame.x; y: crop.frame.y
             width: crop.frame.width; height: crop.frame.height
-            Rectangle { anchors.fill: parent; color: "transparent"; border.color: "white" }
+            Rectangle { anchors.fill: parent; color: "transparent"; border.color: Theme.cropHandle }
             Shape {
                 id: outline
                 anchors.fill: parent
@@ -123,7 +123,7 @@ MouseArea {
                     x: parent.width*modelData[0]-width/2
                     y: parent.height*modelData[1]-height/2
                     width: 9; height: 9; radius: 2
-                    color: "white"
+                    color: Theme.cropHandle
                     border.color: Theme.accent
                 }
             }

@@ -115,6 +115,25 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         check("独立拖动历史与完整快照一致",before!=after && document.undo() &&
               document.state()==before && document.redo() && document.state()==after);
     }
+    {
+        trace::Document history;
+        history.add(trace::Item{});
+        history.resetHistory();
+        const auto initial=history.state();
+        const auto id=history.add(trace::Item{}).id;
+        history.setSelection({id});
+        const auto complete=history.state();
+        history.pushAppendState(id);
+        check("追加历史与完整快照一致",history.undo() && history.state()==initial &&
+              history.redo() && history.state()==complete);
+        const trace::PathSession arc{"arc",QPolygonF{{0,0},{4,0}},{}};
+        const auto validArc=arc.advanced({8,4},{8,4},false,1);
+        check("独立圆弧会话拒绝共线点并保留锚点",!arc.advanced({8,0},{8,0},false,1)
+              && arc.anchors.size()==2 && validArc && validArc->geometry().has_value());
+        const trace::CutGesture shortCut{{0,0},{1,0},1}, longCut{{0,0},{9,0},1};
+        check("切割预览与命令共用阈值和间距",shortCut.command().isEmpty() &&
+              longCut.valid() && longCut.command().value("gap").toDouble()==longCut.gap());
+    }
     check("指向上方并松 R 使用选择",root->property("currentTool").toString()=="select");
     key(Qt::Key_1,Qt::ControlModifier);
     key(Qt::Key_Equal,Qt::ControlModifier);

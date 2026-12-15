@@ -143,27 +143,13 @@ Item BoardItem::componentAt(QPointF p) const
     return DrawingTools::component(m_pendingSymbol,m_polygonSides,p);
 }
 
-QPolygonF BoardItem::pointsThrough(QPointF end,bool dragging) const
-{
-    return PathSession{m_tool,QPolygonF(m_pending),m_handles}.through(m_press,end,dragging,unitsPerPixel());
-}
-
 std::optional<Item> BoardItem::dragItem(QPointF end) const
 {
     return DrawingTools::drag(m_tool,m_press,end,unitsPerPixel());
 }
 
-bool BoardItem::pathTool() const
-{
-    return m_tool == "pen" || m_tool == "curve" || m_tool == "cubic" ||
-           m_tool == "spline" || m_tool == "arc";
-}
-
-bool BoardItem::drawingTool() const
-{
-    return pathTool() || m_tool == "line" || m_tool == "arrow" || m_tool == "rect" ||
-           m_tool == "ellipse" || m_tool == "place" || m_tool == "text" || m_tool == "formula" || m_tool == "cut";
-}
+bool BoardItem::pathTool() const { return DrawingTools::isPath(m_tool); }
+bool BoardItem::drawingTool() const { return DrawingTools::isDrawing(m_tool); }
 
 std::optional<Item> BoardItem::pathItem(const QPolygonF &points) const
 {
@@ -470,8 +456,9 @@ void BoardItem::paint(QPainter *painter)
             m_renderBounds.append(item.sceneBounds().adjusted(-2,-2,2,2));
     }
     const bool cutting=m_dragging && m_moved && m_tool=="cut";
-    const auto preview=cutting && QLineF(m_press,m_cursor).length()>=4*unitsPerPixel()
-        ? document.cutPreview(m_press,m_cursor,cutGap()) : Document::CutPieces{};
+    const CutGesture cut{m_press,m_cursor,unitsPerPixel()};
+    const auto preview=cutting && cut.valid()
+        ? document.cutPreview(cut.start,cut.end,cut.gap()) : Document::CutPieces{};
     ArtworkRenderer::paint(document,painter,visible,m_renderBounds,preview);
     if (!cutting && !document.selection.isEmpty()) {
         const auto part=m_fineTune ? m_backend->selectedPart() : Backend::PartSelection{};
@@ -626,17 +613,15 @@ void BoardItem::paint(QPainter *painter)
         guide.setWidthF(1.5);
         painter->setPen(guide);
         painter->drawLine(m_press,m_cursor);
-        painter->setBrush(Qt::white);
+        painter->setBrush(overlay("cutHandle"));
         for (auto point : {m_press,m_cursor})
             painter->drawEllipse(point,3*unitsPerPixel(),3*unitsPerPixel());
     } else if (pathTool()) {
         const bool sweeping = m_dragging && QLineF(m_press, m_cursor).length() > 2 * unitsPerPixel();
-        const auto points = m_dragging || (m_pointerOnBoard && !m_pending.isEmpty())
-                                ? pointsThrough(m_cursor, sweeping) : QPolygonF(m_pending);
-        QPolygonF handles = m_handles;
-        if (m_tool == "cubic" && points.size()>m_pending.size())
-            handles.append(sweeping ? m_cursor-m_press : QPointF());
-        const auto item = m_tool == "pen" ? pathItem(points) : DrawingTools::curveItem(m_tool,points,handles);
+        const PathSession current{m_tool,QPolygonF(m_pending),m_handles};
+        const auto next=m_dragging || (m_pointerOnBoard && !m_pending.isEmpty())
+            ? current.advanced(m_press,m_cursor,sweeping,unitsPerPixel()) : std::optional{current};
+        const auto item=next ? next->geometry() : current.geometry();
         if (item) ArtworkRenderer::paintItem(painter,*item);
         if (m_tool == "cubic" && sweeping) {
             QPen pen(overlay("pathPreview"),1);
@@ -938,15 +923,14 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
     if (wasDragging && pathTool()) {
         const bool swept = QLineF(m_press, end).length() > 2 * unitsPerPixel();
         m_cursor = end;
-        auto points = pointsThrough(end,swept);
-        if (m_tool == "arc" && points.size() > m_pending.size() && points.size() >= 3 &&
-            points.size()%2 == 1 && Item::circularArc(points.at(points.size()-3),points.at(points.size()-2),points.last()).isEmpty()) {
+        const PathSession current{m_tool,QPolygonF(m_pending),m_handles};
+        auto next=current.advanced(m_press,end,swept,unitsPerPixel());
+        if (!next) {
             m_backend->setHint(QStringLiteral("圆弧需要三个不同且不共线的点"));
         } else {
-            if (m_tool == "cubic" && points.size()>m_pending.size())
-                m_handles.append(swept ? end-m_press : QPointF());
-            m_pending = std::move(points);
-            m_backend->recordPath({m_tool,QPolygonF(m_pending),m_handles});
+            m_handles=next->handles;
+            m_pending=next->anchors;
+            m_backend->recordPath(std::move(*next));
             emit pendingPathChanged(m_pending.size());
         }
         m_moved = false;
@@ -962,14 +946,9 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
     }
 
     if (wasDragging && m_tool == QLatin1String("cut") && m_moved) {
-        if (QLineF(m_press,end).length()<4*unitsPerPixel())
-            m_backend->setHint(QStringLiteral("请拖出更长的切割线"));
-        else m_backend->command(QVariantMap{{QStringLiteral("op"), QStringLiteral("cut")},
-                                       {QStringLiteral("gap"), cutGap()},
-                                       {QStringLiteral("x1"), m_press.x()},
-                                       {QStringLiteral("y1"), m_press.y()},
-                                       {QStringLiteral("x2"), end.x()},
-                                       {QStringLiteral("y2"), end.y()}});
+        const CutGesture cut{m_press,end,unitsPerPixel()};
+        if (!cut.valid()) m_backend->setHint(QStringLiteral("请拖出更长的切割线"));
+        else m_backend->command(cut.command());
         m_moved = false;
         m_press = end;
         update();

@@ -146,7 +146,7 @@ QVariantMap CliServer::dispatch(QVariantMap request)
         }
         return {{"ok",true}};
     }
-    if (QStringList{"view","settings","shortcuts","tool","ring"}.contains(op)) {
+    if (commands::lookup(op).domain==commands::Domain::Workspace) {
         if (op=="shortcuts" && action=="set") {
             const auto seq=QKeySequence::fromString(request["key"].toString(),QKeySequence::PortableText);
             if (seq.count()!=1 || seq[0].key()==Qt::Key_unknown) return fail("快捷键无效");

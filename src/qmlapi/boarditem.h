@@ -105,7 +105,6 @@ private:
     QStringList m_guideLabels;
     QPointF m_guidePosition;
     double unitsPerPixel() const;
-    double cutGap() const { return qMin(6.0*unitsPerPixel(), 8.0); }
     void beginPointDrag(const Item &item, QPointF pivot, QPointF click);
     void commitPendingPath();
     void updatePointDrag(QPointF scenePoint, bool shift);
@@ -115,7 +114,6 @@ private:
     Item componentAt(QPointF position) const;
     bool pathTool() const;
     bool drawingTool() const;
-    QPolygonF pointsThrough(QPointF end, bool dragging) const;
     std::optional<Item> pathItem(const QPolygonF &points) const;
     std::optional<Item> dragItem(QPointF end) const;
     bool pickTransformHandle(QPointF point);

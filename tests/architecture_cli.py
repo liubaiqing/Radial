@@ -1,6 +1,16 @@
 """Additional public protocol invariants. Invoked in the isolated live_cli desktop."""
 def verify(need, command, base, pipe):
+    help_data=need("help")
+    specs=help_data["commands"]
+    assert set(specs)==set(help_data["usage"]) and specs["copy"]["batch"]
+    assert not specs["save"]["batch"] and specs["selection.update"]["condition"]=="selection"
+    settings=need("settings")
+    assert set(settings["defaults"])==set(settings["values"])
+    invalid=command("settings",action="set",fields={"hold":120,"gap":901})
+    assert not invalid["ok"] and need("settings")["values"]==settings["values"]
     initial=need("project.new")
+    need("batch",commands=[dict(op="nudge",dx=1,dy=1),dict(op="align",axis="left"),dict(op="flip")])
+    assert need("info")["count"]==0
     a=need("info")
     assert a["projectId"]==initial["projectId"]
     need("add",type="rect",id="probe",x=0,y=0,w=20,h=10)

@@ -1,18 +1,30 @@
 #pragma once
 #include <QPolygonF>
+#include <QLineF>
+#include <QVariantMap>
 #include <optional>
 #include <QHash>
 #include <QUuid>
 #include "core/item.h"
 
 namespace trace {
+struct CutGesture {
+    QPointF start,end;
+    double pixel;
+    bool valid() const { return QLineF(start,end).length()>=4*pixel; }
+    double gap() const { return qMin(6.0*pixel,8.0); }
+    QVariantMap command() const;
+};
 namespace DrawingTools {
+bool isPath(const QString &tool);
+bool isDrawing(const QString &tool);
 void applyDefaultStyle(Item &item);
 std::optional<Item> curveItem(const QString &tool,const QPolygonF &points,const QPolygonF &handles);
 Item component(const QString &symbol,int sides,QPointF position);
 std::optional<Item> drag(const QString &tool,QPointF press,QPointF end,double pixel);
 }
 struct PathSession {
+    std::optional<PathSession> advanced(QPointF press,QPointF end,bool dragging,double pixel) const;
     QPolygonF through(QPointF press,QPointF end,bool dragging,double pixel) const;
     QString tool;
     QPolygonF anchors, handles;

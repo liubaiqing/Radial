@@ -2,22 +2,22 @@ import QtCore
 
 Settings {
     objectName: "tracePreferences"
-    property bool snap: false
-    property bool guides: true
-    property bool snapPoints: true
-    property bool snapGrid: false
-    property bool snapPixels: false
-    property int snapTolerance: 6
-    property int gridStep: 8
-    property bool wheelZoom: false
-    property int hold: 240
-    property int gap: 320
-    property url exportFolder: ""
-    property string exportNaming: "timestamp"
-    property string exportFormat: "svg"
-    property int exportDpi: 192
-    property bool exportTransparent: false
-    property string shortcutOverrides: "{}"
+    property bool snap: SettingsSchema.defaults.snap
+    property bool guides: SettingsSchema.defaults.guides
+    property bool snapPoints: SettingsSchema.defaults.snapPoints
+    property bool snapGrid: SettingsSchema.defaults.snapGrid
+    property bool snapPixels: SettingsSchema.defaults.snapPixels
+    property int snapTolerance: SettingsSchema.defaults.snapTolerance
+    property int gridStep: SettingsSchema.defaults.gridStep
+    property bool wheelZoom: SettingsSchema.defaults.wheelZoom
+    property int hold: SettingsSchema.defaults.hold
+    property int gap: SettingsSchema.defaults.gap
+    property url exportFolder: SettingsSchema.defaults.exportFolder
+    property string exportNaming: SettingsSchema.defaults.exportNaming
+    property string exportFormat: SettingsSchema.defaults.exportFormat
+    property int exportDpi: SettingsSchema.defaults.exportDpi
+    property bool exportTransparent: SettingsSchema.defaults.exportTransparent
+    property string shortcutOverrides: SettingsSchema.defaults.shortcutOverrides
     onSnapChanged: editor.workspaceChanged()
     onGuidesChanged: editor.workspaceChanged()
     onSnapPointsChanged: editor.workspaceChanged()
@@ -34,5 +34,5 @@ Settings {
     onExportDpiChanged: editor.workspaceChanged()
     onExportTransparentChanged: editor.workspaceChanged()
     onShortcutOverridesChanged: editor.workspaceChanged()
-    property string recentProjects: "[]"
+    property string recentProjects: SettingsSchema.defaults.recentProjects
 }

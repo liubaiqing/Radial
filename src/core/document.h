@@ -81,6 +81,7 @@ public:
     // ---- 历史：栈里存的是「变更后」的完整状态 ----
     QJsonObject state() const;
     void load(const QJsonObject &state);
+    void pushAppendState(const QString &id);
     void pushDragState(const QVector<Item> &originals);
     void pushState();          // 每次改动完成后调用
     bool undo();

@@ -421,6 +421,23 @@ void Document::pushState()
     appendSnapshot(state());
 }
 
+// Drawing publishes one new item. Reuse the committed prefix only for an
+// append in the same order. Group insertion can reorder existing siblings.
+void Document::pushAppendState(const QString &id)
+{
+    if (m_staging) return;
+    if (m_cursor<0 || m_cursor>=m_history.size() || items.isEmpty() ||
+        items.constLast().id!=id || !items.constLast().group.isEmpty()) return pushState();
+    QJsonArray array=m_history.at(m_cursor).value("items").toArray();
+    if (array.size()+1!=items.size()) return pushState();
+    for (qsizetype i=0;i<array.size();++i)
+        if (array.at(i).toObject().value("id").toString()!=items.at(i).id) return pushState();
+    array.append(items.constLast().toJson(false));
+    QJsonObject snapshot{{"items",array}};
+    writeLayers(snapshot);
+    appendSnapshot(withSelectionState(snapshot));
+}
+
 // A pointer transform changes geometry only. Reuse committed JSON for untouched
 // items, checking identity and order before reusing the previous array.
 void Document::pushDragState(const QVector<Item> &originals)

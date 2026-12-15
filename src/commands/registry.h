@@ -3,6 +3,19 @@
 #include <QSet>
 
 namespace trace::commands {
+enum class Domain { Project, Layers, Selection, Clipboard, Geometry, Items, History, Query, Batch, Workspace, Window, Unknown };
+struct Spec {
+    Domain domain;
+    QString parameters;
+    QString effect;
+    bool batch;
+    QString condition;
+};
+const QMap<QString,Spec> &registry();
+QVariantMap describe();
+inline Spec lookup(const QString &op) {
+    return registry().value(op,{Domain::Unknown,{}, {},false,{}});
+}
 inline QVariantMap normalize(QVariantMap request)
 {
     static const QHash<QString,QString> names={
@@ -33,8 +46,8 @@ inline bool readOnly(const QVariantMap &r)
 {
     const auto op=r.value("op").toString();
     const auto action=r.value("action").toString();
-    static const QSet<QString> queries={"help","get","list","info","catalog","selection","status"};
-    if (queries.contains(op)) return true;
+    const auto spec=lookup(op);
+    if (spec.effect=="query") return true;
     if (op=="part") return action!="clear" && !r.contains("fields") && !r.contains("id");
     if (op=="ui") return action=="inspect";
     if (op=="project" || op=="artboard" || op=="layers")

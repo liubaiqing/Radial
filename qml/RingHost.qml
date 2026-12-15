@@ -15,8 +15,8 @@ Item {
     property bool inputActive: false          // 输入框/输入法组合期间不启动手势
     property bool demoFrozen: false           // 离屏截图时锁住热区，避免鼠标悬停覆盖
 
-    property int holdMs: Theme.holdMs
-    property int tapWindowMs: Theme.tapWindowMs
+    property int holdMs: SettingsSchema.defaults.hold
+    property int tapWindowMs: SettingsSchema.defaults.gap
     property real ringSize: Theme.ringDiameter
 
     readonly property alias scrollProgress: ring.lapProgress

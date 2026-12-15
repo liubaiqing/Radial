@@ -7,19 +7,19 @@
 namespace trace {
 void Backend::selectCanvasTarget(const QString &id,bool toggle)
 {
-    const auto *target=std::as_const(m_document).find(id);
+    const auto *target=std::as_const(m_project.m_document).find(id);
     if (!target) return;
-    if (toggle) m_document.toggleSelection(id);
-    else if (target->selected && m_document.separateCutFrames()) m_document.setSelection({id});
+    if (toggle) m_project.m_document.toggleSelection(id);
+    else if (target->selected && m_project.m_document.separateCutFrames()) m_project.m_document.setSelection({id});
     else if (target->selected) return;
-    else m_document.selectLayers({m_document.outerGroup(id)});
+    else m_project.m_document.selectLayers({m_project.m_document.outerGroup(id)});
     QScopedValueRollback<bool> selection(m_selectionOnly,true);
     emit changed();
 }
 
 void Backend::selectCanvasItems(const QVector<QString> &ids)
 {
-    m_document.setSelection(ids);
+    m_project.m_document.setSelection(ids);
     QScopedValueRollback<bool> selection(m_selectionOnly,true);
     emit changed();
 }
@@ -32,7 +32,18 @@ QVariantMap Backend::selectionCommand(const QVariantMap &request)
     const auto action=request.value("action","list").toString();
     const auto target=request.value("id").toString();
     const auto fields=request.value("fields").toMap();
-    if (op=="selection") return {{"ok",true},{"selection",selectionInfo()},{"ids",m_document.selection.values()}};
+    if (op=="selection.update") {
+        QVariantList edits;
+        for (const auto &item : std::as_const(m_project.m_document.items)) {
+            if (!item.selected) continue;
+            auto edit=fields;
+            edit["op"]="update";
+            edit["id"]=item.id;
+            edits.append(edit);
+        }
+        return execute({{"op","batch"},{"commands",edits}});
+    }
+    if (op=="selection") return {{"ok",true},{"selection",selectionInfo()},{"ids",m_project.m_document.selection.values()}};
     if (op=="part") {
         if (action=="clear") {clearPartSelection();return {{"ok",true}};}
         if (!target.isEmpty()) {
@@ -59,11 +70,11 @@ QVariantMap Backend::selectionCommand(const QVariantMap &request)
         m_selectedEdge=m_selectedNode=-1;
         const QStringList ids = request.value(QStringLiteral("ids")).toStringList();
         if (request.value(QStringLiteral("clear")).toBool())
-            m_document.clearSelection();
+            m_project.m_document.clearSelection();
         if (!ids.isEmpty())
-            m_document.setSelection(ids);
+            m_project.m_document.setSelection(ids);
         else if (request.contains(QStringLiteral("id")))
-            m_document.setSelection({request.value(QStringLiteral("id")).toString()});
+            m_project.m_document.setSelection({request.value(QStringLiteral("id")).toString()});
         emit changed();
         return QVariantMap{{QStringLiteral("ok"), true}};
     }

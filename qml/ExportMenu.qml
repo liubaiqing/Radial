@@ -14,7 +14,7 @@ Card {
 
     property QtObject backend
     property QtObject settings
-    property string format: "svg"
+    property string format: SettingsSchema.defaults.exportFormat
     property string scope: "content"
     property bool transparentBackground: false
     property rect exportCrop: Qt.rect(0,0,0,0)
@@ -33,7 +33,7 @@ Card {
         scope = "content"
         transparentBackground = format !== "jpg" && settings.exportTransparent
     }
-    property int dpi: 192
+    property int dpi: SettingsSchema.defaults.exportDpi
     signal closed()
     signal feedback(string message)
 
@@ -50,7 +50,7 @@ Card {
             Layout.fillWidth: true
             spacing: 6
             Repeater {
-                model: [["SVG", "svg"], ["PDF", "pdf"], ["PNG", "png"], ["JPG", "jpg"]]
+                model: SettingsSchema.choices.exportFormat.map(f=>[f.toUpperCase(),f])
                 delegate: Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 30
@@ -114,7 +114,7 @@ Card {
             visible: root.format === "png" || root.format === "jpg"
             Text { text: "DPI"; font.family: Theme.sans; font.pixelSize: 11; color: Theme.secondaryMuted }
             Repeater {
-                model: [96, 192, 300]
+                model: SettingsSchema.choices.exportDpi
                 delegate: Rectangle {
                     implicitWidth: 50
                     implicitHeight: 26

@@ -31,7 +31,7 @@ QVariantMap Backend::geometryCommand(const QVariantMap &request)
             }
             const QTransform map(v[0],v[1],v[2],v[3],v[4],v[5]);
             if (!map.isInvertible()) return invalid("变换矩阵不可逆");
-            for (auto &item:m_document.items) if (item.selected) item.transformInScene(map);
+            for (auto &item:m_project.m_document.items) if (item.selected) item.transformInScene(map);
             finishOk({});
         }
         return {{"ok",true},{"selection",selectionInfo()}};
@@ -40,8 +40,8 @@ QVariantMap Backend::geometryCommand(const QVariantMap &request)
     if (op == QLatin1String("align")) {
         const QString axis = request.value(QStringLiteral("axis"), QStringLiteral("left")).toString();
         if (!QStringList{"top","middle","bottom","right","center","left"}.contains(axis)) return invalid("未知对齐方式");
-        const auto reference = selectedCount() > 1 ? m_document.selectionBounds() : QRectF{};
-        for (Item &item : m_document.items) {
+        const auto reference = selectedCount() > 1 ? m_project.m_document.selectionBounds() : QRectF{};
+        for (Item &item : m_project.m_document.items) {
             if (!item.selected)
                 continue;
             const QRectF bounds = item.selectionBounds();
@@ -61,14 +61,14 @@ QVariantMap Backend::geometryCommand(const QVariantMap &request)
         return finishOk(QStringLiteral("已对齐"));
     }
     if (op == "nudge") {
-        for (auto &item : m_document.items)
+        for (auto &item : m_project.m_document.items)
             if (item.selected) item.pos += QPointF(request.value("dx").toDouble(), request.value("dy").toDouble());
         return finishOk({});
     }
     if (op == QLatin1String("flip")) {
-        const QRectF box = m_document.selectionBounds();
+        const QRectF box = m_project.m_document.selectionBounds();
         const QTransform reflection(-1,0,0,1,2*box.center().x(),0);
-        for (Item &item : m_document.items) {
+        for (Item &item : m_project.m_document.items) {
             if (!item.selected)
                 continue;
             item.transformInScene(reflection);
@@ -86,10 +86,10 @@ QVariantMap Backend::geometryCommand(const QVariantMap &request)
         const double gap=request.value("gap",6.).toDouble();
         if (gap<0 || gap>1000) return invalid("切割间距须在 0–1000 px 之间");
         if (QLineF(a,b).length()<1e-6) return invalid("切割线太短");
-        if (m_document.selection.isEmpty()) return invalid("请先选中要切割的图形");
-        const auto pieces=m_document.cutPreview(a,b,gap);
+        if (m_project.m_document.selection.isEmpty()) return invalid("请先选中要切割的图形");
+        const auto pieces=m_project.m_document.cutPreview(a,b,gap);
         if (pieces.isEmpty()) return invalid("切割线未穿过可切割的图形");
-        const auto ids=m_document.applyCut(pieces);
+        const auto ids=m_project.m_document.applyCut(pieces);
         m_partObjectId.clear();
         m_selectedEdge=m_selectedNode=-1;
         auto reply=finishOk(QStringLiteral("已切割 %1 个图形，生成 %2 部分").arg(pieces.size()).arg(ids.size()));

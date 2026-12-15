@@ -55,7 +55,10 @@ QtObject {
     readonly property color dialogShade: resolve("dialogShade","#352A2246")
     readonly property color ringPreviewInk: resolve("ringPreviewInk","#3A4B67")
     readonly property color onAccent: resolve("onAccent","#FFFFFF")
-    readonly property var overlay: ({originGuide:originGuide,selectionOutline:selectionOutline,selectionActive:selectionActive,selectionHandle:selectionHandle,controlAlternate:controlAlternate,geometryCenter:geometryCenter,pathPreview:pathPreview,invalidCut:invalidCut,smartGuide:smartGuide,guideBadge:guideBadge,guideText:guideText})
+    readonly property color cutHandle: resolve("cutHandle","#FFFFFF")
+    readonly property color cropHandle: resolve("cropHandle","#FFFFFF")
+    readonly property color toolBadgeText: resolve("toolBadgeText","#FFFFFF")
+    readonly property var overlay: ({cutHandle:cutHandle,originGuide:originGuide,selectionOutline:selectionOutline,selectionActive:selectionActive,selectionHandle:selectionHandle,controlAlternate:controlAlternate,geometryCenter:geometryCenter,pathPreview:pathPreview,invalidCut:invalidCut,smartGuide:smartGuide,guideBadge:guideBadge,guideText:guideText})
 
     // ---- 工作区 ----
     readonly property color workspace: resolve("workspace","#EBE9F6")
@@ -104,10 +107,6 @@ QtObject {
     readonly property real ringCore: 54
     readonly property real ringIconRadius: 113
     readonly property real ringDigitRadius: 73
-    readonly property int holdMs: 240
-    readonly property int holdMsMin: 160
-    readonly property int holdMsMax: 600
-    readonly property int tapWindowMs: 320
 
     // ---- 图稿 ----
     readonly property color artInk: resolve("artInk","#233454")

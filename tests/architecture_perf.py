@@ -1,5 +1,5 @@
 """Run from the repository root. Uses an isolated editor and synthetic documents."""
-import json, os, tempfile, time, subprocess, statistics, math, datetime, sys
+import hashlib, json, os, tempfile, time, subprocess, statistics, math, datetime, sys
 from pathlib import Path
 import psutil
 from pipe_client import send
@@ -35,18 +35,22 @@ def measure(n):
             run("open",path=str(path))
             assert run("info")["count"]==n
             run("view",action="set",zoom=100,panX=0,panY=0)
-            for i in range(5):
+            settled="--settled" in sys.argv
+            for i in range(20 if settled or "--extended" in sys.argv else 5):
                 run("batch","batch",commands=[dict(op="add",type="rect",x=k*4,y=i*3,w=10,h=8)
                      for k in range(12)]+[dict(op="update",id="r0",x=20+i)])
                 run("undo","undo")
                 run("select",ids=["r0","r1","r2"])
                 v=run("view")
                 x,y=map(int,v["origin"])
+                # Separate dispatch time from the preceding undo/selection render.
+                if settled: time.sleep(.080)
                 run("ui","drag",action="drag",x=x+5,y=y+5,x2=x+32,y2=y+22)
                 run("tool",action="set",name="cubic")
                 for k in range(4):
                     run("ui","input",action="click",x=330+k*40,y=350+k%2*40)
                     time.sleep(.02)
+                if settled: time.sleep(.080)
                 run("tool","curve",action="finish")
             time.sleep(.25)
             peak=psutil.Process(proc.pid).memory_info().peak_wset
@@ -61,7 +65,9 @@ def measure(n):
 if __name__=="__main__":
     for size in ((1000,) if "--medium" in sys.argv else (100,1000,10000)):
         record=measure(size)
-        record.update(time=datetime.datetime.now().astimezone().isoformat(),
+        binary=Path(os.environ.get("TRACE_TEST_EXE","build/ninja/Trace.exe")).resolve()
+        record.update(binary=binary.name,sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
+            settled="--settled" in sys.argv,framesEnabled="--no-frames" not in sys.argv,time=datetime.datetime.now().astimezone().isoformat(),
             revision=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip())
         print(size,record["ms"],flush=True)
         with Path(sys.argv[1]).open("a",encoding="utf8") as result:

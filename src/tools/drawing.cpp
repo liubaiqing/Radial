@@ -101,6 +101,37 @@ Item DrawingTools::component(const QString &symbol,int sides,QPointF position)
     return item;
 }
 
+bool DrawingTools::isPath(const QString &tool)
+{
+    return tool=="pen" || tool=="curve" || tool=="cubic" || tool=="arc" || tool=="spline";
+}
+
+bool DrawingTools::isDrawing(const QString &tool)
+{
+    return isPath(tool) || tool=="line" || tool=="arrow" || tool=="rect" || tool=="ellipse" ||
+           tool=="place" || tool=="text" || tool=="formula" || tool=="cut";
+}
+
+QVariantMap CutGesture::command() const
+{
+    if (!valid()) return {};
+    return {{"op","cut"},{"gap",gap()},{"x1",start.x()},{"y1",start.y()},{"x2",end.x()},{"y2",end.y()}};
+}
+
+std::optional<PathSession> PathSession::advanced(QPointF press,QPointF end,bool dragging,double pixel) const
+{
+    auto next=*this;
+    next.anchors=through(press,end,dragging,pixel);
+    const auto &points=next.anchors;
+    if (points.size()>anchors.size()) {
+        if (tool=="arc" && points.size()>=3 && points.size()%2==1 &&
+            Item::circularArc(points.at(points.size()-3),points.at(points.size()-2),points.last()).isEmpty())
+            return std::nullopt;
+        if (tool=="cubic") next.handles.append(dragging ? end-press : QPointF());
+    }
+    return next;
+}
+
 QPolygonF PathSession::through(QPointF press,QPointF end,bool dragging,double pixel) const
 {
     QPolygonF points(anchors);

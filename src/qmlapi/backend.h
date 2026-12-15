@@ -9,7 +9,7 @@
 #include <QVariantMap>
 
 #include "core/document.h"
-#include "tools/pathsession.h"
+#include "workspace/projectstate.h"
 
 namespace trace {
 
@@ -37,33 +37,32 @@ class Backend : public QObject
 public:
     explicit Backend(QObject *parent = nullptr);
     const QUuid sessionId=QUuid::createUuid();
-    QUuid projectId=QUuid::createUuid();
     quint64 revision=0;
     Q_INVOKABLE void workspaceChanged() { ++revision; }
     QVariantMap identity() const {
         return {{"sessionId",sessionId.toString(QUuid::WithoutBraces)},
-                {"projectId",projectId.toString(QUuid::WithoutBraces)},
-                {"boardId",m_document.boardId.toString(QUuid::WithoutBraces)},
+                {"projectId",m_project.projectId.toString(QUuid::WithoutBraces)},
+                {"boardId",m_project.m_document.boardId.toString(QUuid::WithoutBraces)},
                 {"revision",revision}};
     }
 
     void addDrawnItem(Item item);
-    QUuid boardKey(int i) const { return i==m_activeBoard ? m_document.boardId : m_boards.at(i).boardId; }
+    QUuid boardKey(int i) const { return m_project.key(i); }
     Q_INVOKABLE QStringList pendingPaths() const;
     Q_INVOKABLE bool resolvePaths(bool complete);
     Q_INVOKABLE bool pendingOnBoard(int i) const {
-        return i>=0 && i<boardCount() && m_sessions.contains(boardKey(i));
+        return i>=0 && i<boardCount() && m_project.m_sessions.contains(boardKey(i));
     }
-    PathSession activePath() const { return m_sessions.value(m_document.boardId); }
+    PathSession activePath() const { return m_project.m_sessions.value(m_project.m_document.boardId); }
     Q_SIGNAL void pathRecorded(QUuid id,bool pending);
     void recordPath(PathSession path) {
-        if (path.anchors.isEmpty()) m_sessions.remove(m_document.boardId);
-        else m_sessions.insert(m_document.boardId,std::move(path));
-        emit pathRecorded(m_document.boardId,m_sessions.contains(m_document.boardId));
+        if (path.anchors.isEmpty()) m_project.m_sessions.remove(m_project.m_document.boardId);
+        else m_project.m_sessions.insert(m_project.m_document.boardId,std::move(path));
+        emit pathRecorded(m_project.m_document.boardId,m_project.m_sessions.contains(m_project.m_document.boardId));
     }
     Q_SIGNAL void pathsResolved();
 
-    const Document &document() const { return m_document; }
+    const Document &document() const { return m_project.m_document; }
 
     Q_INVOKABLE QVariantMap command(const QVariantMap &request);
     Q_INVOKABLE QVariantList searchComponents(const QString &query) const;
@@ -102,16 +101,16 @@ public:
 
     // 文件与草稿（QML 用 FileDialog 拿 URL，这里负责落盘）
     bool previewing() const { return m_previewBase.has_value(); }
-    void beginPreview() { if (!m_previewBase) m_previewBase=m_document; }
+    void beginPreview() { if (!m_previewBase) m_previewBase=m_project.m_document; }
     void finishPreview(bool commit);
-    Q_INVOKABLE bool dirty() const { return m_saved != projectJson(false); }
+    Q_INVOKABLE bool dirty() const { return m_project.m_saved != projectJson(false); }
     Q_INVOKABLE void addBoard();
     Q_INVOKABLE bool switchBoard(int index);
     Q_INVOKABLE bool deleteBoard(int index);
-    Q_INVOKABLE QRectF contentBounds() const { return m_document.contentBounds(); }
-    int boardCount() const { return m_boards.size(); }
-    int activeBoard() const { return m_activeBoard; }
-    Q_INVOKABLE QUrl currentFile() const { return m_file; }
+    Q_INVOKABLE QRectF contentBounds() const { return m_project.m_document.contentBounds(); }
+    int boardCount() const { return m_project.m_boards.size(); }
+    int activeBoard() const { return m_project.m_activeBoard; }
+    Q_INVOKABLE QUrl currentFile() const { return m_project.m_file; }
     Q_INVOKABLE bool flushDraft() { return saveTo(draftPath()); }
     Q_INVOKABLE bool openFile(const QUrl &url);
     Q_INVOKABLE bool saveFile(const QUrl &url);
@@ -136,18 +135,18 @@ public:
     Q_INVOKABLE bool openFrom(const QString &path);
     Q_INVOKABLE bool exportTo(const QString &path, const QString &scope, int dpi, bool transparentBackground, const QRectF &crop = {});
 
-    int itemCount() const { return m_document.items.size(); }
-    bool hasSelection() const { return !m_document.selection.isEmpty(); }
-    int selectedCount() const { return m_document.selection.size(); }
+    int itemCount() const { return m_project.m_document.items.size(); }
+    bool hasSelection() const { return !m_project.m_document.selection.isEmpty(); }
+    int selectedCount() const { return m_project.m_document.selection.size(); }
     bool selectionHasGroup() const;
     bool clipboardHasItems() const { return !m_clipboard.items.isEmpty(); }
     QString selectionLabel() const;
     QString selectionSize() const;
     QString selectionStroke() const;
     QString selectionFill() const;
-    QString documentName() const { return m_documentName; }
-    bool canUndo() const { return m_document.canUndo(); }
-    bool canRedo() const { return m_document.canRedo(); }
+    QString documentName() const { return m_project.m_documentName; }
+    bool canUndo() const { return m_project.m_document.canUndo(); }
+    bool canRedo() const { return m_project.m_document.canRedo(); }
     QString hint() const { return m_hint; }
 
     void setHint(const QString &hint);
@@ -166,7 +165,6 @@ signals:
     void hintChanged();
 
 private:
-    ToolSessions m_sessions;
     QString m_partObjectId;
     int m_selectedEdge = -1;
     int m_selectedNode = -1;
@@ -175,9 +173,13 @@ private:
     QVariantMap clipboardCommand(const QVariantMap &request);
     QVariantMap geometryCommand(const QVariantMap &request);
     QVariantMap selectionCommand(const QVariantMap &request);
+    QVariantMap itemsCommand(const QVariantMap &request);
+    QVariantMap historyCommand(const QVariantMap &request);
+    QVariantMap queryCommand(const QVariantMap &request);
     QVariantMap execute(const QVariantMap &request);
     QString insertSelectedItem(Item item);
-    QVariantMap applyAdd(const QVariantMap &request, bool snapshot);
+    void publishAddition(const QString &id);
+    QVariantMap applyAdd(const QVariantMap &request);
     QVariantMap applyUpdate(const QVariantMap &request);
     QVariantMap finishOk(const QString &hint);
     bool applyPart(const QVariantMap &fields, bool record);
@@ -191,17 +193,9 @@ private:
     bool m_selectionOnly=false;
     bool m_dragPreview=false;
     std::optional<Document> m_previewBase;
-    Document m_document;
-    // The active slot is backed by m_document. Inactive slots retain their
-    // own selections and undo stacks until the board is opened again.
-    QVector<Document> m_boards{Document{}};
-    int m_activeBoard = 0;
+    ProjectState m_project;
     Document m_clipboard;
-    QJsonObject m_saved;
-    QUrl m_file;
     QTimer *m_draftTimer = nullptr;
-    QString m_customName;
-    QString m_documentName = QStringLiteral("未命名工程");
     QString m_hint;
 };
 

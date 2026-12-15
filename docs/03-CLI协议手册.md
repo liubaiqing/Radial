@@ -1,5 +1,8 @@
 # 03 · CLI 协议手册
 
+调用 `{"op":"help"}` 可读取 `commands`。每个协议操作提供 parameters、effect、batch、condition、resource。parameters 为人读参数说明，condition 描述基础可用条件，action 类操作须结合具体参数判断副作用。resource 是供表现层映射的稳定键。旧别名在查表前规范化。selection.update 将 fields 原子应用到选区，本身不接受嵌套批处理。空选区的 nudge、align、flip 保持原来的空操作语义。
+
+
 ## 工作区安全与兼容
 
 桌面和自动化共用活动工程。客户端先读 info，保存 sessionId、projectId、boardId 和 revision，再把对应 expectedSessionId、expectedProjectId、expectedBoardId、expectedRevision 作为写请求的顶层字段。字段均可选。版本只比较是否一致，不能由撤销步数推算。示例中的身份须替换为上一步实际值。

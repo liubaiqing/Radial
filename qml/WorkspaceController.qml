@@ -128,26 +128,20 @@ QtObject {
         }
         if (r.op==="settings") {
             if (action==="get" && r.fields!==undefined) return error("查询不可写入设置")
-            const flags=["snap","guides","snapPoints","snapGrid","snapPixels","wheelZoom","exportTransparent"]
-            const ranges=SettingsSchema.ranges
-            const choices=SettingsSchema.choices
-            const keys=flags.concat(Object.keys(ranges),Object.keys(choices),["exportFolder"])
+            const keys=SettingsSchema.keys
             if (!["get","set"].includes(action) || (action==="set" && r.fields===undefined) ||
                 (r.fields!==undefined && (!r.fields || typeof r.fields!=="object" || Array.isArray(r.fields))))
                 return error("设置需要 fields 对象")
             const changes=r.fields || {}
             for (const k of Object.keys(changes)) {
-                const v=changes[k]
-                if (!keys.includes(k) || (flags.includes(k) && typeof v!=="boolean") ||
-                    (ranges[k] && (!Number.isInteger(v) || v<ranges[k][0] || v>ranges[k][1])) ||
-                    (choices[k] && !choices[k].includes(v)) ||
-                    (k==="exportFolder" && (typeof v!=="string" || (v && !v.startsWith("file:///")))))
-                    return error("无效设置 "+k)
+                if (!SettingsSchema.valid(k,changes[k])) return error("无效设置 "+k)
             }
             for (const k of Object.keys(changes)) prefsRef[k]=changes[k]
             const values={}
             for (const k of keys) values[k]=k==="exportFolder"?prefsRef[k].toString():prefsRef[k]
-            return {ok:true,values:values,ranges:ranges,choices:choices}
+            const defaults={}
+            for (const k of keys) defaults[k]=SettingsSchema.defaults[k]
+            return {ok:true,values:values,defaults:defaults,ranges:SettingsSchema.ranges,choices:SettingsSchema.choices}
         }
         if (r.op==="shortcuts") {
             if (action==="reset") prefsRef.shortcutOverrides="{}"

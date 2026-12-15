@@ -26,7 +26,7 @@ QVariantMap Backend::projectCommand(const QVariantMap &request)
         }
         if (action=="draft" && flushDraft()) return {{"ok",true},{"path",draftPath()}};
         if (action=="delete" && request["confirm"].typeId()==QMetaType::Bool && request["confirm"].toBool() &&
-            !m_file.isEmpty() && request["path"].toString()==m_file.toLocalFile() && deleteProject(m_file))
+            !m_project.m_file.isEmpty() && request["path"].toString()==m_project.m_file.toLocalFile() && deleteProject(m_project.m_file))
             return {{"ok",true}};
         return invalid("请检查工程操作、示例名或当前文件路径及删除确认");
     }
@@ -35,7 +35,7 @@ QVariantMap Backend::projectCommand(const QVariantMap &request)
         if (request.value("name").typeId()!=QMetaType::QString || name.isEmpty() || name.size()>160 ||
             name.contains('\n') || name.contains('\r') || name.contains(QChar::Null))
             return {{"ok",false},{"error","工程名须为 1 至 160 个字符的单行文字"}};
-        m_documentName=m_customName=name;
+        m_project.m_documentName=m_project.m_customName=name;
         emit documentMetaChanged();
         emit changed();
         return {{"ok",true},{"name",name}};
@@ -45,9 +45,9 @@ QVariantMap Backend::projectCommand(const QVariantMap &request)
         if (!saveTo(path))
             return QVariantMap{{QStringLiteral("ok"), false},
                                {QStringLiteral("error"), QStringLiteral("保存失败：%1").arg(path)}};
-        m_saved = projectJson(false);
-        m_file = QUrl::fromLocalFile(path);
-        if (m_customName.isEmpty()) m_documentName = QFileInfo(path).completeBaseName();
+        m_project.m_saved = projectJson(false);
+        m_project.m_file = QUrl::fromLocalFile(path);
+        if (m_project.m_customName.isEmpty()) m_project.m_documentName = QFileInfo(path).completeBaseName();
         emit documentMetaChanged();
         return finishOk(QStringLiteral("已保存"));
     }
@@ -56,9 +56,9 @@ QVariantMap Backend::projectCommand(const QVariantMap &request)
         if (!openFrom(path))
             return QVariantMap{{QStringLiteral("ok"), false},
                                {QStringLiteral("error"), QStringLiteral("打开失败：%1").arg(path)}};
-        m_saved = projectJson(false);
-        m_file = QUrl::fromLocalFile(path);
-        if (m_customName.isEmpty()) m_documentName = QFileInfo(path).completeBaseName();
+        m_project.m_saved = projectJson(false);
+        m_project.m_file = QUrl::fromLocalFile(path);
+        if (m_project.m_customName.isEmpty()) m_project.m_documentName = QFileInfo(path).completeBaseName();
         emit documentMetaChanged();
         return finishOk(QStringLiteral("已打开"));
     }
@@ -76,16 +76,12 @@ QVariantMap Backend::projectCommand(const QVariantMap &request)
     }
     if (op == QLatin1String("new")) {
         emit documentReplaced();
-        m_document = Document();
-        m_sessions.clear();
-        projectId=QUuid::createUuid();
-        m_boards = {Document{}};
-        m_activeBoard = 0;
+        m_project.replace({Document{}},0);
         emit boardsChanged();
-        m_file.clear();
-        m_customName.clear();
-        m_saved = projectJson(false);
-        m_documentName = QStringLiteral("未命名工程");
+        m_project.m_file.clear();
+        m_project.m_customName.clear();
+        m_project.m_saved = projectJson(false);
+        m_project.m_documentName = QStringLiteral("未命名工程");
         emit documentMetaChanged();
         return finishOk(QStringLiteral("已新建"));
     }

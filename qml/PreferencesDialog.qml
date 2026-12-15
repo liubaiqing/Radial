@@ -197,10 +197,8 @@ TraceDialog {
                     Choice {
                         objectName: "exportNamingChoice"
                         Accessible.name: "默认文件名"
-                        model: [{text:"日期和时间",value:"timestamp"},
-                                {text:"紧凑日期和时间",value:"compact-time"},
-                                {text:"工程名与画板号",value:"project-board"}]
-                        currentIndex: Math.max(0,["timestamp","compact-time","project-board"].indexOf(dialog.settings.exportNaming))
+                        model: SettingsSchema.options("exportNaming")
+                        currentIndex: Math.max(0,SettingsSchema.choices.exportNaming.indexOf(dialog.settings.exportNaming))
                         onActivated: dialog.settings.exportNaming = currentValue
                     }
                 }
@@ -215,8 +213,7 @@ TraceDialog {
                     Label { Layout.preferredWidth: 102; text: "默认格式" }
                     Choice {
                         Accessible.name: "默认格式"
-                        model: [{text:"SVG",value:"svg"},{text:"PDF",value:"pdf"},
-                                {text:"PNG",value:"png"},{text:"JPG",value:"jpg"}]
+                        model: SettingsSchema.options("exportFormat")
                         currentIndex: Math.max(0,SettingsSchema.choices.exportFormat.indexOf(dialog.settings.exportFormat))
                         onActivated: dialog.settings.exportFormat = currentValue
                     }
@@ -226,7 +223,7 @@ TraceDialog {
                     Label { Layout.preferredWidth: 102; text: "位图分辨率" }
                     Choice {
                         Accessible.name: "位图分辨率"
-                        model: SettingsSchema.choices.exportDpi.map(v=>({text:v+" DPI",value:v}))
+                        model: SettingsSchema.options("exportDpi")
                         currentIndex: Math.max(0,SettingsSchema.choices.exportDpi.indexOf(dialog.settings.exportDpi))
                         onActivated: dialog.settings.exportDpi = currentValue
                     }

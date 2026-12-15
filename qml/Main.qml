@@ -491,7 +491,7 @@ Window {
                 id: badgeText
                 anchors.centerIn: parent
                 text: drawingBadge.name
-                color: "white"
+                color: Theme.toolBadgeText
                 font.family: Theme.sans
                 font.pixelSize: 12
             }

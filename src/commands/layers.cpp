@@ -14,7 +14,7 @@ QVariantMap Backend::layersCommand(const QVariantMap &request)
     if (op=="layers") {
         auto ids=request["ids"].toStringList();
         if (ids.isEmpty() && !target.isEmpty()) ids.append(target);
-        for (const auto &id:ids) if (!m_document.hasLayer(id)) return invalid("未知图层："+id);
+        for (const auto &id:ids) if (!m_project.m_document.hasLayer(id)) return invalid("未知图层："+id);
         bool ok=action=="list";
         if (action=="select" && !ids.isEmpty()) { selectLayers(ids); ok=true; }
         if (action=="rename" && !target.isEmpty()) ok=renameLayer(target,request["name"].toString());
@@ -42,20 +42,20 @@ QVariantMap Backend::layersCommand(const QVariantMap &request)
         const QString mode = request.value(QStringLiteral("mode")).toString();
         QStringList ids = request.value(QStringLiteral("ids")).toStringList();
         if (mode == QLatin1String("front"))
-            m_document.moveToTop(ids);
+            m_project.m_document.moveToTop(ids);
         else if (mode == QLatin1String("back"))
-            m_document.moveToBottom(ids);
+            m_project.m_document.moveToBottom(ids);
         else if (mode == QLatin1String("up"))
-            m_document.raise(ids);
-        else if (mode=="down") m_document.lower(ids);
+            m_project.m_document.raise(ids);
+        else if (mode=="down") m_project.m_document.lower(ids);
         else return invalid("未知层序");
         return finishOk(QStringLiteral("已调整叠放顺序"));
     }
     if (op == QLatin1String("group") || op == QLatin1String("ungroup")) {
-        m_document.pushState();
+        m_project.m_document.pushState();
         const QStringList ids = op == QLatin1String("group")
-                                    ? m_document.groupSelected()
-                                    : QStringList{m_document.ungroupSelected()};
+                                    ? m_project.m_document.groupSelected()
+                                    : QStringList{m_project.m_document.ungroupSelected()};
         if (ids.isEmpty() || ids.first().isEmpty())
             return {{"ok",false},{"error",op=="group" ? QStringLiteral("请至少选择两个图层") : QStringLiteral("请选择一个组")}};
         QVariantMap reply = finishOk(op == QLatin1String("group")
