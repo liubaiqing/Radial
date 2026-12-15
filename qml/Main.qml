@@ -31,7 +31,9 @@ Window {
         prefsRef: prefs
         boardItemRef: boardItem
         ringHostRef: ringHost
-        workRef: work
+        viewportWidth: work.width
+        viewportHeight: work.height
+        editingActive: window.editingActive
         boardBusy: window.boardBusy
         setInspectorOpen: window.setInspectorOpen
         placeComponent: window.placeComponent
@@ -43,43 +45,7 @@ Window {
     function actionForShortcut(combo) { return workspace.actionForShortcut(combo) }
     function shortcutLabel(id) { return workspace.shortcutLabel(id) }
     property bool spaceDown: false
-    Settings {
-        id: prefs
-        objectName: "tracePreferences"
-        property alias snap: window.snapOn
-        property bool guides: true
-        property bool snapPoints: true
-        property bool snapGrid: false
-        property bool snapPixels: false
-        property int snapTolerance: 6
-        property int gridStep: 8
-        property bool wheelZoom: false
-        property int hold: 240
-        property int gap: 320
-        property url exportFolder: ""
-        property string exportNaming: "timestamp"
-        property string exportFormat: "svg"
-        property int exportDpi: 192
-        property bool exportTransparent: false
-        property string shortcutOverrides: "{}"
-        onSnapChanged: editor.workspaceChanged()
-        onGuidesChanged: editor.workspaceChanged()
-        onSnapPointsChanged: editor.workspaceChanged()
-        onSnapGridChanged: editor.workspaceChanged()
-        onSnapPixelsChanged: editor.workspaceChanged()
-        onSnapToleranceChanged: editor.workspaceChanged()
-        onGridStepChanged: editor.workspaceChanged()
-        onWheelZoomChanged: editor.workspaceChanged()
-        onHoldChanged: editor.workspaceChanged()
-        onGapChanged: editor.workspaceChanged()
-        onExportFolderChanged: editor.workspaceChanged()
-        onExportNamingChanged: editor.workspaceChanged()
-        onExportFormatChanged: editor.workspaceChanged()
-        onExportDpiChanged: editor.workspaceChanged()
-        onExportTransparentChanged: editor.workspaceChanged()
-        onShortcutOverridesChanged: editor.workspaceChanged()
-        property string recentProjects: "[]"
-    }
+    WorkspaceSettings { id: prefs }
     function runShortcut(id) {
         switch (id) {
         case "zoomIn": zoomBy(1.25); break;
@@ -174,7 +140,7 @@ Window {
         }
     }
     property string activeRing: ""
-    property bool snapOn: false
+    property alias snapOn: prefs.snap
     property bool layersOn: false
     property bool appearanceOn: false
     property bool hasSelection: editor.hasSelection

@@ -76,7 +76,7 @@ bool CliServer::eventFilter(QObject *watched,QEvent *event)
 
 bool CliServer::interacting() const
 {
-    return m_backend->previewing() || (m_window && m_window->property("editingActive").toBool());
+    return m_backend->previewing() || (m_workspace && m_workspace->property("editingActive").toBool());
 }
 
 bool CliServer::busy() const
@@ -88,7 +88,7 @@ bool CliServer::busy() const
 
 QVariantMap CliServer::check(QVariantMap &request) const
 {
-    if (!m_window) return {{"ok",false},{"error","工作区还未就绪"}};
+    if (!m_workspace) return {{"ok",false},{"error","工作区还未就绪"}};
     if (!commands::readOnly(request) && busy())
         return {{"ok",false},{"code","USER_BUSY"},{"error","用户正在编辑，请重新读取状态"}};
     const auto op=request.value("op").toString();
@@ -115,7 +115,7 @@ QVariantMap CliServer::dispatch(QVariantMap request)
     auto fail=[](QString message) { return QVariantMap{{"ok",false},{"error",message}}; };
     const auto op=request["op"].toString();
     const auto action=request.value("action").toString();
-    if (!m_window) return fail("工作区还未就绪");
+    if (!m_window && (op=="ui" || op=="snapshot")) return fail("工作区还未就绪");
     if (op=="snapshot") {
         const auto path=request["path"].toString();
         if (QFileInfo(path).suffix().toLower()!="png") return fail("截图需要 PNG 路径");
@@ -199,7 +199,7 @@ QVariantMap CliServer::dispatch(QVariantMap request)
             request["modifiers"]=int(seq[0].keyboardModifiers());
         }
         QVariant result;
-        auto *workspace=m_window->property("commandWorkspace").value<QObject*>();
+        auto *workspace=m_workspace.data();
         if (!workspace || !QMetaObject::invokeMethod(workspace,"dispatch",Q_RETURN_ARG(QVariant,result),
                                       Q_ARG(QVariant,QVariant(request))) || !result.toMap().contains("ok"))
             return fail("工作区操作失败");

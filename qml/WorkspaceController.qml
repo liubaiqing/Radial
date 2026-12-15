@@ -2,12 +2,15 @@ import QtQuick
 
 QtObject {
     required property QtObject prefsRef
-    required property QtObject boardItemRef
-    required property QtObject ringHostRef
-    required property QtObject workRef
-    required property bool boardBusy
-    required property var setInspectorOpen
-    required property var placeComponent
+    property QtObject boardItemRef: null
+    property QtObject ringHostRef: null
+    property real viewportWidth: 0
+    property real viewportHeight: 0
+    property bool editingActive: boardBusy || pathCount>0 || croppingExport
+    property bool fineTune: false
+    property bool boardBusy: false
+    property var setInspectorOpen: (open) => { inspectorOpen=open }
+    property var placeComponent: null
     onCurrentToolChanged: editor.workspaceChanged()
     onZoomPercentChanged: editor.workspaceChanged()
     onPanXChanged: editor.workspaceChanged()
@@ -110,14 +113,17 @@ QtObject {
                 if (r.zoom!==undefined) zoomBy(r.zoom/zoomPercent)
                 if (r.panX!==undefined) panX=r.panX
                 if (r.panY!==undefined) panY=r.panY
-                if (r.fineTune!==undefined) boardItemRef.fineTune=r.fineTune
+                if (r.fineTune!==undefined) {
+                    if (boardItemRef) boardItemRef.fineTune=r.fineTune
+                    else fineTune=r.fineTune
+                }
                 if (r.panel!==undefined) {
                     if (r.panel!=="closed") inspectorTab=r.panel
                     setInspectorOpen(r.panel!=="closed")
                 }
             } else if (action!=="get") return error("未知视图操作")
-            return {ok:true,zoom:zoomPercent,panX:panX,panY:panY,width:workRef.width,height:workRef.height,
-                    origin:[workRef.viewOrigin.x,workRef.viewOrigin.y],fineTune:boardItemRef.fineTune,
+            return {ok:true,zoom:zoomPercent,panX:panX,panY:panY,width:viewportWidth,height:viewportHeight,
+                    origin:[viewportWidth/2+panX,viewportHeight/2+panY],fineTune:boardItemRef ? boardItemRef.fineTune : fineTune,
                     panel:inspectorOpen ? inspectorTab : "closed",crop:croppingExport}
         }
         if (r.op==="settings") {
@@ -154,6 +160,8 @@ QtObject {
         }
         if (r.op==="tool") {
             const names=["select","hand","cut","text","formula","rect","ellipse","pen","line","arrow","curve","arc","spline","cubic","place"]
+            if (!boardItemRef && (action==="finish" || action==="cancel" || (action==="set" && r.name==="place")))
+                return error("当前工作区未连接绘制会话")
             if (action==="finish") boardItemRef.finishPendingPath()
             else if (action==="cancel") { boardItemRef.cancelPending(); currentTool="select" }
             else if (action==="set") {
@@ -169,12 +177,13 @@ QtObject {
             return {ok:true,name:currentTool,tools:names,points:pathCount,symbol:currentTool==="place"?boardItemRef.pendingSymbol:""}
         }
         if (r.op==="ring") {
+            if (!ringHostRef) return error("当前工作区未连接轮盘")
             if (action==="close") ringHostRef.cancel()
             else if (action==="open") {
                 if (!["main","library","object"].includes(r.name)) return error("轮盘无效")
                 if (r.subject!==undefined && !["常用","物理","数学","化学"].includes(r.subject)) return error("学科无效")
                 ringHostRef.cancel()
-                ringHostRef.togglePinned(r.name,Qt.point(width/2,height/2))
+                ringHostRef.togglePinned(r.name,Qt.point(viewportWidth/2,viewportHeight/2))
                 if (r.subject) ringHostRef.pickSubject(r.subject)
             } else if (action==="wheel" && ringHostRef.opened && Number.isFinite(r.delta)) ringHostRef.wheel(r.delta)
             else if (action==="curve" && ringHostRef.opened && ringHostRef.curveEntryIndex>=0 && Number.isInteger(r.index) &&
@@ -200,14 +209,14 @@ QtObject {
     function resetView(fit, explicitFit = false) {
         zoomPercent = 100
         centerOrigin()
-        if (!fit || workRef.width <= 0 || workRef.height <= 0) return
+        if (!fit || viewportWidth <= 0 || viewportHeight <= 0) return
         const bounds = editor.contentBounds()
         if (bounds.width <= 0 || bounds.height <= 0) return
         // Keep startup and board switching at natural size for small drawings.
         const marginX = explicitFit ? 88 : 20
         const marginY = explicitFit ? (hasSelection ? 182 : 124) : 20
-        const scale = Math.min(explicitFit ? 16 : 1, (workRef.width-2*marginX)/bounds.width,
-                               (workRef.height-2*marginY)/bounds.height)
+        const scale = Math.min(explicitFit ? 16 : 1, (viewportWidth-2*marginX)/bounds.width,
+                               (viewportHeight-2*marginY)/bounds.height)
         zoomPercent = Math.max(1, scale*100)
         panX = -(bounds.x+bounds.width/2)*zoomPercent/100
         panY = -(bounds.y+bounds.height/2)*zoomPercent/100

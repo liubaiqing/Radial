@@ -177,6 +177,7 @@ int main(int argc, char *argv[])
         return 1;
 
     auto *workspaceWindow = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    cliServer.setWorkspace(workspaceWindow->property("commandWorkspace").value<QObject*>());
     cliServer.setWindow(workspaceWindow);
     if (qEnvironmentVariableIsSet("TRACE_FRAME_TIMES")) {
         auto timer = std::make_shared<QElapsedTimer>();

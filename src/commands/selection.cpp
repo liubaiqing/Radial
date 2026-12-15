@@ -1,8 +1,29 @@
+#include <QScopedValueRollback>
+#include <utility>
 #include "qmlapi/backend.h"
 #include <QJsonArray>
 #include <QLineF>
 
 namespace trace {
+void Backend::selectCanvasTarget(const QString &id,bool toggle)
+{
+    const auto *target=std::as_const(m_document).find(id);
+    if (!target) return;
+    if (toggle) m_document.toggleSelection(id);
+    else if (target->selected && m_document.separateCutFrames()) m_document.setSelection({id});
+    else if (target->selected) return;
+    else m_document.selectLayers({m_document.outerGroup(id)});
+    QScopedValueRollback<bool> selection(m_selectionOnly,true);
+    emit changed();
+}
+
+void Backend::selectCanvasItems(const QVector<QString> &ids)
+{
+    m_document.setSelection(ids);
+    QScopedValueRollback<bool> selection(m_selectionOnly,true);
+    emit changed();
+}
+
 QVariantMap Backend::selectionCommand(const QVariantMap &request)
 {
     const auto invalid=[](QString error){ return QVariantMap{{"ok",false},{"error",error}}; };

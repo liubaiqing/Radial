@@ -13,6 +13,7 @@
 
 namespace trace {
 
+struct SelectionDrag;
 class Backend : public QObject
 {
     Q_OBJECT
@@ -60,7 +61,6 @@ public:
     }
     Q_SIGNAL void pathsResolved();
 
-    Document &document() { return m_document; }
     const Document &document() const { return m_document; }
 
     Q_INVOKABLE QVariantMap command(const QVariantMap &request);
@@ -149,7 +149,12 @@ public:
     QString hint() const { return m_hint; }
 
     void setHint(const QString &hint);
-    void touch() { emit changed(); }
+    void commitDrag(const QVector<Item> &originals);
+    void previewDrag(const SelectionDrag &,QPointF,bool,bool);
+    bool dragPreviewActive() const { return m_dragPreview; }
+    void selectCanvasTarget(const QString &id,bool toggle=false);
+    void selectCanvasItems(const QVector<QString> &ids);
+    bool selectionChangeOnly() const { return m_selectionOnly; }
 
 signals:
     void changed();
@@ -181,6 +186,8 @@ private:
     bool m_adjustmentChanged=false;
 
     QJsonObject projectJson(bool includeActive = true) const;
+    bool m_selectionOnly=false;
+    bool m_dragPreview=false;
     std::optional<Document> m_previewBase;
     Document m_document;
     // The active slot is backed by m_document. Inactive slots retain their

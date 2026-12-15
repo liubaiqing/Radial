@@ -15,6 +15,8 @@ qt_add_executable(trace WIN32
     src/core/document.cpp
     src/rendering/artwork.cpp
     src/tools/drawing.cpp
+    src/tools/selectiondrag.cpp
+    src/services/export.cpp
     src/core/documentlayers.cpp
     src/qmlapi/backend.cpp
     src/qmlapi/boarditem.cpp
@@ -46,6 +48,7 @@ qt_add_qml_module(trace
         tests/WorkspaceTests.js
         qml/SettingsSchema.qml
         qml/WorkspaceController.qml
+        qml/WorkspaceSettings.qml
         qml/TraceDialog.qml
         qml/PreferencesDialog.qml
         qml/NumberField.qml

@@ -4,7 +4,7 @@ ARCH-1.0 · Draft 2 · Trace 0.3.0 基线 fd0f9d8。本文定义目标与验收�
 
 ## 当前程序架构图
 
-核对日期为 2026-12-15，代码基准为 `2d14c9b`。图中实线表示调用或数据访问，虚线表示状态通知。下节描述目标约束。本图只列已接入的模块。
+核对日期为 2026-12-15，代码基准为 `cfb3b06` 后本次提交。图中实线表示调用或数据访问，虚线表示状态通知。下节描述目标约束。本图只列已接入的模块。
 
 ```mermaid
 flowchart TB
@@ -12,13 +12,13 @@ flowchart TB
     ai["AI / trace.cmd"] -->|本地命名管道| cli["CliServer · 占用与版本检查"]
     subgraph desktop["Qt Quick 工作区"]
         ui --> wc["WorkspaceController.qml"]
-        wc --> prefs["QtCore.Settings · 偏好与快捷键"]
+        wc --> prefs["WorkspaceSettings · 偏好与快捷键"]
         wc --> ring["轮盘宿主与视图"]
         ui --> board["BoardItem · 指针、工具、辅助绘制"]
         wc --> board
     end
     cli -->|模拟输入| ui
-    cli -->|经窗口 commandWorkspace| wc
+    cli -->|启动时注入控制器| wc
     cli -->|分段调度| batch["EditBatch · 隔离的 Backend 副本"]
     subgraph shared["同一桌面进程内的正式工程"]
         backend["Backend · 工程、画板、版本、编辑预览"]
@@ -31,11 +31,14 @@ flowchart TB
     ui -->|editor| backend
     cli -->|普通编辑请求| backend
     batch -->|复核后一次提交| backend
-    board -->|直接访问活动文档| doc
+    board -->|只读访问| doc
+    board -->|选区与拖动请求| backend
+    backend --> drag["SelectionDrag · 平移和变换"]
+    drag -->|应用几何| doc
     backend -.->|changed 等信号| board
     backend -.->|属性通知| ui
     backend --> files["工程文件与自动草稿"]
-    backend --> exportSvc["Backend 导出路径"]
+    backend --> exportSvc["writeArtwork · 只读导出服务"]
     board -->|屏幕作品| renderer["ArtworkRenderer · 作品绘制"]
     exportSvc -->|导出作品| renderer
     classDef core fill:#EEE9FF,stroke:#7656C9,color:#292043
@@ -46,7 +49,7 @@ flowchart TB
 
 **紫色区域**标出共享工程的管理者及其内部实现。入口 [main.cpp](../src/main.cpp) 将同一个 Backend 以 `editor` 注入 QML，并传给 CliServer。领域命令仍是 Backend 的成员函数。批量请求仅在 [EditBatch](../src/interaction/batch.h) 的临时副本上逐条执行，失败不替换正式文档。
 
-**琥珀色节点**标出仍与界面绑定的职责。[CliServer](../src/cli/server.cpp) 通过主窗口调用 [WorkspaceController](../qml/WorkspaceController.qml)，后者引用画布、轮盘和偏好对象。[BoardItem](../src/qmlapi/boarditem.cpp) 可直接修改活动文档，并叠加选框、控制柄和参考线。导出复用 [ArtworkRenderer](../src/rendering/artwork.cpp) 的作品绘制路径，不经过画布辅助绘制。
+**琥珀色节点**标出仍与界面绑定的职责。[CliServer](../src/cli/server.cpp) 通过启动时注入的对象直接调用 [WorkspaceController](../qml/WorkspaceController.qml)，后者可独立运行视图、偏好、快捷键和普通工具选择，轮盘和绘制会话操作需要对应适配对象。[BoardItem](../src/qmlapi/boarditem.cpp) 只读访问活动文档，通过 Backend 请求修改，并叠加选框、控制柄和参考线。导出复用 [ArtworkRenderer](../src/rendering/artwork.cpp) 的作品绘制路径，不经过画布辅助绘制。
 
 ### 架构图维护
 
@@ -93,14 +96,18 @@ R0 基线 → R1 命令 → R2 工作区、设置及身份 → R3 编辑隔离�
 |R7|ea291ad|品牌常量、绘制构造函数、独立测试源码|
 |R8|本文所在提交|候选构建、桌面和管道回归、性能对照、文档同步|
 
-### 尚未通过的架构条件
+### 后续重构与边界
 
-- Backend 仍持有工程和可写文档，领域命令仍有 Backend 成员实现。注册表只覆盖部分元数据，尚未完成每项命令的独立可用性、参数和资源定义。
-- 工作区 QtObject 仍引用画布和轮盘，CLI 部分工作区操作需要窗口。设置验证已部分共享，QtCore.Settings 仍承担偏好存储。完整无界面测试和移除任一控件后的覆盖尚未完成。
-- BoardItem 仍处理选择、切割、拖动和辅助绘制。编辑期间以预览前快照保护持久化数据，内部可写文档仍可见预览。尚未实现所有工具统一的独立控制器和只读文档访问。
-- 保留原品牌与文件格式。本轮未上线主题选择、指针、动态胶囊和新名称。后续以消除上述依赖、验证所有入口及性能为验收前提。
+- Backend 对外仅提供只读 Document。画布选择与变换走显式接口，[SelectionDrag](../src/tools/selectiondrag.cpp) 独立计算几何，[writeArtwork](../src/services/export.cpp) 在预览时使用已提交快照。
+- CLI 不再逐请求查找窗口属性。独立 QQmlEngine 测试无需创建 Main、BoardItem 或窗口。桌面仍负责启动接线，模拟输入和截图需要实际窗口。轮盘与路径结束依赖相应交互对象。当前没有单独的无窗口 CLI 进程。
+- Backend 仍持有工程和部分领域命令，BoardItem 仍管理输入和辅助显示。全量命令元数据、全部工具独立控制器仍属目标。
+- 抓取期间忽略额外的 hoverMove，更改测试以按下后的图像为基准，分别验证预览、悬停干扰、松手与最终控制向量。此处消除了可构造的干扰，早期组合断言缺乏现场数据，无法唯一归因。
 
-### 性能记录
+### 千图形拖动专项复测
+
+[十轮交替记录](validation/drag-after.jsonl) 使用下文同一脚本加 `--medium --no-frames`，每轮交换先后顺序，每版 50 个拖动请求。Trace 为 R8 发行程序，Trace-ArchTest 为本次构建 1C9FBC43DE3B6D7DC42CE35F580E4661BBFD52C5C89C285B690214EAAA89C432。拖动中位数/P95 从 4.847/17.379 降至 3.877/15.418 ms。曲线完成中位数/P95 从 9.502/15.406 变为 9.331/17.983 ms，尾延迟仍有波动。前两轮优化分别只做边界缓存、再加历史复用，拖动 P95 分别为 26.692 和 19.805 ms。最后增加命中粗筛并跳过移动及外框缩放无用的吸附锚点构建。
+
+### R8 历史性能记录
 
 2026-12-15，Windows 同机 Qt 6.8.3 MinGW，缩放 100%。同一 release 目录，按旧版 Trace、候选 Trace-ArchTest 顺序交替三次。设置 TRACE_TEST_EXE 为对应文件，运行 `python -X utf8 tests/architecture_perf.py build/side-程序名.jsonl`。[原始记录](validation/architecture-1.0.jsonl) 的 revision 是测试脚本所在版本，app 区分二进制。旧版 SHA256 为 8CF5A71316F03ACE19E4B6E05DD7BCF5A73B72D096392A209EF5F09C2AF9ABE5，候选为 832D69F0855AC1028A0D02426417E68BCF383C5C028F524CFDC1D56C58D1E82E。
 
@@ -117,6 +124,6 @@ R0 基线 → R1 命令 → R2 工作区、设置及身份 → R3 编辑隔离�
 
 千图形首轮拖动中位数差距较大。反转顺序，使用同一脚本追加 `--medium --no-frames`，各跑五轮，[复测数据](validation/medium.jsonl) 中旧版与候选拖动分别为 8.285/16.564 和 6.778/22.240 ms，曲线完成分别为 8.736/12.584 和 9.264/14.014 ms。中位数差距未稳定重现，但拖动与曲线的尾延迟仍需排查。复测后段与增量构建时间接近，未隔离系统负载。尚不能判定性能全面达标。下一步用相同帧采样构建、固定负载和更长序列分别测量事件等待与绘制时间。
 
-### 发行目录回归
+### R8 历史发行目录回归
 
 候选桌面 376 项通过。清除测试脚本末尾多余空行后重新构建，最终 Trace.exe SHA256 为 E4FBE3E67F370C8A093C9621BF6AFE543A7B836B7E6992D291C95B5A02406FA3。设置 TRACE_TEST_EXE=release/Trace.exe，运行 python -X utf8 tests/ui_test.py 和 python -X utf8 tests/live_cli.py。桌面首轮曲线逐点控制与终点预览组合断言失败，随后原样连续两轮均 376/376。原因未定位，保留间歇失败记录。CLI 通过，含撤销与重做、双连接冲突、跨板恢复、四种格式、8 份示例和草稿。尚未对所有旧版本用户偏好或独立安装环境进行兼容性验证。

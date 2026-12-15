@@ -35,8 +35,8 @@ public:
     QVector<Item *> selectedItems();
     QRectF selectionBounds() const;
     QRectF contentBounds() const;
-    Item *hitTest(const QPointF &point, double tolerance = 6.0);
-    QVector<QString> hitTestAll(const QPointF &point, double tolerance = 6.0);
+    const Item *hitTest(const QPointF &point, double tolerance = 6.0) const;
+    QVector<QString> hitTestAll(const QPointF &point, double tolerance = 6.0) const;
     QString nextId();
     int indexOf(const QString &id) const;
     void moveToTop(const QVector<QString> &ids);
@@ -81,6 +81,7 @@ public:
     // ---- 历史：栈里存的是「变更后」的完整状态 ----
     QJsonObject state() const;
     void load(const QJsonObject &state);
+    void pushDragState(const QVector<Item> &originals);
     void pushState();          // 每次改动完成后调用
     bool undo();
     bool redo();
@@ -104,6 +105,8 @@ private:
     QStringList selectedLayers(const QStringList &ids) const;
     void restackLayers(const QStringList &ids,const QString &mode);
     void syncLayerOrder();
+    QJsonObject withSelectionState(QJsonObject) const;
+    void appendSnapshot(const QJsonObject &);
     void writeLayers(QJsonObject &object) const;
     void readLayers(const QJsonObject &object);
     void refreshLayerSelection();

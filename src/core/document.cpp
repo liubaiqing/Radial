@@ -65,13 +65,13 @@ QRectF Document::selectionBounds() const
     return box;
 }
 
-Item *Document::hitTest(const QPointF &point, double tolerance)
+const Item *Document::hitTest(const QPointF &point, double tolerance) const
 {
     const QVector<QString> hits = hitTestAll(point, tolerance);
     return hits.isEmpty() ? nullptr : find(hits.first());
 }
 
-QVector<QString> Document::hitTestAll(const QPointF &point, double tolerance)
+QVector<QString> Document::hitTestAll(const QPointF &point, double tolerance) const
 {
     QVector<QString> hits;
     for (int i = items.size() - 1; i >= 0; --i) {
@@ -94,6 +94,9 @@ QVector<QString> Document::hitTestAll(const QPointF &point, double tolerance)
             stroker.setWidth(qMax(8.0, item.width + tolerance * 2));
         }
         const auto path=item.scenePath();
+        // Conservative broad phase before building the full stroke outline.
+        const auto pad=stroker.width()*2;
+        if (!path.controlPointRect().adjusted(-pad,-pad,pad,pad).contains(point)) continue;
         if (stroker.createStroke(path).contains(point) || path.contains(point))
             hits.append(item.id);
     }
@@ -383,7 +386,11 @@ void Document::resetHistory()
 
 QJsonObject Document::state() const
 {
-    auto snapshot = toJson(false);
+    return withSelectionState(toJson(false));
+}
+
+QJsonObject Document::withSelectionState(QJsonObject snapshot) const
+{
     snapshot["selection"] = selectionJson();
     if (separateCutFrames()) snapshot["cutSelection"]=true;
     if (!m_layerSelection.isEmpty()) {
@@ -411,7 +418,31 @@ void Document::load(const QJsonObject &state)
 void Document::pushState()
 {
     if (m_staging) return;
-    const QJsonObject current = state();
+    appendSnapshot(state());
+}
+
+// A pointer transform changes geometry only. Reuse committed JSON for untouched
+// items, checking identity and order before reusing the previous array.
+void Document::pushDragState(const QVector<Item> &originals)
+{
+    if (m_staging) return;
+    if (m_cursor<0 || m_cursor>=m_history.size()) return pushState();
+    QJsonArray array=m_history.at(m_cursor).value("items").toArray();
+    if (array.size()!=items.size()) return pushState();
+    QSet<QString> changed;
+    for (const auto &item:originals) changed.insert(item.id);
+    for (qsizetype i=0;i<items.size();++i) {
+        const auto &item=items.at(i);
+        if (array.at(i).toObject().value("id").toString()!=item.id) return pushState();
+        if (changed.contains(item.id)) array[i]=item.toJson(false);
+    }
+    QJsonObject snapshot{{"items",array}};
+    writeLayers(snapshot);
+    appendSnapshot(withSelectionState(snapshot));
+}
+
+void Document::appendSnapshot(const QJsonObject &current)
+{
     if (m_cursor >= 0 && m_cursor < m_history.size()) {
         // 只有选择变化时不产生新步骤，只刷新当前状态里的选择集
         auto previous = m_history.at(m_cursor);

@@ -43,6 +43,8 @@ QPointF BoardItem::snap(QPointF point, Qt::KeyboardModifiers modifiers)
                 if ((m_tool=="select" && item.selected) || !doc.isVisible(item)) continue;
                 const auto box=bounds(item);
                 m_targets.append(box);
+                // Translation and box resize use axis projections only.
+                if (moving || resize) continue;
                 m_anchors.append(item.geometryCenter());
                 const auto map=item.localToScene();
                 for (const auto &p : item.nodes) m_anchors.append(map.map(p));

@@ -1,3 +1,7 @@
+#include "tools/selectiondrag.h"
+#include <QQmlEngine>
+#include <QQmlComponent>
+#include <QQmlContext>
 #include "rendering/artwork.h"
 #include <QTemporaryDir>
 #include <QLocalSocket>
@@ -66,6 +70,51 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         QCoreApplication::sendEvent(root,&e);
     };
     auto check = [&](QString name,bool ok) { results.append(QVariantMap{{"name",name},{"ok",ok},{"detail",QString()}}); };
+    {
+        // A separate engine with no Main, BoardItem or window attached.
+        QQmlEngine isolated;
+        trace::Backend model;
+        trace::RKeyFilter keys;
+        isolated.rootContext()->setContextProperty("editor",&model);
+        isolated.rootContext()->setContextProperty("rkey",&keys);
+        QQmlComponent settings(&isolated);
+        settings.loadFromModule("Trace","WorkspaceSettings");
+        QScopedPointer<QObject> prefs(settings.create());
+        QQmlComponent component(&isolated);
+        component.loadFromModule("Trace","WorkspaceController");
+        QScopedPointer<QObject> workspace(component.createWithInitialProperties(
+            {{"prefsRef",QVariant::fromValue(prefs.data())},{"viewportWidth",800},{"viewportHeight",600}}));
+        auto dispatch=[&](const QVariantMap &input) {
+            QVariant result;
+            if (workspace) QMetaObject::invokeMethod(workspace.data(),"dispatch",Q_RETURN_ARG(QVariant,result),
+                                                     Q_ARG(QVariant,QVariant(input)));
+            return result.toMap();
+        };
+        const auto view=dispatch({{"op","view"},{"action","set"},{"zoom",125},{"panX",33}});
+        const auto origin=view.value("origin").toList();
+        check("独立工作区无窗口平移缩放",view.value("ok").toBool() && origin.size()==2 &&
+              origin.first().toDouble()==433 && view.value("zoom").toDouble()==125);
+        check("独立工作区无窗口选择工具和读取偏好",
+              dispatch({{"op","tool"},{"action","set"},{"name","cubic"}}).value("name")=="cubic" &&
+              dispatch({{"op","settings"}}).value("ok").toBool() &&
+              dispatch({{"op","shortcuts"}}).value("ok").toBool());
+    }
+    {
+        trace::Document document;
+        trace::Item first, second;
+        first.id="first"; second.id="second";
+        document.add(first); document.add(second);
+        document.setSelection({"first"});
+        document.resetHistory();
+        const auto before=document.state();
+        const QVector<trace::Item> originals{document.items.first()};
+        const trace::SelectionDrag drag{originals,{}, {},-1,0,0,false};
+        drag.apply(document,{33,22},false,false);
+        const auto after=document.state();
+        document.pushDragState(originals);
+        check("独立拖动历史与完整快照一致",before!=after && document.undo() &&
+              document.state()==before && document.redo() && document.state()==after);
+    }
     check("指向上方并松 R 使用选择",root->property("currentTool").toString()=="select");
     key(Qt::Key_1,Qt::ControlModifier);
     key(Qt::Key_Equal,Qt::ControlModifier);
@@ -397,13 +446,11 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         const auto symbol=backend.command({{"op","add"},{"type",name}});
         check("常用元件可编辑："+name,backend.selectPart(symbol.value("id").toString()));
     }
-    auto shape=backend.command({{"op","add"},{"type","path"},{"points",QVariantList{
+    auto shape=backend.command({{"op","add"},{"type","curve"},{"form","cubic"},{"points",QVariantList{
         QVariantList{0,0},QVariantList{30,10},QVariantList{70,0}}}});
     const auto curveId=shape.value("id").toString();
-    auto *joined=backend.document().find(curveId);
-    if (joined && joined->ensureEdges() && joined->edges.size()==2) {
-        joined->edges[0].curved=true;joined->edges[0].c1={6,14};joined->edges[0].c2={17,15};
-        joined->edges[1].curved=true;joined->edges[1].c1={49,5};joined->edges[1].c2={62,-5};
+    const auto *joined=backend.document().find(curveId);
+    if (joined && joined->edges.size()==2) {
         backend.selectPart(curveId);
         backend.pickPart(-1,joined->edges.at(0).to);
         check("共享曲线节点可设为对称",backend.editPart({{"nodeMode","symmetric"}}));
@@ -1068,15 +1115,19 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         root->setProperty("currentTool","curve");
         drag(Qt::LeftButton,start,start);
         drag(Qt::LeftButton,intermediate,intermediate);
-        const auto curveBefore=renderBoard();
         mouse(QEvent::MouseButtonPress,intermediate);
+        const auto curveBefore=renderBoard();
         mouse(QEvent::MouseMove,end);
-        const bool curvePreviewChanged=curveBefore!=renderBoard() && backend.itemCount()==0;
+        const auto curveDuring=renderBoard();
+        check("曲线拖动实时预览终点",curveBefore!=curveDuring && backend.itemCount()==0);
+        QHoverEvent incidental(QEvent::HoverMove,QPointF(282,308),QPointF(282,308),QPointF(282,308));
+        QCoreApplication::sendEvent(viewport,&incidental);
+        check("抓取期间悬停事件不能改变曲线预览",curveDuring==renderBoard());
         mouse(QEvent::MouseButtonRelease,end);
-        const bool curveStillDrawing=backend.itemCount()==0;
+        check("曲线松手保留逐点控制",backend.itemCount()==0 && viewport->pending().size()==3);
         key(Qt::Key_Return,Qt::NoModifier);
         const auto expectedControl=viewport->toScene(QPointF(282,308))-viewport->toScene(QPointF(215,265));
-        check("曲线保留逐点控制并实时预览终点",curvePreviewChanged && curveStillDrawing && backend.itemCount()==1 &&
+        check("曲线提交保留控制向量",backend.itemCount()==1 && !backend.document().items.first().edges.isEmpty() &&
               backend.document().items.first().edges.first().c1==expectedControl);
 
         const auto fourth = viewport->mapToScene(QPointF(395,270));
@@ -1434,8 +1485,9 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         auto ellipse=placeShape(QStringLiteral("标准圆形"));
         ellipse.shape.clear();
         ellipse.h=58;
-        backend.document().items[0]=ellipse;
-        backend.touch();
+        backend.command({{"op","new"}});
+        ellipse.id.clear();
+        backend.addDrawnItem(ellipse);
         const auto handles=ellipse.geometryHandles();
         if (handles.size()==2) {
             const auto axis=toWindow(handles.first());

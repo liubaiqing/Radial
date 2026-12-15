@@ -95,7 +95,6 @@ protected:
 private:
     QPointF snap(QPointF point, Qt::KeyboardModifiers modifiers = Qt::NoModifier);
     void paintGuides(QPainter *painter) const;
-    void moveSelection();
     bool m_guides=true, m_points=true, m_grid=false, m_pixels=false;
     int m_tolerance=6, m_gridStep=8;
     bool m_targetsReady=false;
@@ -107,7 +106,6 @@ private:
     QPointF m_guidePosition;
     double unitsPerPixel() const;
     double cutGap() const { return qMin(6.0*unitsPerPixel(), 8.0); }
-    void selectObjectOrGroup(const QString &id);
     void beginPointDrag(const Item &item, QPointF pivot, QPointF click);
     void commitPendingPath();
     void updatePointDrag(QPointF scenePoint, bool shift);
@@ -121,7 +119,7 @@ private:
     std::optional<Item> pathItem(const QPolygonF &points) const;
     std::optional<Item> dragItem(QPointF end) const;
     bool pickTransformHandle(QPointF point);
-    void updateTransform(Qt::KeyboardModifiers modifiers);
+    void applySelectionDrag(Qt::KeyboardModifiers modifiers);
 
     // Keep geometry bounds across camera changes. The view transform does not
     // change them and should never walk the geometry to rebuild them.

@@ -1,3 +1,4 @@
+#include "tools/selectiondrag.h"
 #include "rendering/artwork.h"
 #include "qmlapi/boarditem.h"
 
@@ -36,7 +37,15 @@ void BoardItem::setBackend(Backend *backend)
         });
         connect(m_backend,&Backend::changed,this,[this] {
             if (!dragging()) m_targetsReady=false;
-            m_renderBounds.clear();
+            if (m_backend->selectionChangeOnly()) { update(); return; }
+            if (m_backend->dragPreviewActive() && !m_renderBounds.isEmpty()) {
+                const auto &doc=m_backend->document();
+                if (doc.items.size()!=m_renderBounds.size()) m_renderBounds.clear();
+                else for (const auto &original:m_original) {
+                    if (const auto *item=doc.find(original.id))
+                        m_renderBounds[item-doc.items.constData()]=item->sceneBounds().adjusted(-2,-2,2,2);
+                }
+            } else m_renderBounds.clear();
             update();
         });
         connect(m_backend,&Backend::partPreviewChanged,this,[this] {
@@ -214,14 +223,6 @@ void BoardItem::setSnapEnabled(bool enabled)
     emit snapEnabledChanged();
 }
 
-void BoardItem::moveSelection()
-{
-    const QPointF delta=m_cursor-m_press;
-    auto &doc=m_backend->document();
-    for (const auto &original : std::as_const(m_original))
-        if (auto *item=doc.find(original.id)) item->pos=original.pos+delta;
-}
-
 namespace {
 constexpr double handleReach=8;
 QRectF selectionFrame(const Document &document,const Item *item,double unit)
@@ -263,7 +264,7 @@ bool BoardItem::pickTransformHandle(QPointF point)
             }
         }
         if (picked.isEmpty()) return false;
-        document.setSelection({picked});
+        m_backend->selectCanvasItems({picked});
         const auto *piece=document.find(picked);
         m_box=piece->fragmentDimensions();
         m_transformCenter=piece->geometryCenter();
@@ -306,90 +307,11 @@ bool BoardItem::pickTransformHandle(QPointF point)
     return m_geometryHandle>=0 || m_rx || m_ry;
 }
 
-void BoardItem::updateTransform(Qt::KeyboardModifiers modifiers)
+void BoardItem::applySelectionDrag(Qt::KeyboardModifiers modifiers)
 {
-    const QPointF delta=m_cursor-m_press;
-    QTransform transform;
-    QRectF resizedBox;
-    double constrainedScale=1;
-    if (m_geometryHandle>=0) {
-        const auto &item=m_original.first();
-        const auto vector=item.geometryHandles().at(m_geometryHandle)-m_transformCenter;
-        const auto target=vector+delta;
-        transform.translate(m_transformCenter.x(),m_transformCenter.y());
-        if (item.kind==Kind::Ellipse && item.geometryHandles().size()==2) {
-            const auto local=item.localToScene().inverted();
-            const auto from=local.map(m_transformCenter+vector)-local.map(m_transformCenter);
-            const auto to=local.map(m_transformCenter+target)-local.map(m_transformCenter);
-            const bool horizontal=m_geometryHandle==0;
-            const double factor=qBound(.01,horizontal ? to.x()/from.x() : to.y()/from.y(),100.);
-            const auto axes=item.localToScene();
-            const QTransform basis(axes.m11(),axes.m12(),axes.m21(),axes.m22(),0,0);
-            transform=basis.inverted()*QTransform::fromScale(horizontal?factor:1,horizontal?1:factor)*basis*transform;
-        } else {
-            const double length=std::hypot(vector.x(),vector.y());
-            const double factor=qBound(.01,std::hypot(target.x(),target.y())/length,100.);
-            if (!item.isCircle() && !target.isNull())
-                transform.rotateRadians(std::atan2(target.y(),target.x())-std::atan2(vector.y(),vector.x()));
-            transform.scale(factor,factor);
-        }
-        transform=QTransform::fromTranslate(-m_transformCenter.x(),-m_transformCenter.y())*transform;
-    } else {
-        const bool centered=modifiers.testFlag(Qt::ControlModifier);
-        const bool shift=modifiers.testFlag(Qt::ShiftModifier);
-        const auto anchor=centered ? m_transformCenter : shift ? m_box.topLeft()
-                         : m_box.center()-QPointF(m_rx*m_box.width()/2,m_ry*m_box.height()/2);
-        const auto handle=m_box.center()+QPointF(m_rx*m_box.width()/2,m_ry*m_box.height()/2);
-        auto factor=[](double direction,double length,double delta,double fromPivot) {
-            if (!direction) return 1.;
-            return qBound(.01,1+direction*delta/qMax(1.,qAbs(fromPivot)>1e-6?qAbs(fromPivot):length),100.);
-        };
-        double sx=factor(m_rx,m_box.width(),delta.x(),centered?handle.x()-anchor.x():m_box.width());
-        double sy=factor(m_ry,m_box.height(),delta.y(),centered?handle.y()-anchor.y():m_box.height());
-        const bool uniform=m_locked || shift ||
-                           (m_original.size()==1 && m_original.first().preservesProportions());
-        if (uniform) {
-            // Measure pointer motion along the handle's scaling direction.
-            QPointF axis(m_rx ? handle.x()-anchor.x() : 0,
-                         m_ry ? handle.y()-anchor.y() : 0);
-            if (QPointF::dotProduct(axis,axis)<1e-12)
-                axis=QPointF(m_rx*qMax(1.,m_box.width()),m_ry*qMax(1.,m_box.height()));
-            const double change=QPointF::dotProduct(delta,axis)/QPointF::dotProduct(axis,axis);
-            sx=sy=qBound(.01,1+change,100.);
-        }
-        transform.translate(anchor.x(),anchor.y());
-        transform.scale(sx,sy);
-        transform.translate(-anchor.x(),-anchor.y());
-        if (m_original.size()>1 && sx!=sy) {
-            resizedBox=transform.mapRect(m_box);
-            constrainedScale=qMin(sx,sy);
-        }
-    }
-    for (const auto &original:m_original) {
-        if (auto *item=m_backend->document().find(original.id)) {
-            *item=original;
-            if (resizedBox.isEmpty() || !original.preservesProportions()) {
-                item->transformInScene(transform);
-                continue;
-            }
-            const auto bounds=original.selectionBounds();
-            // Keep the same alignment within the space available around the fitted shape.
-            auto fitOffset=[](double offset,double space,double newSpace) {
-                return space>1e-7 ? offset/space*newSpace : newSpace/2;
-            };
-            const QPointF offset(
-                fitOffset(bounds.left()-m_box.left(),m_box.width()-bounds.width(),
-                          resizedBox.width()-constrainedScale*bounds.width()),
-                fitOffset(bounds.top()-m_box.top(),m_box.height()-bounds.height(),
-                          resizedBox.height()-constrainedScale*bounds.height()));
-            const auto target=resizedBox.topLeft()+offset;
-            QTransform fitted;
-            fitted.translate(target.x(),target.y());
-            fitted.scale(constrainedScale,constrainedScale);
-            fitted.translate(-bounds.left(),-bounds.top());
-            item->transformInScene(fitted);
-        }
-    }
+    const SelectionDrag drag{m_original,m_box,m_transformCenter,m_geometryHandle,m_rx,m_ry,m_locked};
+    m_backend->previewDrag(drag,m_cursor-m_press,modifiers.testFlag(Qt::ControlModifier),
+                           modifiers.testFlag(Qt::ShiftModifier));
 }
 
 double BoardItem::unitsPerPixel() const
@@ -754,20 +676,6 @@ void BoardItem::paint(QPainter *painter)
         paintGuides(painter);
 }
 
-void BoardItem::selectObjectOrGroup(const QString &id)
-{
-    Document &document = m_backend->document();
-    const Item *target = document.find(id);
-    if (target && target->selected && document.separateCutFrames()) {
-        document.setSelection({id});
-        return;
-    }
-    if (!target || target->selected)
-        return;
-
-    document.selectLayers({document.outerGroup(id)});
-}
-
 void BoardItem::mousePressEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::RightButton && m_backend) {
@@ -788,7 +696,7 @@ void BoardItem::mousePressEvent(QMouseEvent *event)
     m_cursor = m_press;
     m_moved = false;
 
-    Document &document = m_backend->document();
+    const Document &document = m_backend->document();
 
     m_rx=m_ry=0;
     m_geometryHandle=-1;
@@ -902,24 +810,18 @@ void BoardItem::mousePressEvent(QMouseEvent *event)
             emit draggingChanged();
         } else
         if (event->modifiers() & Qt::ShiftModifier) {
-            if (!document.selection.contains(hits.value(0))) {
-                if (!hits.isEmpty())
-                    document.toggleSelection(hits.value(0));
-            } else {
-                document.toggleSelection(hits.value(0));
-            }
+            if (!hits.isEmpty()) m_backend->selectCanvasTarget(hits.first(),true);
         } else if (!hits.isEmpty()) {
-            selectObjectOrGroup(hits.first());
+            m_backend->selectCanvasTarget(hits.first());
             m_dragging = true;
             emit draggingChanged();
         } else {
-            document.clearSelection();
+            m_backend->selectCanvasItems({});
             m_marquee = m_dragging = true;
             emit draggingChanged();
         }
         for (const auto &item : document.items)
             if (item.selected) m_original.append(item);
-        m_backend->touch();
         event->accept();
         return;
     }
@@ -963,21 +865,9 @@ void BoardItem::mouseMoveEvent(QMouseEvent *event)
         m_moved = true;
 
     if (m_tool == QLatin1String("select") && m_moved) {
-        Document &document = m_backend->document();
         if (m_marquee) { update(); return; }
-        const bool transforming=m_rx || m_ry || m_geometryHandle>=0;
-        if (transforming && !m_dragSnapshotTaken)
-            document.pushState();
-        if (!m_dragSnapshotTaken) m_backend->beginPreview();
+        applySelectionDrag(event->modifiers());
         m_dragSnapshotTaken = true;
-        if (transforming) {
-            updateTransform(event->modifiers());
-            m_backend->touch();
-            update();
-            return;
-        }
-        moveSelection();
-        m_backend->touch();
     }
     update();
     event->accept();
@@ -997,13 +887,12 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
                 return;
             }
             if (dragging()) return;
-            Document &document = m_backend->document();
+            const Document &document = m_backend->document();
             if (const Item *target = document.hitTest(toScene(point), 4 * unitsPerPixel())) {
                 if (!target->selected) {
                     const QString id = target->id;
-                    selectObjectOrGroup(id);
+                    m_backend->selectCanvasTarget(id);
                     m_backend->clearPartSelection();
-                    m_backend->touch();
                 }
                 emit geometryPressed();
                 emit objectMenuRequested(point);
@@ -1023,31 +912,26 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
         return;
     }
     const QPointF end = snap(toScene(event->position()),event->modifiers());
-    if (m_dragging && m_moved && m_tool=="select" && !m_marquee && !m_rx && !m_ry && m_geometryHandle<0) {
+    if (m_dragSnapshotTaken && m_tool=="select" && !m_marquee) {
         m_cursor=end;
-        moveSelection();
-    }
-    if (m_dragging && m_moved && m_tool=="select" && (m_rx || m_ry || m_geometryHandle>=0)) {
-        m_cursor=end;
-        updateTransform(event->modifiers());
+        applySelectionDrag(event->modifiers());
     }
     if (m_marquee && m_moved) {
         QVector<QString> ids;
         const QRectF area = QRectF(m_press,end).normalized();
         for (const auto &item : m_backend->document().items)
             if (area.intersects(item.selectionBounds())) ids.append(item.id);
-        m_backend->document().setSelection(ids);
-        m_backend->touch();
+        m_backend->selectCanvasItems(ids);
     }
     m_marquee = false;
-    m_original.clear();
+    const auto originals=std::move(m_original);
     m_guideLabels.clear();
     update();
     const bool wasDragging = m_dragging;
     m_dragging = false;
     emit draggingChanged();
     if (m_dragSnapshotTaken && m_backend) {
-        m_backend->finishPreview(true);
+        m_backend->commitDrag(originals);
         m_dragSnapshotTaken = false;
     }
 
@@ -1115,6 +999,7 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
 
 void BoardItem::hoverMoveEvent(QHoverEvent *event)
 {
+    if (m_dragging) return; // A synthetic hover must not overwrite the grabbed pointer.
     m_pointerOnBoard = true;
     if (m_tool=="place" || !m_pending.isEmpty()) {
         m_cursor = snap(toScene(event->position()));

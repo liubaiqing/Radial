@@ -2,6 +2,7 @@
 
 #include <QLocalServer>
 #include <QObject>
+#include <QPointer>
 #include <memory>
 #include <QUuid>
 #include <QSet>
@@ -19,6 +20,7 @@ class CliServer : public QObject
     Q_OBJECT
 public:
     explicit CliServer(Backend *backend, QObject *parent = nullptr);
+    void setWorkspace(QObject *controller) { m_workspace=controller; }
     void setWindow(QQuickWindow *window);
     bool listen(const QString &name);
     QString errorString() const { return m_server.errorString(); }
@@ -38,6 +40,7 @@ private:
     void handle(QLocalSocket *socket);
 
     QVariantMap dispatch(QVariantMap request);
+    QPointer<QObject> m_workspace;
     QQuickWindow *m_window=nullptr;
     Backend *m_backend;
     QLocalServer m_server;
