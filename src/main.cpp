@@ -28,6 +28,7 @@
 #include <QVariant>
 
 #include "cli/server.h"
+#include "interaction/controller.h"
 #include "qmlapi/backend.h"
 #include "rkeyfilter.h"
 #include "qmlapi/boarditem.h"
@@ -155,7 +156,8 @@ int main(int argc, char *argv[])
     }
 
     const QString pipeName = qEnvironmentVariable("SCISKETCH_PIPE", QStringLiteral("Trace.Editor"));
-    trace::CliServer cliServer(&backend);
+    trace::InteractionController interaction(&backend);
+    trace::CliServer cliServer(&backend,interaction);
     if (cliServer.listen(pipeName))
         qInfo("命令行管道就绪：%s", qPrintable(pipeName));
     else
@@ -177,8 +179,7 @@ int main(int argc, char *argv[])
         return 1;
 
     auto *workspaceWindow = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    cliServer.setWorkspace(workspaceWindow->property("commandWorkspace").value<QObject*>());
-    cliServer.setWindow(workspaceWindow);
+    interaction.attach(workspaceWindow,workspaceWindow->property("commandWorkspace").value<QObject*>());
     if (qEnvironmentVariableIsSet("TRACE_FRAME_TIMES")) {
         auto timer = std::make_shared<QElapsedTimer>();
         QObject::connect(workspaceWindow,&QQuickWindow::beforeSynchronizing,workspaceWindow,

@@ -27,6 +27,7 @@ qt_add_executable(trace WIN32
     src/commands/geometry.cpp
     src/commands/selection.cpp
     src/cli/server.cpp
+    src/interaction/controller.cpp
     src/rkeyfilter.cpp
     src/services/formula.cpp)
 

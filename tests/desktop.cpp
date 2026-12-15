@@ -1891,11 +1891,19 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
     key(Qt::Key_Escape,Qt::NoModifier);
     rpc({{"op","tool"},{"name","cubic"},{"action","set"}});
     auto first=rpc({{"op","ui"},{"action","click"},{"x",500},{"y",380}});
+    check("CLI 创建的路径归属可查询",first["interactionOwner"]=="cli" && !first["busy"].toBool());
     drag(Qt::LeftButton,{580,390},{580,390});
     auto takeover=rpc({{"op","tool"},{"action","cancel"}});
     check("T04 用户接管保留原有锚点",first["ok"].toBool() && takeover["code"]=="USER_BUSY" &&
           backend.activePath().anchors.size()==2);
     backend.addBoard();
+    const auto idle=rpc({{"op","info"}});
+    const auto resumed=rpc({{"op","board.activate"},{"index",0}});
+    const auto deniedCancel=rpc({{"op","tool"},{"action","cancel"}});
+    check("切回用户接管的路径仍拒绝外部取消",idle["interactionOwner"]=="none" &&
+          resumed["ok"].toBool() && deniedCancel["interactionOwner"]=="user" &&
+          deniedCancel["code"]=="USER_BUSY" && backend.activePath().anchors.size()==2);
+    backend.switchBoard(1);
     root->setProperty("currentTool","pen");
     drag(Qt::LeftButton,{500,370},{500,370});
     QCloseEvent closing;

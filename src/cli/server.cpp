@@ -1,6 +1,6 @@
 #include "cli/server.h"
 #include "interaction/batch.h"
-#include <QScopedValueRollback>
+#include "interaction/controller.h"
 #include <QGuiApplication>
 
 #include <QDebug>
@@ -18,8 +18,9 @@
 
 namespace trace {
 
-CliServer::CliServer(Backend *backend, QObject *parent)
+CliServer::CliServer(Backend *backend, InteractionController &interaction, QObject *parent)
     : QObject(parent)
+    , m_interaction(interaction)
     , m_backend(backend)
 {
     m_server.setSocketOptions(QLocalServer::UserAccessOption);
@@ -39,57 +40,10 @@ bool CliServer::listen(const QString &name)
     return m_server.listen(name);
 }
 
-void CliServer::setWindow(QQuickWindow *window)
-{
-    m_window=window;
-    QCoreApplication::instance()->installEventFilter(this);
-    connect(m_backend,&Backend::boardsChanged,this,[this] {
-        QSet<QUuid> keep;
-        for (int i=0;i<m_backend->boardCount();++i)
-            if (m_backend->pendingOnBoard(i)) keep.insert(m_backend->boardKey(i));
-        m_userPaths.intersect(keep);
-    });
-    connect(window,&QObject::destroyed,this,[this]{ m_window=nullptr; });
-}
-
-bool CliServer::eventFilter(QObject *watched,QEvent *event)
-{
-    if (!m_external && (watched==m_window || watched==QCoreApplication::instance())) {
-        switch (event->type()) {
-        case QEvent::MouseButtonPress:
-        case QEvent::MouseButtonDblClick:
-        case QEvent::TouchBegin:
-        case QEvent::TabletPress:
-        case QEvent::InputMethod:
-        case QEvent::KeyPress:
-        case QEvent::Wheel:
-            m_aiEditing=false;
-            if (m_window && m_backend->pendingOnBoard(m_backend->activeBoard()))
-                m_userPaths.insert(m_backend->document().boardId);
-            ++m_inputEpoch;
-            break;
-        default: break;
-        }
-    }
-    return false;
-}
-
-bool CliServer::interacting() const
-{
-    return m_backend->previewing() || (m_workspace && m_workspace->property("editingActive").toBool());
-}
-
-bool CliServer::busy() const
-{
-    const bool userPath=m_backend->pendingOnBoard(m_backend->activeBoard()) &&
-                        m_userPaths.contains(m_backend->document().boardId);
-    return QGuiApplication::modalWindow() || userPath || (!m_aiEditing && interacting());
-}
-
 QVariantMap CliServer::check(QVariantMap &request) const
 {
-    if (!m_workspace) return {{"ok",false},{"error","工作区还未就绪"}};
-    if (!commands::readOnly(request) && busy())
+    if (!m_interaction.workspace()) return {{"ok",false},{"error","工作区还未就绪"}};
+    if (!commands::readOnly(request) && m_interaction.busy())
         return {{"ok",false},{"code","USER_BUSY"},{"error","用户正在编辑，请重新读取状态"}};
     const auto op=request.value("op").toString();
     const auto action=request.value("action").toString();
@@ -115,11 +69,12 @@ QVariantMap CliServer::dispatch(QVariantMap request)
     auto fail=[](QString message) { return QVariantMap{{"ok",false},{"error",message}}; };
     const auto op=request["op"].toString();
     const auto action=request.value("action").toString();
-    if (!m_window && (op=="ui" || op=="snapshot")) return fail("工作区还未就绪");
+    auto *window=qobject_cast<QQuickWindow*>(m_interaction.window());
+    if (!window && (op=="ui" || op=="snapshot")) return fail("工作区还未就绪");
     if (op=="snapshot") {
         const auto path=request["path"].toString();
         if (QFileInfo(path).suffix().toLower()!="png") return fail("截图需要 PNG 路径");
-        const auto frame=m_window->grabWindow();
+        const auto frame=window->grabWindow();
         if (frame.isNull() || !frame.save(path,"PNG")) return fail("截图保存失败");
         return {{"ok",true},{"path",path},{"pixelRatio",frame.devicePixelRatio()},
                 {"width",frame.width()},{"height",frame.height()}};
@@ -136,11 +91,11 @@ QVariantMap CliServer::dispatch(QVariantMap request)
                 }
                 for (auto *child:item->childItems()) self(self,child);
             };
-            walk(walk,m_window->contentItem());
-            return {{"ok",true},{"controls",controls},{"width",m_window->width()},{"height",m_window->height()}};
+            walk(walk,window->contentItem());
+            return {{"ok",true},{"controls",controls},{"width",window->width()},{"height",window->height()}};
         }
         if (action=="text") {
-            auto *focus=m_window->activeFocusItem();
+            auto *focus=window->activeFocusItem();
             if (!focus || !focus->property("cursorPosition").isValid() || focus->property("readOnly").toBool() ||
                 request["text"].typeId()!=QMetaType::QString) return fail("需要聚焦可编辑文本框");
             QInputMethodEvent text;
@@ -153,7 +108,7 @@ QVariantMap CliServer::dispatch(QVariantMap request)
             if (seq.count()!=1 || seq[0].key()==Qt::Key_unknown) return fail("需要一个有效快捷键");
             for (const auto type:{QEvent::KeyPress,QEvent::KeyRelease}) {
                 QKeyEvent event(type,seq[0].key(),seq[0].keyboardModifiers());
-                QCoreApplication::sendEvent(m_window,&event);
+                QCoreApplication::sendEvent(window,&event);
             }
             return {{"ok",true}};
         }
@@ -170,13 +125,13 @@ QVariantMap CliServer::dispatch(QVariantMap request)
             const auto v=request[name].toDouble(&ok);
             return ok && v>=0 && v<limit ? v : -1.;
         };
-        const QPointF a(coordinate("x",m_window->width()),coordinate("y",m_window->height()));
-        const QPointF b=action=="drag" ? QPointF(coordinate("x2",m_window->width()),coordinate("y2",m_window->height())) : a;
+        const QPointF a(coordinate("x",window->width()),coordinate("y",window->height()));
+        const QPointF b=action=="drag" ? QPointF(coordinate("x2",window->width()),coordinate("y2",window->height())) : a;
         if (a.x()<0 || a.y()<0 || b.x()<0 || b.y()<0) return fail("需要窗口内的逻辑像素坐标");
         auto send=[&](QEvent::Type type,QPointF p) {
-            QMouseEvent event(type,p,p,m_window->mapToGlobal(p.toPoint()),type==QEvent::MouseMove?Qt::NoButton:button,
+            QMouseEvent event(type,p,p,window->mapToGlobal(p.toPoint()),type==QEvent::MouseMove?Qt::NoButton:button,
                               type==QEvent::MouseButtonRelease || action=="hover"?Qt::NoButton:button,mods);
-            QCoreApplication::sendEvent(m_window,&event);
+            QCoreApplication::sendEvent(window,&event);
         };
         if (action=="hover") send(QEvent::MouseMove,a);
         else {
@@ -199,7 +154,7 @@ QVariantMap CliServer::dispatch(QVariantMap request)
             request["modifiers"]=int(seq[0].keyboardModifiers());
         }
         QVariant result;
-        auto *workspace=m_workspace.data();
+        auto *workspace=m_interaction.workspace();
         if (!workspace || !QMetaObject::invokeMethod(workspace,"dispatch",Q_RETURN_ARG(QVariant,result),
                                       Q_ARG(QVariant,QVariant(request))) || !result.toMap().contains("ok"))
             return fail("工作区操作失败");
@@ -211,8 +166,9 @@ QVariantMap CliServer::dispatch(QVariantMap request)
 void CliServer::reply(QLocalSocket *socket,QVariantMap result)
 {
     result.insert(m_backend->identity());
-    result["busy"]=busy();
-    result["previewActive"]=interacting();
+    result["busy"]=m_interaction.busy();
+    result["interactionOwner"]=m_interaction.owner();
+    result["previewActive"]=m_interaction.active();
     socket->write(QJsonDocument(QJsonObject::fromVariantMap(result)).toJson(QJsonDocument::Compact)+'\n');
     socket->flush();
     socket->setProperty("processing",false);
@@ -222,8 +178,8 @@ void CliServer::reply(QLocalSocket *socket,QVariantMap result)
 void CliServer::advance(QLocalSocket *socket,std::shared_ptr<EditBatch> batch)
 {
     if (socket->state()!=QLocalSocket::ConnectedState) return;
-    if (busy()) return reply(socket,{{"ok",false},{"code","USER_BUSY"},{"error","用户正在编辑"}});
-    if (socket->property("inputEpoch").toULongLong()!=m_inputEpoch || !batch->current(*m_backend))
+    if (m_interaction.busy()) return reply(socket,{{"ok",false},{"code","USER_BUSY"},{"error","用户正在编辑"}});
+    if (socket->property("inputEpoch").toULongLong()!=m_interaction.inputEpoch() || !batch->current(*m_backend))
         return reply(socket,{{"ok",false},{"code","STATE_CONFLICT"},{"error","工作区已改变"}});
     if (batch->step()) {
         if (socket->state()==QLocalSocket::ConnectedState) reply(socket,batch->commit(*m_backend));
@@ -253,16 +209,10 @@ void CliServer::handle(QLocalSocket *socket)
     if (!rejection.isEmpty()) return reply(socket,rejection);
     if (request.value("op")=="batch") {
         if (m_backend->previewing()) return reply(socket,{{"ok",false},{"code","USER_BUSY"},{"error","编辑未结束"}});
-        socket->setProperty("inputEpoch",m_inputEpoch);
+        socket->setProperty("inputEpoch",m_interaction.inputEpoch());
         return advance(socket,std::make_shared<EditBatch>(*m_backend,request.value("commands").toList()));
     }
-    if (!m_backend->pendingOnBoard(m_backend->activeBoard()))
-        m_userPaths.remove(m_backend->document().boardId);
-    const bool before=interacting();
-    QScopedValueRollback<bool> external(m_external,true);
-    auto result=dispatch(request);
-    if (!interacting()) m_aiEditing=false;
-    else if (!before && result.value("ok").toBool() && !commands::readOnly(request)) m_aiEditing=true;
+    auto result=m_interaction.runExternal(!commands::readOnly(request),[&]{ return dispatch(request); });
     reply(socket,result);
 }
 

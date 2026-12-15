@@ -2,9 +2,15 @@
 
 ARCH-1.0 · Draft 2 · Trace 0.3.0 基线 fd0f9d8。本文定义目标与验收，实施状态见文末。架构验收先于主题、指针、动态参数、全局提示及品牌迁移。
 
+## 已确认的桌面协作原则
+
+**功能独立、交互共享、界面可替换、用户优先。** 桌面与 CLI 在一个进程内使用同一活动工程、历史和绘制会话。画布负责呈现真实预览并接收用户接管。绘图命令和几何算法应能独立验证，界面自动化、轮盘及正在进行的手势可以使用桌面交互对象。完整软件脱离窗口运行不作为本阶段验收条件。
+
+[InteractionController](../src/interaction/controller.cpp) 统一判断真实输入、CLI 输入、预览归属和批处理冲突。控制器只保存操作归属和输入序号，路径与控制柄仍由画板会话保存。用户接手后，切换画板不会把该路径的控制权交还给 CLI。检查时须覆盖用户接管、跨板恢复、只读查询和解除占用。
+
 ## 当前程序架构图
 
-核对日期为 2026-12-15，代码基准为 `cfb3b06` 后本次提交。图中实线表示调用或数据访问，虚线表示状态通知。下节描述目标约束。本图只列已接入的模块。
+核对日期为 2026-12-15，代码基准为 `1ffa645` 后本次提交。图中实线表示调用或数据访问，虚线表示状态通知。下节描述目标约束。本图只列已接入的模块。
 
 ```mermaid
 flowchart TB
@@ -18,7 +24,10 @@ flowchart TB
         wc --> board
     end
     cli -->|模拟输入| ui
-    cli -->|启动时注入控制器| wc
+    ui -.->|真实输入| control["InteractionController · 接管与占用"]
+    cli -->|访问检查与操作来源| control
+    control -->|读取编辑状态| wc
+    cli -->|工作区命令| wc
     cli -->|分段调度| batch["EditBatch · 隔离的 Backend 副本"]
     subgraph shared["同一桌面进程内的正式工程"]
         backend["Backend · 工程、画板、版本、编辑预览"]
@@ -28,6 +37,7 @@ flowchart TB
         cmd --> doc
         backend -->|持有活动文档| doc
     end
+    backend -.->|画板与路径变更| control
     ui -->|editor| backend
     cli -->|普通编辑请求| backend
     batch -->|复核后一次提交| backend
@@ -100,7 +110,7 @@ R0 基线 → R1 命令 → R2 工作区、设置及身份 → R3 编辑隔离�
 
 - Backend 对外仅提供只读 Document。画布选择与变换走显式接口，[SelectionDrag](../src/tools/selectiondrag.cpp) 独立计算几何，[writeArtwork](../src/services/export.cpp) 在预览时使用已提交快照。
 - CLI 不再逐请求查找窗口属性。独立 QQmlEngine 测试无需创建 Main、BoardItem 或窗口。桌面仍负责启动接线，模拟输入和截图需要实际窗口。轮盘与路径结束依赖相应交互对象。当前没有单独的无窗口 CLI 进程。
-- Backend 仍持有工程和部分领域命令，BoardItem 仍管理输入和辅助显示。全量命令元数据、全部工具独立控制器仍属目标。
+- Backend 仍持有工程和部分领域命令，BoardItem 仍管理输入和辅助显示。全量命令元数据、工具业务逻辑独立验证仍属目标，保留共享画布交互。
 - 抓取期间忽略额外的 hoverMove，更改测试以按下后的图像为基准，分别验证预览、悬停干扰、松手与最终控制向量。此处消除了可构造的干扰，早期组合断言缺乏现场数据，无法唯一归因。
 
 ### 千图形拖动专项复测

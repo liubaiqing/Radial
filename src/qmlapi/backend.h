@@ -55,9 +55,11 @@ public:
         return i>=0 && i<boardCount() && m_sessions.contains(boardKey(i));
     }
     PathSession activePath() const { return m_sessions.value(m_document.boardId); }
+    Q_SIGNAL void pathRecorded(QUuid id,bool pending);
     void recordPath(PathSession path) {
         if (path.anchors.isEmpty()) m_sessions.remove(m_document.boardId);
         else m_sessions.insert(m_document.boardId,std::move(path));
+        emit pathRecorded(m_document.boardId,m_sessions.contains(m_document.boardId));
     }
     Q_SIGNAL void pathsResolved();
 
