@@ -46,6 +46,19 @@ Window {
     function shortcutLabel(id) { return workspace.shortcutLabel(id) }
     property bool spaceDown: false
     WorkspaceSettings { id: prefs }
+    readonly property string effectiveTheme: Theme.effectiveTheme
+    Binding { target: Theme; property: "preference"; value: prefs.theme }
+    palette.window: Theme.surface
+    palette.windowText: Theme.ink
+    palette.button: Theme.sector
+    palette.buttonText: Theme.ink
+    palette.text: Theme.ink
+    palette.base: Theme.surface
+    palette.highlight: Theme.accent
+    palette.highlightedText: Theme.onAccent
+    palette.placeholderText: Theme.inkMuted
+    palette.toolTipBase: Theme.inkToolbar
+    palette.toolTipText: Theme.surface
     function runShortcut(id) {
         switch (id) {
         case "zoomIn": zoomBy(1.25); break;

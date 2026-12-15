@@ -42,14 +42,16 @@ Card {
         HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: sample.picked() }
         Canvas {
+                readonly property color sampleInk: Theme.ink
+                onSampleInkChanged: requestPaint()
             id: paint
             anchors.fill: parent
             onPaint: {
                 const c=getContext("2d")
                 c.reset()
                 c.translate(width/2,height/2)
-                c.strokeStyle=Theme.artInk
-                c.fillStyle=Theme.artInk
+                c.strokeStyle=sampleInk
+                c.fillStyle=sampleInk
                 c.lineWidth=2
                 if (sample.kind==="size") {
                     c.fillRect(-sample.sw/2,-sample.sh/2,sample.sw,sample.sh)

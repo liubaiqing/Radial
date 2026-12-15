@@ -42,7 +42,7 @@ target_link_libraries(trace PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2
     Qt6::Svg Qt6::Network Qt6::PrintSupport Qt6::Concurrent)
 
-set_source_files_properties(qml/SettingsSchema.qml qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/ThemeCatalog.qml qml/SettingsSchema.qml qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 set_source_files_properties(tests/WorkspaceTests.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE QT_RESOURCE_ALIAS "qml/WorkspaceTests.js")
 qt_add_qml_module(trace
@@ -61,6 +61,8 @@ qt_add_qml_module(trace
         qml/PreferenceSwitch.qml
         qml/Main.qml
         qml/Theme.qml
+        qml/ThemeCatalog.qml
+        qml/AppearancePanel.qml
         qml/Icon.qml
         qml/IconData.js
         qml/Card.qml

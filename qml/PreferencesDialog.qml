@@ -14,7 +14,7 @@ TraceDialog {
     property QtObject shortcutSource
     property string editingShortcut: ""
     property string shortcutError: ""
-    readonly property var categories: ["画布与导航", "R 键手势", "导出", "快捷键", "参考线与吸附"]
+    readonly property var categories: ["画布与导航", "R 键手势", "导出", "快捷键", "参考线与吸附", "外观"]
     onCategoryChanged: { editingShortcut = ""; shortcutError = "" }
     onClosed: { editingShortcut = ""; shortcutError = "" }
 
@@ -400,6 +400,7 @@ TraceDialog {
                 }
                 Item { Layout.fillHeight: true }
             }
+            AppearancePanel { settings: dialog.settings }
         }
     }
 

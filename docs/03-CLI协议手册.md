@@ -154,3 +154,11 @@ Invoke-TraceRequest @{ op="export"; scope="selection"; transparent=$true; path=$
 ```
 
 `tests/pipe_client.py` 提供 Python 调用示例，`tests/live_cli.py` 提供运行中的端到端验证。
+
+## 外观设置
+
+```json
+{"op":"settings","action":"set","fields":{"theme":"dusk"}}
+```
+
+用 `{"op":"settings"}` 查询。返回的 `values.theme` 是持久化偏好，顶层 `effectiveTheme` 是只读的当前配色。默认 `system` 跟随系统明暗。固定值可用 iris、dusk、lagoon、peony、paper、aurora、ember、cobalt、ink。未知值与写入只读字段均会被拒绝。

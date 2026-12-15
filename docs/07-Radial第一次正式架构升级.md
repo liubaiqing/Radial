@@ -10,7 +10,7 @@ ARCH-1.0 · Draft 2 · Trace 0.3.0 基线 fd0f9d8。本文定义目标与验收�
 
 ## 当前程序架构图
 
-核对日期为 2026-12-15，代码基准为 `a00062d` 加 R9 同次提交。图中实线表示调用或数据访问，虚线表示状态通知。下节描述目标约束。本图只列已接入的模块。
+核对日期为 2026-12-15，代码基准为 `d81f775` 加本次九套主题提交。图中实线表示调用或数据访问，虚线表示状态通知。下节描述目标约束。本图只列已接入的模块。
 
 ```mermaid
 flowchart TB
@@ -21,7 +21,12 @@ flowchart TB
         wc --> prefs["WorkspaceSettings · 偏好与快捷键"]
         prefs --> schema["SettingsSchema · 默认值、范围、枚举"]
         wc --> schema
+        ui --> appearance["AppearancePanel · 外观"] --> prefs
+        schema --> catalog["ThemeCatalog · 九套配色与系统明暗"]
+        wc --> catalog
         ui --> palette["Theme · 语义颜色"]
+        palette --> catalog
+        prefs -.->|用户偏好| palette
         palette -.->|辅助色| board
         wc --> ring["轮盘宿主与视图"]
         ui --> board["BoardItem · 指针、工具、辅助绘制"]
@@ -116,7 +121,8 @@ R0 基线 → R1 命令 → R2 工作区、设置及身份 → R3 编辑隔离�
 |R7|ea291ad|品牌常量、绘制构造函数、独立测试源码|
 |R8|2d14c9b|候选构建、桌面和管道回归、性能对照、文档同步|
 |后续|1ffa645、a00062d|只读文档、独立导出、交互接管与性能优化|
-|R9|本文所在提交|注册表、工程状态、工具、设置和主题边界、独立审查与复测|
+|R9|d81f775|注册表、工程状态、工具、设置和主题边界、独立审查与复测|
+|九套主题|本文所在提交|外观卡片、系统明暗联动、白色画布及导出一致性回归|
 
 ### R9 架构完整性收尾
 

@@ -1,7 +1,14 @@
+import QtQml
 import QtCore
 
 Settings {
+    location: typeof isolatedSettingsUrl==="undefined" ? "" : isolatedSettingsUrl
     objectName: "tracePreferences"
+    property string theme: SettingsSchema.defaults.theme
+    onThemeChanged: editor.workspaceChanged()
+    Component.onCompleted: {
+        if (!SettingsSchema.valid("theme",theme)) theme=SettingsSchema.defaults.theme
+    }
     property bool snap: SettingsSchema.defaults.snap
     property bool guides: SettingsSchema.defaults.guides
     property bool snapPoints: SettingsSchema.defaults.snapPoints

@@ -1,3 +1,4 @@
+#include <QStyleHints>
 #include "tools/selectiondrag.h"
 #include <QQmlEngine>
 #include <QQmlComponent>
@@ -322,6 +323,25 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         drag(Qt::LeftButton,center,center);
     }
     check("点击导出分类显示文件名设置",namingChoice && namingChoice->isVisible());
+    {
+        auto *prefs=root->findChild<QObject *>("tracePreferences");
+        const auto previous=prefs->property("theme");
+        prefs->setProperty("theme","system");
+        auto *hints=QGuiApplication::styleHints();
+        hints->setColorScheme(Qt::ColorScheme::Dark);
+        QCoreApplication::processEvents();
+        check("深色系统默认暮紫",root->property("effectiveTheme")=="dusk");
+        hints->setColorScheme(Qt::ColorScheme::Light);
+        QCoreApplication::processEvents();
+        check("浅色系统默认鸢尾",root->property("effectiveTheme")=="iris");
+        hints->unsetColorScheme();
+        check("外观分类打开",clickItem("settingsCategory5"));
+        for (const auto &id:QStringList{"iris","dusk","lagoon","aurora","ember","peony","cobalt","paper","ink"}) {
+            check("外观色卡 "+id,clickItem("theme-"+id) && prefs->property("theme").toString()==id && root->property("effectiveTheme").toString()==id);
+        }
+        check("恢复跟随系统",clickItem("theme-system") && prefs->property("theme")=="system");
+        prefs->setProperty("theme",previous);
+    }
     check("快捷键分类可打开",clickItem("settingsCategory3"));
     auto *shortcutPrefs=root->findChild<QObject *>("tracePreferences");
     const QVariant priorShortcuts=shortcutPrefs ? shortcutPrefs->property("shortcutOverrides") : QVariant();

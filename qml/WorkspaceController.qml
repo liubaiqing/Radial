@@ -141,7 +141,7 @@ QtObject {
             for (const k of keys) values[k]=k==="exportFolder"?prefsRef[k].toString():prefsRef[k]
             const defaults={}
             for (const k of keys) defaults[k]=SettingsSchema.defaults[k]
-            return {ok:true,values:values,defaults:defaults,ranges:SettingsSchema.ranges,choices:SettingsSchema.choices}
+            return {ok:true,effectiveTheme:ThemeCatalog.effective(prefsRef.theme,ThemeCatalog.systemDark),values:values,defaults:defaults,ranges:SettingsSchema.ranges,choices:SettingsSchema.choices}
         }
         if (r.op==="shortcuts") {
             if (action==="reset") prefsRef.shortcutOverrides="{}"

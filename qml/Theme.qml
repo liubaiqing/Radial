@@ -3,7 +3,10 @@ import QtQuick
 
 QtObject {
     property var overrides: ({})
-    function resolve(role, fallback) { return overrides[role] ?? fallback }
+    property string preference: "system"
+    readonly property string effectiveTheme: ThemeCatalog.effective(preference,ThemeCatalog.systemDark)
+    readonly property var colors: ThemeCatalog.roles(effectiveTheme)
+    function resolve(role, fallback) { return overrides[role] ?? colors[role] ?? fallback }
     readonly property color originGuide: resolve("originGuide","#9989AB")
     readonly property color selectionOutline: resolve("selectionOutline","#6441D6")
     readonly property color selectionActive: resolve("selectionActive","#B8A4EF")
@@ -68,7 +71,7 @@ QtObject {
 
     // ---- 面 ----
     readonly property color surface: resolve("surface","#FFFFFF")
-    readonly property color board: resolve("board","#FFFFFF")
+    readonly property color board: "#FFFFFF"
 
     // ---- 文字 ----
     readonly property color ink: resolve("ink","#2A2246")
@@ -109,8 +112,8 @@ QtObject {
     readonly property real ringDigitRadius: 73
 
     // ---- 图稿 ----
-    readonly property color artInk: resolve("artInk","#233454")
-    readonly property color artFill: resolve("artFill","#DDF4FA")
+    readonly property color artInk: "#233454"
+    readonly property color artFill: "#DDF4FA"
     readonly property var spectrum: ["#8250CE", "#2696E3", "#23BE8A", "#F4CC22", "#FF8F25", "#F24454"]
 
     // ---- 阴影 ----

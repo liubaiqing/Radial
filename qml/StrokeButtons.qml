@@ -26,6 +26,8 @@ Rectangle {
                 C.ToolTip.text: modelData
                 C.ToolTip.delay: 450
                 Canvas {
+                readonly property color sampleInk: Theme.ink
+                onSampleInkChanged: requestPaint()
                     anchors.centerIn: parent
                     width: 30; height: 16
                     onPaint: {
@@ -33,8 +35,8 @@ Rectangle {
                         ctx.reset()
                         ctx.translate(width/2,height/2)
                         if (index===0)ctx.scale(-1,1)
-                        ctx.strokeStyle=Theme.ink
-                        ctx.fillStyle=Theme.ink
+                        ctx.strokeStyle=sampleInk
+                        ctx.fillStyle=sampleInk
                         ctx.lineWidth=2.3
                         ctx.lineCap="round"
                         ctx.beginPath();ctx.moveTo(-10,0);ctx.lineTo(9,0);ctx.stroke()

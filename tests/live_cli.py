@@ -35,7 +35,7 @@ def main():
         exe = ROOT / "release/Trace.exe"
     with tempfile.TemporaryDirectory() as temp:
         base = Path(temp)
-        env = dict(os.environ, SCISKETCH_DATA_DIR=temp, SCISKETCH_PIPE=PIPE)
+        env = dict(os.environ, SCISKETCH_DATA_DIR=temp, SCISKETCH_PIPE=PIPE, TRACE_SETTINGS_FILE=str(base/"preferences.ini"))
         env.pop("TRACE_LOG", None)
         # 直接用 build/ninja 里的可执行文件时，需要 Qt 的运行时目录
         qt_bin = ROOT / "build/qt-sdk/6.8.3/mingw_64/bin"

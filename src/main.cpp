@@ -169,6 +169,10 @@ int main(int argc, char *argv[])
     app.installEventFilter(&rkey);
 
     QQmlApplicationEngine engine;
+    // Only isolated automation opts into a separate preferences file.
+    const auto preferencesFile=qEnvironmentVariable("TRACE_SETTINGS_FILE");
+    engine.rootContext()->setContextProperty("isolatedSettingsUrl",
+        preferencesFile.isEmpty()?QUrl{}:QUrl::fromLocalFile(preferencesFile));
     engine.rootContext()->setContextProperty("brand",trace::brand::resources());
     engine.rootContext()->setContextProperty(QStringLiteral("editor"), &backend);
     engine.rootContext()->setContextProperty(QStringLiteral("rkey"), &rkey);
