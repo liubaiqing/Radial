@@ -127,7 +127,7 @@ void paintStroke(QPainter *painter,const Item &item,const QPainterPath &path,con
     const QString pattern=style.value("pattern").toString();
     const QString cap=style.value("cap").toString();
     QPen pen(color,width,Qt::SolidLine,cap=="round"?Qt::RoundCap:cap=="square"?Qt::SquareCap:Qt::FlatCap);
-    if (item.kind==Kind::Rect) pen.setJoinStyle(cap=="round" ? Qt::RoundJoin : Qt::MiterJoin);
+    pen.setJoinStyle(cap=="round" ? Qt::RoundJoin : Qt::MiterJoin);
     const QMap<QString,QList<qreal>> rhythms{
         {"dash",{6,4}},{"dense",{3,2}},{"loose",{6,9}},{"dot",{0.15,3}},
         {"dashdot",{7,3,1,3}},{"dashdotdot",{7,3,1,3,1,3}}};
@@ -236,30 +236,6 @@ void ArtworkRenderer::paintItem(QPainter *painter, const Item &item)
 
 
 
-    // A uniform rectangle needs a single closed stroke, including after
-    // style edits materialize its four edges. Keep per-edge markers separate.
-    if (item.kind==Kind::Rect && item.edges.size()<=4) {
-        auto style=item.lineStyle;
-        bool uniform=true;
-        if (!item.edges.isEmpty()) {
-            const auto &first=item.edges.first().style;
-            for (const auto &edge:item.edges)
-                if (edge.style!=first) uniform=false;
-            for (auto it=first.begin();it!=first.end();++it) style[it.key()]=it.value();
-        }
-        const auto marker=[&](const QString &key) {
-            const auto name=style.value(key).toString();
-            return !name.isEmpty() && name!="none";
-        };
-        if (uniform && !marker("start") && !marker("end")) {
-            const auto outline=map.map(item.localPath());
-            if (item.isFilled()) painter->fillPath(outline,item.fill);
-            paintStroke(painter,item,outline,style);
-            paintCutBorders(painter,item,map);
-            painter->restore();
-            return;
-        }
-    }
     if (!item.edges.isEmpty()) {
         if (item.kind == Kind::Symbol) {
             int part=-1,previous=-1;
@@ -280,24 +256,44 @@ void ArtworkRenderer::paintItem(QPainter *painter, const Item &item)
             }
             if (partFill.isValid())painter->fillPath(map.map(fillPath),partFill);
         } else if (item.isFilled()) painter->fillPath(map.map(item.localPath()),item.fill);
-        for (const auto &edge : item.edges) {
+        // Join consecutive edges only within a single contour and style.
+        // Explicit markers belong to each edge and must keep their endpoints.
+        for (qsizetype i=0;i<item.edges.size();) {
+            const auto &first=item.edges.at(i);
             auto style=item.lineStyle;
-            for (auto it=edge.style.begin();it!=edge.style.end();++it) style[it.key()]=it.value();
-            paintStroke(painter,item,map.map(item.edgePath(edge)),style);
+            for (auto it=first.style.begin();it!=first.style.end();++it) style[it.key()]=it.value();
+            const auto marker=[&](const QString &key) {
+                const auto name=style.value(key).toString();
+                return !name.isEmpty() && name!="none";
+            };
+            const bool join=!marker("start") && !marker("end");
+            auto path=item.edgePath(first);
+            int last=first.to;
+            ++i;
+            while (join && last!=first.from && i<item.edges.size()) {
+                const auto &next=item.edges.at(i);
+                if (next.from!=last || next.style!=first.style) break;
+                path.connectPath(item.edgePath(next));
+                last=next.to;
+                ++i;
+            }
+            if (join && last==first.from) path.closeSubpath();
+            paintStroke(painter,item,map.map(path),style);
         }
         paintCutBorders(painter,item,map);
         painter->restore();
         return;
     }
-    QPen pen(item.stroke, item.width, Qt::SolidLine, Qt::FlatCap, Qt::RoundJoin);
-    painter->setPen(item.width > 0 ? pen : QPen(Qt::NoPen));
-    painter->setBrush(item.isFilled() ? QBrush(item.fill) : Qt::NoBrush);
-    const QPainterPath path = map.map(item.localPath());
-    if (item.kind==Kind::Arrow) {
+    auto path=map.map(item.localPath());
+    if (item.kind==Kind::Path && item.points.size()>2 && item.points.first()==item.points.last())
+        path.closeSubpath();
+    if (item.isFilled()) painter->fillPath(path,item.fill);
+    if (item.kind==Kind::Arrow && !item.lineStyle.contains("end")) {
         const double length=path.length();
-        painter->drawPath(shortenShaft(path,0,qMin(13.0,length*0.32)*0.85));
-    } else painter->drawPath(path);
-
+        path=shortenShaft(path,0,qMin(13.0,length*0.32)*0.85);
+    }
+    paintStroke(painter,item,path,item.lineStyle);
+    painter->setPen(Qt::NoPen);
     const QPainterPath ink = map.map(item.localInk());
     if (!ink.isEmpty()) {
         painter->setPen(Qt::NoPen);

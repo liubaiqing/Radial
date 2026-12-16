@@ -114,6 +114,29 @@ bool writeArtwork(const Document &document,const QString &title,
         bounds = document.contentBounds();
         if (!bounds.isEmpty()) bounds = bounds.adjusted(-8,-8,8,8);
     } else return false;
+    // Miter tips can extend beyond the half-width padding used for selection.
+    if (scope!="crop" && !bounds.isEmpty()) {
+        for (const auto &item:document.items) {
+            if (!document.isVisible(item) || (scope=="selection" && !item.selected) ||
+                item.kind==Kind::Text || item.kind==Kind::Formula || item.isSessionSymbol()) continue;
+            const auto stroke=item.lineStyle;
+            if (stroke.value("cap")=="round" || stroke.value("pattern")=="none") continue;
+            const double width=item.width*(stroke.value("pattern")=="double"?2.7:1.);
+            if (width<=0) continue;
+            auto outline=item.scenePath();
+            if (outline.elementCount()<3) continue;
+            if (item.kind==Kind::Path && item.edges.isEmpty() && item.points.size()>2 &&
+                item.points.first()==item.points.last()) outline.closeSubpath();
+            QPainterPathStroker pen;
+            pen.setWidth(width);
+            pen.setJoinStyle(Qt::MiterJoin);
+            pen.setCapStyle(stroke.value("cap")=="square"?Qt::SquareCap:Qt::FlatCap);
+            auto ink=pen.createStroke(outline).boundingRect();
+            if (!item.clip.isEmpty())
+                ink=ink.intersected(item.localToScene().map(QPolygonF(item.clip)).boundingRect());
+            if (!ink.isEmpty()) bounds=bounds.united(ink.adjusted(-1,-1,1,1));
+        }
+    }
     if (bounds.isEmpty() || !qIsFinite(bounds.left()) || !qIsFinite(bounds.top()) ||
         !qIsFinite(bounds.width()) || !qIsFinite(bounds.height()) ||
         bounds.width()>1000000 || bounds.height()>1000000) return false;

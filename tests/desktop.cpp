@@ -1,3 +1,4 @@
+#include "services/export.h"
 #include <cmath>
 #include <QStyleHints>
 #include "tools/selectiondrag.h"
@@ -161,6 +162,51 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
             check("圆头矩形角为圆角",corner().alpha()==0);
             sample.lineStyle["cap"]="butt";
             check("平头矩形角恢复直角无缺口",corner()==Qt::blue);
+        }
+        auto renderStroke=[](const trace::Item &item) {
+            QImage image(200,200,QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            trace::ArtworkRenderer::paintItem(&painter,item);
+            painter.end();
+            return image;
+        };
+        for (const auto &name:trace::Item::mathShapes()) {
+            auto sample=trace::Item::mathShape(name,7);
+            sample.pos={35,35};
+            sample.width=14;
+            const auto original=renderStroke(sample);
+            const bool editable=sample.ensureEdges();
+            sample.lineStyle["cap"]="butt";
+            const auto flat=renderStroke(sample);
+            sample.lineStyle["cap"]="round";
+            const auto round=renderStroke(sample);
+            sample.lineStyle["cap"]="square";
+            check("数学图形转角 "+name,editable && original==flat && flat==renderStroke(sample) &&
+                  (sample.kind==trace::Kind::Ellipse || flat!=round));
+        }
+        trace::Item poly;
+        poly.points={{20,80},{20,20},{90,20}};
+        poly.stroke=Qt::blue;
+        poly.width=20;
+        check("开放折线使用直角和平头",renderStroke(poly).pixelColor(11,11)==Qt::blue &&
+              renderStroke(poly).pixelColor(20,84).alpha()==0);
+        poly.ensureEdges();
+        poly.edges.last().style["stroke"]="#ff0000";
+        const auto split=renderStroke(poly);
+        check("分段描边独立保留",split.pixelColor(20,50)==Qt::blue && split.pixelColor(50,20)==Qt::red);
+        trace::Document triangle;
+        auto acute=trace::Item::mathShape(trace::Item::mathShapes()[4]);
+        acute.id="triangle";
+        acute.width=30;
+        triangle.items={acute};
+        triangle.setSelection({acute.id});
+        for (const QString scope:{"selection","content","crop"}) {
+            const auto output=scratch.filePath(scope+"-join.png");
+            const bool written=trace::writeArtwork(triangle,"",output,scope,96,true,{0,0,50,50});
+            const QImage image(output);
+            check("粗描边三角形导出 "+scope,written && (scope=="crop" ? image.size()==QSize(50,50)
+                  : image.height()>=136 && image.pixelColor(image.width()/2,2).alpha()>0));
         }
         shapes.items={rect};
         shapes.setSelection({"box"});
