@@ -143,6 +143,25 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         rect.kind=trace::Kind::Rect;
         rect.id="box";rect.pos={0,0};rect.w=rect.h=100;
         rect.fill=Qt::yellow;rect.stroke=Qt::blue;rect.width=3;
+        {
+            auto sample=rect;
+            sample.width=20;
+            sample.pos={20,20};
+            auto corner=[&]() {
+                QImage image(150,150,QImage::Format_ARGB32_Premultiplied);
+                image.fill(Qt::transparent);
+                QPainter painter(&image);
+                trace::ArtworkRenderer::paintItem(&painter,sample);
+                painter.end();
+                return image.pixelColor(11,11);
+            };
+            check("默认矩形角为直角",corner()==Qt::blue);
+            sample.ensureEdges();
+            sample.lineStyle["cap"]="round";
+            check("圆头矩形角为圆角",corner().alpha()==0);
+            sample.lineStyle["cap"]="butt";
+            check("平头矩形角恢复直角无缺口",corner()==Qt::blue);
+        }
         shapes.items={rect};
         shapes.setSelection({"box"});
         auto raster=[&](bool bordered) {

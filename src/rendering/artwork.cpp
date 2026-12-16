@@ -127,6 +127,7 @@ void paintStroke(QPainter *painter,const Item &item,const QPainterPath &path,con
     const QString pattern=style.value("pattern").toString();
     const QString cap=style.value("cap").toString();
     QPen pen(color,width,Qt::SolidLine,cap=="round"?Qt::RoundCap:cap=="square"?Qt::SquareCap:Qt::FlatCap);
+    if (item.kind==Kind::Rect) pen.setJoinStyle(cap=="round" ? Qt::RoundJoin : Qt::MiterJoin);
     const QMap<QString,QList<qreal>> rhythms{
         {"dash",{6,4}},{"dense",{3,2}},{"loose",{6,9}},{"dot",{0.15,3}},
         {"dashdot",{7,3,1,3}},{"dashdotdot",{7,3,1,3,1,3}}};
@@ -146,6 +147,7 @@ void paintStroke(QPainter *painter,const Item &item,const QPainterPath &path,con
     if (width>0 && pattern!="none") {
         if (pattern=="double") {
             QPainterPathStroker outer,inner;
+            outer.setJoinStyle(pen.joinStyle());inner.setJoinStyle(pen.joinStyle());
             outer.setWidth(width*2.7);inner.setWidth(width*0.75);
             outer.setCapStyle(pen.capStyle());inner.setCapStyle(pen.capStyle());
             painter->fillPath(outer.createStroke(shaft).subtracted(inner.createStroke(shaft)),color);
@@ -234,6 +236,30 @@ void ArtworkRenderer::paintItem(QPainter *painter, const Item &item)
 
 
 
+    // A uniform rectangle needs a single closed stroke, including after
+    // style edits materialize its four edges. Keep per-edge markers separate.
+    if (item.kind==Kind::Rect && item.edges.size()<=4) {
+        auto style=item.lineStyle;
+        bool uniform=true;
+        if (!item.edges.isEmpty()) {
+            const auto &first=item.edges.first().style;
+            for (const auto &edge:item.edges)
+                if (edge.style!=first) uniform=false;
+            for (auto it=first.begin();it!=first.end();++it) style[it.key()]=it.value();
+        }
+        const auto marker=[&](const QString &key) {
+            const auto name=style.value(key).toString();
+            return !name.isEmpty() && name!="none";
+        };
+        if (uniform && !marker("start") && !marker("end")) {
+            const auto outline=map.map(item.localPath());
+            if (item.isFilled()) painter->fillPath(outline,item.fill);
+            paintStroke(painter,item,outline,style);
+            paintCutBorders(painter,item,map);
+            painter->restore();
+            return;
+        }
+    }
     if (!item.edges.isEmpty()) {
         if (item.kind == Kind::Symbol) {
             int part=-1,previous=-1;
