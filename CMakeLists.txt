@@ -73,6 +73,7 @@ qt_add_qml_module(trace
         qml/IconButton.qml
         qml/DockButton.qml
         qml/DotBackground.qml
+        qml/BrandMark.qml
         qml/DocPill.qml
         qml/ViewPill.qml
         qml/WindowButtons.qml
@@ -100,7 +101,20 @@ qt_add_qml_module(trace
         qml/SearchPanel.qml)
 
 set_target_properties(trace PROPERTIES
-    OUTPUT_NAME "Trace"
+    OUTPUT_NAME "Radial"
     MACOSX_BUNDLE OFF)
 
 install(TARGETS trace RUNTIME DESTINATION .)
+
+qt_add_resources(trace branding PREFIX "/" FILES assets/branding/radial.ico)
+if(MINGW)
+    # Keep paths containing spaces out of windres's preprocessor arguments.
+    set(icon_obj "${CMAKE_CURRENT_BINARY_DIR}/radial-icon.obj")
+    add_custom_command(OUTPUT "${icon_obj}"
+        COMMAND "${CMAKE_RC_COMPILER}" --preprocessor=cpp.exe -O coff radial.rc "${icon_obj}"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/branding"
+        DEPENDS assets/branding/radial.rc assets/branding/radial.ico VERBATIM)
+    target_sources(trace PRIVATE "${icon_obj}")
+elseif(WIN32)
+    target_sources(trace PRIVATE assets/branding/radial.rc)
+endif()

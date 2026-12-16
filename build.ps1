@@ -1,4 +1,4 @@
-# 构建迹线 Trace：CMake + Ninja + windeployqt
+# 构建 Radial：CMake + Ninja + windeployqt
 param(
     [string]$QtRoot = "build/qt-sdk/6.8.3/mingw_64",
     [string]$BuildDir = "build/ninja",
@@ -22,14 +22,14 @@ try {
     if ($LASTEXITCODE) { throw "编译失败" }
 
     New-Item -ItemType Directory release -Force | Out-Null
-    Copy-Item "$BuildDir/Trace.exe" release -Force
-    & (Join-Path $QtRoot "bin/windeployqt.exe") --release --qmldir qml --no-translations "release/Trace.exe"
+    Copy-Item "$BuildDir/Radial.exe" release -Force
+    & (Join-Path $QtRoot "bin/windeployqt.exe") --release --qmldir qml --no-translations "release/Radial.exe"
     if ($LASTEXITCODE) { throw "windeployqt 失败" }
 
     foreach ($item in "assets", "examples") {
         if (Test-Path $item) { Copy-Item $item release -Recurse -Force }
     }
-    foreach ($file in "formula.cjs", "cli.cjs", "trace.cjs", "trace.cmd") {
+    foreach ($file in "formula.cjs", "cli.cjs", "trace.cjs", "trace.cmd", "radial.cmd") {
         if (Test-Path $file) { Copy-Item $file release -Force }
     }
     $node = (Get-Command node.exe -ErrorAction SilentlyContinue).Source
@@ -38,5 +38,5 @@ try {
     foreach ($dll in "libstdc++-6.dll", "libwinpthread-1.dll", "libgcc_s_seh-1.dll") {
         if (Test-Path "$MingwBin/$dll") { Copy-Item "$MingwBin/$dll" release -Force }
     }
-    Write-Host "构建完成：release/Trace.exe"
+    Write-Host "构建完成：release/Radial.exe"
 } finally { Pop-Location }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 迹线 Trace 命令行客户端：把一条命令发到运行中的窗口，回读 JSON 结果
+// Radial 命令行客户端：把一条命令发到运行中的窗口，回读 JSON 结果
 const net = require("node:net");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -13,9 +13,9 @@ function fail(message) {
 async function main() {
     const args = process.argv.slice(2);
     if (args[0] === "start") {
-        const exe = [path.join(__dirname,"Trace.exe"), path.join(__dirname,"release","Trace.exe"),
-                     path.join(__dirname,"build","ninja","Trace.exe")].find(p => fs.existsSync(p));
-        if (!exe) throw new Error("Trace.exe not found");
+        const exe = [path.join(__dirname,"Radial.exe"), path.join(__dirname,"release","Radial.exe"),
+                     path.join(__dirname,"build","ninja","Radial.exe")].find(p => fs.existsSync(p));
+        if (!exe) throw new Error("Radial.exe not found");
         const child = spawn(exe, [], { detached: true, stdio: "ignore" });
         await new Promise((resolve, reject) => {
             child.once("spawn", resolve);

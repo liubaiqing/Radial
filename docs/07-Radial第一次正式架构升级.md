@@ -10,12 +10,17 @@ ARCH-1.0 · Draft 2 · Trace 0.3.0 基线 fd0f9d8。本文定义目标与验收�
 
 ## 当前程序架构图
 
-核对日期为 2026-12-17，代码基准为 `b237d1c` 加本次普通指针覆盖修复。图中实线表示调用或数据访问，虚线表示状态通知。下节描述目标约束。本图只列已接入的模块。
+2026-12-17 · BRAND-01（基于 80f51b7）。BrandResources 提供 Radial 标题与工程过滤器。DocPill 使用跟随主题的 BrandMark，Windows 资源与 Qt 窗口共用 radial.ico。radial.cmd 和 trace.cmd 均调用 trace.cjs，继续使用 Trace.Editor。Qt 内部 Trace 应用标识和旧草稿路径保持不变。
+
+图中实线表示调用或数据访问，虚线表示状态通知。下节描述目标约束。本图只列已接入的模块。
 
 ```mermaid
 flowchart TB
+    brand["BrandResources"] --> ui
+    ui --> mark["DocPill / BrandMark"]
+    palette -.-> mark
     user["桌面用户"] --> ui["Main.qml · 面板、菜单、三环"]
-    ai["AI / trace.cmd"] -->|本地命名管道| cli["CliServer · 占用与版本检查"]
+    ai["AI / radial.cmd 或 trace.cmd"] -->|本地命名管道| cli["CliServer · 占用与版本检查"]
     subgraph desktop["Qt Quick 工作区"]
         ui --> wc["WorkspaceController.qml"]
         wc --> prefs["WorkspaceSettings · 偏好与快捷键"]

@@ -31,9 +31,9 @@ Card {
             Layout.alignment: Qt.AlignVCenter
             Layout.preferredWidth: 36
             Layout.preferredHeight: 36
-            radius: 18
+            radius: 9
             color: Theme.accent
-            Icon { anchors.centerIn: parent; width: 20; height: 20; objectName: "brandMark"; name: brand.logo; color: Theme.contrastInk; weight: 2 }
+            BrandMark { anchors.fill: parent; objectName: "brandMark"; color: Theme.contrastInk }
         }
 
         IconButton { Layout.alignment: Qt.AlignVCenter; icon: "menu"; iconSize: 19; selected: root.menuOpen; onClicked: root.menuClicked() }

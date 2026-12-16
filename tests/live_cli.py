@@ -1,4 +1,4 @@
-"""通过本地命令行协议验收迹线 Trace 的桌面构建。
+"""通过本地命令行协议验收Radial 的桌面构建。
 
 用法：python tests/live_cli.py
 会启动一个隔离窗口（独立管道名与数据目录），跑完断言后退出。
@@ -30,9 +30,9 @@ def need(op, **fields):
 
 
 def main():
-    exe = Path(os.environ["TRACE_TEST_EXE"]).resolve() if os.environ.get("TRACE_TEST_EXE") else ROOT / "build/ninja/Trace.exe"
+    exe = Path(os.environ["TRACE_TEST_EXE"]).resolve() if os.environ.get("TRACE_TEST_EXE") else ROOT / "build/ninja/Radial.exe"
     if not exe.exists():
-        exe = ROOT / "release/Trace.exe"
+        exe = ROOT / "release/Radial.exe"
     with tempfile.TemporaryDirectory() as temp:
         base = Path(temp)
         env = dict(os.environ, SCISKETCH_DATA_DIR=temp, SCISKETCH_PIPE=PIPE, TRACE_SETTINGS_FILE=str(base/"preferences.ini"))
@@ -55,7 +55,7 @@ def main():
                 raise SystemExit("窗口未在 30 秒内就绪")
 
             assert info["protocol"] == 2
-            assert info["application"] == "迹线 Trace"
+            assert info["application"] == "Radial"
             assert set(info["operations"].split()) == set(info["usage"])
             catalog = info["categories"]
             names = [name for group in catalog.values() for name in group]
@@ -328,7 +328,7 @@ def main():
                 assert len(data) > 1200 and marker in data[:600], (ext, len(data))
             print("export: SVG / PDF / PNG / JPG 均可打开")
 
-            project = base / "project.trace"
+            project = base / "project.radial"
             need("save", path=str(project))
             count = len(need("list")["items"])
             need("new")

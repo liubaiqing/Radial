@@ -1,4 +1,4 @@
-"""最小命名管道客户端：向运行中的迹线窗口发送一条 JSON 命令。"""
+"""最小命名管道客户端：向运行中的Radial 窗口发送一条 JSON 命令。"""
 import json
 import os
 import sys

@@ -257,8 +257,8 @@ TraceMenu {
     FileDialog {
         id: saveDialog
         fileMode: FileDialog.SaveFile
-        defaultSuffix: "trace"
-        nameFilters: [brand.projectFilter]
+        defaultSuffix: brand.suffix
+        nameFilters: [brand.saveFilter]
         property var continuation: null
         onAccepted: {
             const action = continuation;

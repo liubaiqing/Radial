@@ -6,7 +6,7 @@ from pipe_client import send
 
 def measure(n):
     pipe = f"Trace.Perf.{os.getpid()}.{n}"
-    exe = Path(os.environ.get("TRACE_TEST_EXE","build/ninja/Trace.exe")).resolve()
+    exe = Path(os.environ.get("TRACE_TEST_EXE","build/ninja/Radial.exe")).resolve()
     log = exe.with_name("trace.log")
     offset = log.stat().st_size if log.exists() else 0
     with tempfile.TemporaryDirectory() as temp:
@@ -65,7 +65,7 @@ def measure(n):
 if __name__=="__main__":
     for size in ((1000,) if "--medium" in sys.argv else (100,1000,10000)):
         record=measure(size)
-        binary=Path(os.environ.get("TRACE_TEST_EXE","build/ninja/Trace.exe")).resolve()
+        binary=Path(os.environ.get("TRACE_TEST_EXE","build/ninja/Radial.exe")).resolve()
         record.update(binary=binary.name,sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
             settled="--settled" in sys.argv,framesEnabled="--no-frames" not in sys.argv,time=datetime.datetime.now().astimezone().isoformat(),
             revision=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip())

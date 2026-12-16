@@ -3,7 +3,7 @@ from ctypes import wintypes
 from PIL import ImageGrab
 u = ctypes.windll.user32
 u.SetProcessDPIAware()
-hwnd = u.FindWindowW(None, "迹线 Trace")
+hwnd = u.FindWindowW(None, "Radial")
 if not hwnd:
     print("窗口未找到"); sys.exit(2)
 u.ShowWindow(hwnd, 9)

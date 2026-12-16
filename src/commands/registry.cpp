@@ -5,7 +5,7 @@ const QMap<QString,Spec> &registry()
     static const QMap<QString,Spec> specs{
         {"project",{Domain::Project,"action=list|example(name)|draft|fileInfo(path)|destination(folder,naming,format)|delete(path,confirm:true)","action",false,"always"}},
         {"artboard",{Domain::Project,"action=list|add|switch(index)|delete(index,confirm:true)","action",false,"always"}},
-        {"save",{Domain::Project,"path to .trace file","persistence",false,"always"}},
+        {"save",{Domain::Project,"path to .radial or legacy .trace file","persistence",false,"always"}},
         {"open",{Domain::Project,"path, replaces active project, check info.dirty first","project",false,"always"}},
         {"new",{Domain::Project,"replaces active project, check info.dirty and save first","project",false,"always"}},
         {"renameProject",{Domain::Project,"name: nonempty single line, up to 160 UTF-16 units, preserves path","project",false,"always"}},

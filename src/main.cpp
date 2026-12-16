@@ -2,6 +2,7 @@
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
@@ -79,6 +80,7 @@ int main(int argc, char *argv[])
     QGuiApplication::setOrganizationName(QStringLiteral("Trace"));
     QGuiApplication::setApplicationDisplayName(trace::brand::title);
     QGuiApplication::setApplicationVersion(QStringLiteral(TRACE_VERSION));
+    QGuiApplication::setWindowIcon(QIcon(":/assets/branding/radial.ico"));
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
     g_root = QCoreApplication::applicationDirPath();

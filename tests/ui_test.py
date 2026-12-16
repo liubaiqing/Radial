@@ -13,9 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    exe = Path(os.environ["TRACE_TEST_EXE"]).resolve() if os.environ.get("TRACE_TEST_EXE") else ROOT / "build/ninja/Trace.exe"
+    exe = Path(os.environ["TRACE_TEST_EXE"]).resolve() if os.environ.get("TRACE_TEST_EXE") else ROOT / "build/ninja/Radial.exe"
     if not exe.exists():
-        exe = ROOT / "release/Trace.exe"
+        exe = ROOT / "release/Radial.exe"
     env = dict(os.environ)
     env.pop("TRACE_LOG", None)
     qt_bin = ROOT / "build/qt-sdk/6.8.3/mingw_64/bin"

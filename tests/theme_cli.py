@@ -13,7 +13,7 @@ THEMES = ("iris", "dusk", "lagoon", "peony", "paper", "aurora", "ember", "cobalt
 
 
 def verify(folder):
-    exe = Path(os.getenv("TRACE_TEST_EXE", "release/Trace.exe")).resolve()
+    exe = Path(os.getenv("TRACE_TEST_EXE", "release/Radial.exe")).resolve()
     ini = folder / "settings.ini"
     pipe = f"Trace.ThemeTest.{os.getpid()}"
     env = dict(os.environ, SCISKETCH_DATA_DIR=str(folder), TRACE_SETTINGS_FILE=str(ini),

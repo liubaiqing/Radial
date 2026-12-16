@@ -5,6 +5,8 @@
 
 ## 工作区安全与兼容
 
+推荐使用 `radial.cmd`，原 `trace.cmd` 仍可使用。两个入口共享同一客户端和管道。新工程建议显式指定 `.radial`，已有 `.trace` 可继续读写。
+
 桌面和自动化共用活动工程。客户端先读 info，保存 sessionId、projectId、boardId 和 revision，再把对应 expectedSessionId、expectedProjectId、expectedBoardId、expectedRevision 作为写请求的顶层字段。字段均可选。版本只比较是否一致，不能由撤销步数推算。示例中的身份须替换为上一步实际值。
 
 ```json
@@ -17,16 +19,16 @@ selection.duplicate 与 copy 均创建副本，clipboard.copy 与 clipCopy 写�
 
 ## 连接
 
-运行中的 Trace 提供当前 Windows 用户可连接的命名管道 `\\.\pipe\Trace.Editor`。多实例和测试可用 `SCISKETCH_PIPE` 同时指定服务端与客户端管道名。每行一条 UTF-8 JSON，返回一行 JSON。单条报文应小于 16 MiB。
+运行中的 Radial 提供当前 Windows 用户可连接的命名管道 `\\.\pipe\Trace.Editor`。多实例和测试可用 `SCISKETCH_PIPE` 同时指定服务端与客户端管道名。每行一条 UTF-8 JSON，返回一行 JSON。单条报文应小于 16 MiB。
 
 ```powershell
-.\release\trace.cmd help
-.\release\trace.cmd info
-.\release\trace.cmd --file drawing.json
-'{"op":"list"}' | .\release\trace.cmd
+.\release\radial.cmd help
+.\release\radial.cmd info
+.\release\radial.cmd --file drawing.json
+'{"op":"list"}' | .\release\radial.cmd
 ```
 
-发布包的 `trace.cmd` 调用同目录 `node.exe` 和 `trace.cjs`，开发时也可用 `node trace.cjs help`。客户端等待 30 秒，成功退出码为 0，失败为 1。命令结果含 `ok`；失败通常带 `error` 字符串，批处理子命令失败另带从 0 开始的 `index`。程序行为用 `ok` 判断，错误文案不作为机器接口。
+发布包的 `radial.cmd` 调用同目录 `node.exe` 和 `trace.cjs`，开发时也可用 `node trace.cjs help`。客户端等待 30 秒，成功退出码为 0，失败为 1。命令结果含 `ok`；失败通常带 `error` 字符串，批处理子命令失败另带从 0 开始的 `index`。程序行为用 `ok` 判断，错误文案不作为机器接口。
 
 ## 命令
 
@@ -41,7 +43,7 @@ selection.duplicate 与 copy 均创建副本，clipboard.copy 与 clipCopy 写�
 | `layer` | `mode: front / back / up / down`，可传 `ids` |
 | `align` | `axis: left / center / right / top / middle / bottom` |
 | `copy`、`flip`、`nudge` | `copy {dx,dy}` 缺省各 16，`flip` 水平翻转选区，`nudge {dx,dy}` 平移选区 |
-| `clipCopy`、`clipCut`、`clipPaste` | Trace 进程内剪贴板；粘贴可传 `dx,dy` |
+| `clipCopy`、`clipCut`、`clipPaste` | Radial 进程内剪贴板；粘贴可传 `dx,dy` |
 | `group`、`ungroup` | 按当前选区编组或解组，成功返回 `ids`。层级操作见 layers |
 | `cut` | `{x1,y1,x2,y2,gap?,bordered?}` bordered 为布尔值，true 含边，默认 false 无边。直接命令仍需先选中目标。通过工具模拟输入时支持单击、框选后继续切割。指定无限直线和两侧的总间距。gap 为 0–1000 画布 px，默认 6，设为 0 可原位切割。返回 ids 和 gap。两个端点须不同，选中对象均未被穿过时返回失败 |
 | `undo`、`redo` | 操作当前画板历史 |
@@ -59,7 +61,7 @@ selection.duplicate 与 copy 均创建副本，clipboard.copy 与 clipCopy 写�
 
 ## AI 调用顺序
 
-1. 使用 `help` 查询当前程序能力，`info` 读取 name、path、dirty、activeBoard、boardCount、count、canUndo 和 canRedo。客户端将 JSON 写到标准输出。程序未运行可执行 `trace.cmd start`，返回 pid 后等到 help 成功再操作。不要重复启动同一管道。
+1. 使用 `help` 查询当前程序能力，`info` 读取 name、path、dirty、activeBoard、boardCount、count、canUndo 和 canRedo。客户端将 JSON 写到标准输出。程序未运行可执行 `radial.cmd start`，返回 pid 后等到 help 成功再操作。不要重复启动同一管道。
 2. 读取 `list` 与 `layers`，为新图形指定稳定的 id。用 batch 组合编辑，用 get 和 selection 校验结果，必要时 undo。所有下标从 0 开始。切换工程前检查 dirty 并先保存应保留的内容。
 3. 用 view 适应窗口，snapshot 查看整个编辑界面，export 输出图稿。原生文件选择框请直接使用 open、save、export 的绝对路径参数。当前用户下的客户端共享活动工程、选区、视图、剪贴板和设置，不应并发编辑同一窗口。
 
@@ -129,7 +131,7 @@ ui 使用窗口逻辑像素。截图像素除以 pixelRatio 得到窗口坐标�
 ```powershell
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
 function Invoke-TraceRequest($Request) {
-    $reply = $Request | ConvertTo-Json -Depth 12 -Compress | .\release\trace.cmd
+    $reply = $Request | ConvertTo-Json -Depth 12 -Compress | .\release\radial.cmd
     if ($LASTEXITCODE -ne 0) { throw $reply }
     return $reply | ConvertFrom-Json
 }
