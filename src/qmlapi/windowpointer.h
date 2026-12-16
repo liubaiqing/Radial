@@ -20,6 +20,7 @@ private slots:
     void refresh() {
         const auto options=m_window->property("pointerOptions").toMap();
         ToolCursor style;
+        style.accent=options.value("accent").value<QColor>();
         style.size=options.value("size",28).toInt();
         style.contrast=options.value("contrast").toBool();
         style.dpr=m_window->effectiveDevicePixelRatio();

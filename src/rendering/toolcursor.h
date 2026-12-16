@@ -11,7 +11,7 @@ struct ToolCursor {
     bool fine=false, hot=false, active=false, contrast=false;
     int size=28, angle=0;
     double dpr=1;
-    QColor accent;
+    QColor accent{"#6945DD"};
     bool operator==(const ToolCursor &) const = default;
     QCursor render() const;
 };

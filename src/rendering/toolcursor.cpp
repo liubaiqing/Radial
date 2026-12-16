@@ -25,9 +25,12 @@ QCursor ToolCursor::render() const
     p.rotate(angle);
     p.translate(-tip);
     const bool blocked=badge==Forbidden;
+    const bool iris=accent==QColor("#6945DD");
     const QColor ink=blocked ? QColor("#9893AC") : contrast ? QColor(Qt::black)
-        : active ? (accent==QColor("#6945DD") ? QColor("#4922B4") : accent.darker(120))
-                 : hot ? accent : QColor("#2D2546");
+        : active ? (iris ? QColor("#4922B4") : accent.darker(135))
+        : hot ? accent : (iris ? QColor("#2D2546") : accent.darker(115));
+    const QColor highlight=contrast ? QColor(Qt::white) : iris ? QColor("#BDAFFF")
+        : QColor::fromRgbF(.65+.35*accent.redF(),.65+.35*accent.greenF(),.65+.35*accent.blueF());
     auto stroke=[&](QColor color,double w) {
         p.setPen(QPen(color,w,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
     };
@@ -65,7 +68,7 @@ QCursor ToolCursor::render() const
     if(shape==Pointer || shape==Node || shape==Edge || shape==Tangent)
         p.setBrush(fine ? QColor(Qt::white) : ink);
     p.drawPath(path);
-    if(shape==Pointer && !fine){stroke(QColor("#BDAFFF"),1.5);p.drawLine(QPointF(7,6),QPointF(16,10));}
+    if(shape==Pointer && !fine){stroke(highlight,1.5);p.drawLine(QPointF(7,6),QPointF(16,10));}
     if(cut){stroke(Qt::white,1);p.setBrush(accent);p.drawEllipse(QPointF(12,14),2.2,2.2);}
     p.restore();
     p.translate(-tip);

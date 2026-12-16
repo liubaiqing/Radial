@@ -464,8 +464,12 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         check("恢复默认指针",clickItem("cursorReset") && prefs->property("cursorSize")==28
               && !prefs->property("cursorContrast").toBool());
         check("外观分类打开",clickItem("settingsCategory5"));
+        QImage lastPointer;
         for (const auto &id:QStringList{"iris","dusk","lagoon","aurora","ember","peony","cobalt","paper","ink"}) {
             check("外观色卡 "+id,clickItem("theme-"+id) && prefs->property("theme").toString()==id && root->property("effectiveTheme").toString()==id);
+            const auto pointer=testWindow->contentItem()->cursor().pixmap().toImage();
+            check("窗口指针随主题刷新 "+id,!pointer.isNull() && pointer!=lastPointer);
+            lastPointer=pointer;
             auto *mark=visual("brandMark");
             check("品牌图标对比度 "+id,mark && readable(mark,mark->parentItem()->parentItem(),3));
             check("导出文字对比度 "+id,readable(visual("exportLabel"),visual("exportButton"),4.5));

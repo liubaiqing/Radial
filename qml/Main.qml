@@ -7,7 +7,7 @@ import QtQuick.Controls as Controls
 
 Window {
     id: window
-    readonly property var pointerOptions: ({size:prefs.cursorSize,contrast:prefs.cursorContrast})
+    readonly property var pointerOptions: ({size:prefs.cursorSize,contrast:prefs.cursorContrast,accent:Theme.cursorAccent})
     width: 1600
     height: 1000
     minimumWidth: 1100
@@ -690,7 +690,7 @@ Window {
                 overlayColors: Theme.overlay
                 cursorOptions: ({size:prefs.cursorSize,follow:prefs.cursorFollow,badges:prefs.cursorBadges,
                                  markers:prefs.snapMarkers,contrast:prefs.cursorContrast,
-                                 accent:Theme.cursorAccent,shift:window.shiftHeld})
+                                 accent:window.pointerOptions.accent,shift:window.shiftHeld})
                 tool: window.currentTool
                 snapEnabled: window.snapOn
                 smartGuides: prefs.guides
