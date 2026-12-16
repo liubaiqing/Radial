@@ -6,6 +6,7 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include "qmlapi/windowpointer.h"
 #include <QQuickItem>
 #include <QFontDatabase>
 #include <QFileInfo>
@@ -183,6 +184,7 @@ int main(int argc, char *argv[])
         return 1;
 
     auto *workspaceWindow = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    new trace::WindowPointer(workspaceWindow);
     interaction.attach(workspaceWindow,workspaceWindow->property("commandWorkspace").value<QObject*>());
     if (qEnvironmentVariableIsSet("TRACE_FRAME_TIMES")) {
         auto timer = std::make_shared<QElapsedTimer>();

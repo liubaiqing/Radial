@@ -22,6 +22,7 @@ qt_add_executable(trace WIN32
     src/qmlapi/backend.cpp
     src/qmlapi/boarditem.cpp
     src/qmlapi/boardcursor.cpp
+    src/qmlapi/windowpointer.h
     src/qmlapi/snapping.cpp
     src/workspace/projectstate.cpp
     src/commands/registry.cpp

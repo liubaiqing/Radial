@@ -7,6 +7,7 @@ import QtQuick.Controls as Controls
 
 Window {
     id: window
+    readonly property var pointerOptions: ({size:prefs.cursorSize,contrast:prefs.cursorContrast})
     width: 1600
     height: 1000
     minimumWidth: 1100

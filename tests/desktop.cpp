@@ -432,6 +432,9 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
 
     check("点击底栏固定操作环",clickItem("ringStatus-main") && root->property("ringOpenedProbe").toBool());
     const auto initialCenter=root->property("ringCenterProbe").toPointF();
+    mouse(QEvent::MouseMove,initialCenter,Qt::NoButton);
+    check("常驻轮盘中心沿用普通选择箭头",testWindow->cursor().shape()==Qt::BitmapCursor &&
+          testWindow->cursor().hotSpot()==QPoint(3,2));
     const QPointF shiftBy(68,38);
     drag(Qt::LeftButton,initialCenter,initialCenter+shiftBy);
     check("直接拖环心不会移动轮盘",root->property("ringCenterProbe").toPointF()==initialCenter);
@@ -635,9 +638,27 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         check("画布接管文字指针",viewport->cursor().hotSpot()==QPoint(12,14) &&
               testWindow->cursor().hotSpot()==QPoint(12,14));
         mouse(QEvent::MouseMove,QPointF(50,50),Qt::NoButton);
-        check("工具指针让位给顶栏",testWindow->cursor().shape()!=Qt::BitmapCursor);
+        check("顶栏空白使用普通选择箭头",testWindow->cursor().shape()==Qt::BitmapCursor &&
+              testWindow->cursor().hotSpot()==QPoint(3,2));
         mouse(QEvent::MouseMove,cursorCenter,Qt::NoButton);
         check("返回画布恢复文字指针",testWindow->cursor().hotSpot()==QPoint(12,14));
+        root->setProperty("currentTool","select");
+        for (const auto &pt:QList<QPointF>{{250,180},{900,90},{700,40},{50,50},{250,530}}) {
+            mouse(QEvent::MouseMove,pt,Qt::NoButton);
+            check(QString("普通选择指针 %1,%2").arg(pt.x()).arg(pt.y()),
+                  testWindow->cursor().shape()==Qt::BitmapCursor && testWindow->cursor().hotSpot()==QPoint(3,2));
+        }
+        auto *pointerPrefs=root->findChild<QObject *>("tracePreferences");
+        testWindow->setCursor(Qt::ArrowCursor);
+        check("控件显式普通箭头沿用选择指针",testWindow->cursor().shape()==Qt::BitmapCursor);
+        pointerPrefs->setProperty("cursorSize",36);
+        QCoreApplication::processEvents();
+        check("窗口普通箭头同步大号设置",testWindow->cursor().hotSpot()==QPoint(4,3));
+        pointerPrefs->setProperty("cursorSize",28);
+        mouse(QEvent::MouseMove,QPointF(100,50),Qt::NoButton);
+        check("菜单按钮保留手形",testWindow->cursor().shape()==Qt::PointingHandCursor);
+        mouse(QEvent::MouseMove,cursorCenter,Qt::NoButton);
+        check("离开菜单恢复选择指针",testWindow->cursor().hotSpot()==QPoint(3,2));
         trace::Item cutBox;
         cutBox.kind=trace::Kind::Rect;
         cutBox.pos={-100,-30};cutBox.w=60;cutBox.h=60;
@@ -1909,6 +1930,8 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
             const auto point=sceneItemCenter(name);
             nameSpot=QStringLiteral("%1,%2 / %3").arg(point.x()).arg(point.y()).arg(name->isVisible());
             mouse(QEvent::MouseMove,point,Qt::NoButton);
+            check("图层名称行沿用普通选择箭头",testWindow->cursor().shape()==Qt::BitmapCursor &&
+                  testWindow->cursor().hotSpot()==QPoint(3,2));
             drag(Qt::LeftButton,point,point);
             drag(Qt::LeftButton,point,point);
         }

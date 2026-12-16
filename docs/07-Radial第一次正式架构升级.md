@@ -10,7 +10,7 @@ ARCH-1.0 · Draft 2 · Trace 0.3.0 基线 fd0f9d8。本文定义目标与验收�
 
 ## 当前程序架构图
 
-核对日期为 2026-12-15，代码基准为 `76f0ff8` 加本次切割模式提交。图中实线表示调用或数据访问，虚线表示状态通知。下节描述目标约束。本图只列已接入的模块。
+核对日期为 2026-12-17，代码基准为 `b237d1c` 加本次普通指针覆盖修复。图中实线表示调用或数据访问，虚线表示状态通知。下节描述目标约束。本图只列已接入的模块。
 
 ```mermaid
 flowchart TB
@@ -33,6 +33,8 @@ flowchart TB
         prefs -.->|尺寸、方向与反馈开关| board
         board --> cursor["boardcursor · 命中、操作状态与方向"]
         cursor --> native["ToolCursor · 逻辑落点与高 DPI 栅格化"]
+        ui -.->|大小与对比度| fallback["WindowPointer · 编辑器普通箭头"]
+        fallback --> native
         board --> snapping["snapping · 目标识别与辅助标记"]
         wc --> board
     end
