@@ -23,17 +23,16 @@ Card {
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 7
+        anchors.leftMargin: 12
         anchors.rightMargin: 9
         spacing: 11
 
-        Rectangle {
+        BrandMark {
+            objectName: "brandMark"
             Layout.alignment: Qt.AlignVCenter
-            Layout.preferredWidth: 36
-            Layout.preferredHeight: 36
-            radius: 9
+            Layout.preferredWidth: 34
+            Layout.preferredHeight: 34
             color: Theme.accent
-            BrandMark { anchors.fill: parent; objectName: "brandMark"; color: Theme.contrastInk }
         }
 
         IconButton { Layout.alignment: Qt.AlignVCenter; icon: "menu"; iconSize: 19; selected: root.menuOpen; onClicked: root.menuClicked() }

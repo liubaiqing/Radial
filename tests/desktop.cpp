@@ -467,7 +467,7 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         for (const auto &id:QStringList{"iris","dusk","lagoon","aurora","ember","peony","cobalt","paper","ink"}) {
             check("外观色卡 "+id,clickItem("theme-"+id) && prefs->property("theme").toString()==id && root->property("effectiveTheme").toString()==id);
             auto *mark=visual("brandMark");
-            check("品牌图标对比度 "+id,mark && readable(mark,mark->parentItem(),3));
+            check("品牌图标对比度 "+id,mark && readable(mark,mark->parentItem()->parentItem(),3));
             check("导出文字对比度 "+id,readable(visual("exportLabel"),visual("exportButton"),4.5));
         }
         check("恢复跟随系统",clickItem("theme-system") && prefs->property("theme")=="system");
