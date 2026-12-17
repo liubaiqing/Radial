@@ -174,3 +174,5 @@ Invoke-TraceRequest @{ op="export"; scope="selection"; transparent=$true; path=$
 以上为默认值。cursorSize 仅允许 22、28、36。其余依次表示方向跟随、操作角标、吸附标记和高对比度。snapMarkers 和实际吸附开关 snap 相互独立。
 
 直接激活工具使用 `{"op":"tool","action":"set","name":"cutBordered"}`。原有工具标识 cut 对应无边切割。已选中图形时可直接执行 `{"op":"cut","x1":50,"y1":0,"x2":50,"y2":100,"bordered":true}`。
+
+设置 showGrid（布尔值）控制网格显示，独立于 snapGrid，二者共享 gridStep。

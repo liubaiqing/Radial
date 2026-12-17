@@ -20,6 +20,7 @@ BoardItem::BoardItem(QQuickItem *parent)
     : QQuickPaintedItem(parent)
 {
     setAcceptHoverEvents(true);
+    connect(this,&BoardItem::gridDisplayChanged,this,[this] { update(); });
     connect(this,&BoardItem::cursorOptionsChanged,this,[this] {
         m_mods.setFlag(Qt::ShiftModifier,m_cursorOptions.value("shift").toBool());
         refreshCursor();
@@ -454,6 +455,23 @@ void BoardItem::paint(QPainter *painter)
         return;
     }
     painter->save();
+    if (m_showGrid) {
+        // Thin out dense lines in powers of two, preserving the snap lattice.
+        double step=qMax(1,m_gridStep)*m_viewScale;
+        if (step>0 && qIsFinite(step)) {
+            while (step<7) step*=2;
+            auto grid=overlay("originGuide");
+            grid.setAlphaF(0.24);
+            painter->setPen(QPen(grid,1));
+            const auto start=[step](double origin) {
+                return origin-std::floor(origin/step)*step;
+            };
+            for (double x=start(m_viewOrigin.x());x<width();x+=step)
+                painter->drawLine(QPointF(x,0),QPointF(x,height()));
+            for (double y=start(m_viewOrigin.y());y<height();y+=step)
+                painter->drawLine(QPointF(0,y),QPointF(width(),y));
+        }
+    }
     // Draw the scene origin behind artwork in viewport coordinates.
     constexpr QPointF directions[] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
     constexpr int dashCount = 4;

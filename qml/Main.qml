@@ -695,6 +695,7 @@ Window {
                 snapEnabled: window.snapOn
                 smartGuides: prefs.guides
                 snapPoints: prefs.snapPoints
+                showGrid: prefs.showGrid
                 snapGrid: prefs.snapGrid
                 snapPixels: prefs.snapPixels
                 snapTolerance: prefs.snapTolerance
@@ -888,6 +889,13 @@ Window {
                 tip: "智能参考线" + (selected ? " · 已开启" : " · 已关闭")
                 Accessible.name: tip
                 onClicked: prefs.guides = !prefs.guides
+            }
+            IconButton {
+                objectName: "toggleGrid"
+                icon: "grid-2x2"; iconSize: 20; selected: prefs.showGrid
+                tip: "显示网格" + (selected ? " · 已开启" : " · 已关闭")
+                Accessible.name: tip
+                onClicked: prefs.showGrid = !prefs.showGrid
             }
         }
         SideCapsule {

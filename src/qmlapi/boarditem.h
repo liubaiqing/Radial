@@ -34,7 +34,8 @@ class BoardItem : public QQuickPaintedItem
     Q_PROPERTY(bool snapGrid MEMBER m_grid)
     Q_PROPERTY(bool snapPixels MEMBER m_pixels)
     Q_PROPERTY(int snapTolerance MEMBER m_tolerance)
-    Q_PROPERTY(int gridStep MEMBER m_gridStep)
+    Q_PROPERTY(int gridStep MEMBER m_gridStep NOTIFY gridDisplayChanged)
+    Q_PROPERTY(bool showGrid MEMBER m_showGrid NOTIFY gridDisplayChanged)
     Q_PROPERTY(bool snapEnabled READ snapEnabled WRITE setSnapEnabled NOTIFY snapEnabledChanged)
 
 public:
@@ -73,6 +74,7 @@ public:
     bool endpointDrag() const { return m_localDrag && m_endpointPivot.has_value(); }
 
 signals:
+    void gridDisplayChanged();
     void cursorOptionsChanged();
     void viewChanged();
     void lockedChanged();
@@ -100,6 +102,7 @@ protected:
 private:
     QPointF snap(QPointF point, Qt::KeyboardModifiers modifiers = Qt::NoModifier);
     void paintGuides(QPainter *painter) const;
+    bool m_showGrid=false;
     bool m_guides=true, m_points=true, m_grid=false, m_pixels=false;
     int m_tolerance=6, m_gridStep=8;
     bool m_targetsReady=false;

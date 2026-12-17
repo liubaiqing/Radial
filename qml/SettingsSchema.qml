@@ -12,6 +12,7 @@ QtObject {
         snap:false,
         guides:true,
         snapPoints:true,
+        showGrid:false,
         snapGrid:false,
         snapPixels:false,
         snapTolerance:6,

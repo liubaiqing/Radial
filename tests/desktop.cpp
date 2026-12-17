@@ -804,6 +804,12 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         const auto centered=[&] {
             return QLineF(viewport->viewOrigin()+content.center()*viewport->viewScale(),screenCenter).length()<0.01;
         };
+        const bool oldGrid=viewport->property("showGrid").toBool();
+        const bool oldSnap=viewport->property("snapGrid").toBool();
+        check("侧边网格显示独立于吸附",clickItem("toggleGrid") &&
+              viewport->property("showGrid").toBool()!=oldGrid &&
+              viewport->property("snapGrid").toBool()==oldSnap &&
+              clickItem("toggleGrid") && viewport->property("showGrid").toBool()==oldGrid);
         check("侧边适应窗口放大远处小图并居中",clickItem("fitWindow") && centered() &&
               viewport->viewScale()>1 && content.height()*viewport->viewScale()<normal.height());
         const auto fitted=viewport->viewScale();

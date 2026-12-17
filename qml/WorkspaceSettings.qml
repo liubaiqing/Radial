@@ -22,6 +22,7 @@ Settings {
     property bool snap: SettingsSchema.defaults.snap
     property bool guides: SettingsSchema.defaults.guides
     property bool snapPoints: SettingsSchema.defaults.snapPoints
+    property bool showGrid: SettingsSchema.defaults.showGrid
     property bool snapGrid: SettingsSchema.defaults.snapGrid
     property bool snapPixels: SettingsSchema.defaults.snapPixels
     property int snapTolerance: SettingsSchema.defaults.snapTolerance
