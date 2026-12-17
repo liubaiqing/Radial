@@ -2,23 +2,24 @@ import QtQml
 import QtCore
 
 Settings {
+    id: preferences
     location: typeof isolatedSettingsUrl==="undefined" ? "" : isolatedSettingsUrl
     objectName: "tracePreferences"
     property string theme: SettingsSchema.defaults.theme
-    onThemeChanged: editor.workspaceChanged()
+    function notifyWorkspace() { editor.workspaceChanged() }
     Component.onCompleted: {
+        // Recent files are derived from project actions, not editable preferences.
+        for (const key of Object.keys(SettingsSchema.defaults)) {
+            if (key !== "recentProjects")
+                preferences[key + "Changed"].connect(notifyWorkspace)
+        }
         if (!SettingsSchema.valid("theme",theme)) theme=SettingsSchema.defaults.theme
     }
     property int cursorSize: SettingsSchema.defaults.cursorSize
-    onCursorSizeChanged: editor.workspaceChanged()
     property bool cursorFollow: SettingsSchema.defaults.cursorFollow
-    onCursorFollowChanged: editor.workspaceChanged()
     property bool cursorBadges: SettingsSchema.defaults.cursorBadges
-    onCursorBadgesChanged: editor.workspaceChanged()
     property bool snapMarkers: SettingsSchema.defaults.snapMarkers
-    onSnapMarkersChanged: editor.workspaceChanged()
     property bool cursorContrast: SettingsSchema.defaults.cursorContrast
-    onCursorContrastChanged: editor.workspaceChanged()
     property bool snap: SettingsSchema.defaults.snap
     property bool guides: SettingsSchema.defaults.guides
     property bool snapPoints: SettingsSchema.defaults.snapPoints
@@ -36,21 +37,5 @@ Settings {
     property int exportDpi: SettingsSchema.defaults.exportDpi
     property bool exportTransparent: SettingsSchema.defaults.exportTransparent
     property string shortcutOverrides: SettingsSchema.defaults.shortcutOverrides
-    onSnapChanged: editor.workspaceChanged()
-    onGuidesChanged: editor.workspaceChanged()
-    onSnapPointsChanged: editor.workspaceChanged()
-    onSnapGridChanged: editor.workspaceChanged()
-    onSnapPixelsChanged: editor.workspaceChanged()
-    onSnapToleranceChanged: editor.workspaceChanged()
-    onGridStepChanged: editor.workspaceChanged()
-    onWheelZoomChanged: editor.workspaceChanged()
-    onHoldChanged: editor.workspaceChanged()
-    onGapChanged: editor.workspaceChanged()
-    onExportFolderChanged: editor.workspaceChanged()
-    onExportNamingChanged: editor.workspaceChanged()
-    onExportFormatChanged: editor.workspaceChanged()
-    onExportDpiChanged: editor.workspaceChanged()
-    onExportTransparentChanged: editor.workspaceChanged()
-    onShortcutOverridesChanged: editor.workspaceChanged()
     property string recentProjects: SettingsSchema.defaults.recentProjects
 }

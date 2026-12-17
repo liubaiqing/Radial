@@ -1234,14 +1234,8 @@ Window {
             anchors.bottomMargin: 47
             boardCount: editor.boardCount
             activeBoard: editor.activeBoard
-            onChooseBoard: index => {
-                if (index !== editor.activeBoard) boardItem.finishPendingPath()
-                editor.switchBoard(index)
-            }
-            onAddClicked: {
-                boardItem.finishPendingPath()
-                editor.addBoard()
-            }
+            onChooseBoard: index => editor.switchBoard(index)
+            onAddClicked: editor.addBoard()
             onDeleteClicked: {
                 window.openPanel = ""
                 deletePrompt.boardIndex = editor.activeBoard

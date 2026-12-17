@@ -10,6 +10,8 @@ ARCH-1.0 · Draft 2 · Trace 0.3.0 基线 fd0f9d8。本文定义目标与验收�
 
 ## 当前程序架构图
 
+2026-12-17 · 核对基准为 66f2cfa 加本次维护。PageTag 请求新增或切换画板，Backend 通过 documentReplaced 与 boardsChanged 通知 BoardItem 暂停和恢复对应的绘制会话。只有明确结束绘制才提交路径。WorkspaceSettings 统一订阅 SettingsSchema.defaults 中的偏好变更，最近工程列表由工程操作维护，独立于偏好版本通知。网格显示与网格吸附共用间距，分别控制；显示网格仅在 BoardItem 的画布背景绘制。窗口和画布共享主题指针强调色。
+
 2026-12-17 · BRAND-01（基于 80f51b7）。BrandResources 提供 Radial 标题与工程过滤器。DocPill 使用跟随主题的 BrandMark，Windows 资源与 Qt 窗口共用 radial.ico。radial.cmd 和 trace.cmd 均调用 trace.cjs，继续使用 Trace.Editor。Qt 内部 Trace 应用标识和旧草稿路径保持不变。
 
 图中实线表示调用或数据访问，虚线表示状态通知。下节描述目标约束。本图只列已接入的模块。
@@ -35,10 +37,11 @@ flowchart TB
         palette -.->|辅助色| board
         wc --> ring["轮盘宿主与视图"]
         ui --> board["BoardItem · 指针、工具、辅助绘制"]
-        prefs -.->|尺寸、方向与反馈开关| board
+        prefs -.->|尺寸、方向、反馈、网格显示与间距| board
         board --> cursor["boardcursor · 命中、操作状态与方向"]
         cursor --> native["ToolCursor · 逻辑落点与高 DPI 栅格化"]
-        ui -.->|大小与对比度| fallback["WindowPointer · 编辑器普通箭头"]
+        palette -.->|指针强调色| ui
+        ui -.->|大小、对比度与强调色| fallback["WindowPointer · 编辑器普通箭头"]
         fallback --> native
         board --> snapping["snapping · 目标识别与辅助标记"]
         wc --> board
@@ -74,7 +77,9 @@ flowchart TB
     backend --> drag["SelectionDrag · 平移和变换"]
     drag -->|应用几何| doc
     backend -.->|changed 等信号| board
-    backend -.->|属性通知| ui
+    prefs -.->|偏好变化更新版本| backend
+    backend -.->|属性通知与换板事件| ui
+    ui -->|暂停与恢复绘制| board
     backend --> files["工程文件与自动草稿"]
     backend --> exportSvc["writeArtwork · 只读导出服务"]
     board -->|屏幕作品| renderer["ArtworkRenderer · 作品绘制"]

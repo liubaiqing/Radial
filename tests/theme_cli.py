@@ -69,6 +69,13 @@ def verify(folder):
                 assert not initial["values"]["snapMarkers"]
             if phase != "first":
                 continue
+            before = run("settings")["revision"]
+            after = run("settings",action="set",fields={"showGrid":True})["revision"]
+            assert after == before + 1
+            assert run("settings",action="set",fields={"showGrid":True})["revision"] == after
+            assert request("settings",action="set",fields={"showGrid":False},expectedRevision=before)["code"] == "STATE_CONFLICT"
+            assert run("settings")["values"]["showGrid"]
+            run("settings",action="set",fields={"showGrid":False})
             assert initial["effectiveTheme"] in ("iris","dusk")
             assert not request("settings",action="set",fields={"cursorSize":30,"cursorContrast":True})["ok"]
             assert not run("settings")["values"]["cursorContrast"]

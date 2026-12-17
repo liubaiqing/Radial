@@ -806,7 +806,9 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         };
         const bool oldGrid=viewport->property("showGrid").toBool();
         const bool oldSnap=viewport->property("snapGrid").toBool();
+        const auto gridRevision=backend.revision;
         check("侧边网格显示独立于吸附",clickItem("toggleGrid") &&
+              backend.revision>gridRevision &&
               viewport->property("showGrid").toBool()!=oldGrid &&
               viewport->property("snapGrid").toBool()==oldSnap &&
               clickItem("toggleGrid") && viewport->property("showGrid").toBool()==oldGrid);
@@ -2191,7 +2193,9 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
     auto takeover=rpc({{"op","tool"},{"action","cancel"}});
     check("T04 用户接管保留原有锚点",first["ok"].toBool() && takeover["code"]=="USER_BUSY" &&
           backend.activePath().anchors.size()==2);
-    backend.addBoard();
+    const auto pendingCubic=backend.activePath();
+    check("T10 桌面新增画板暂停曲线",clickItem("addBoardButton") &&
+          backend.activeBoard()==1 && backend.pendingOnBoard(0));
     const auto idle=rpc({{"op","info"}});
     const auto resumed=rpc({{"op","board.activate"},{"index",0}});
     const auto deniedCancel=rpc({{"op","tool"},{"action","cancel"}});
@@ -2201,6 +2205,14 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
     backend.switchBoard(1);
     root->setProperty("currentTool","pen");
     drag(Qt::LeftButton,{500,370},{500,370});
+    const auto pendingPen=backend.activePath();
+    check("T10 菜单离开单锚点并恢复曲线",clickItem("boardSwitcher") && clickItem("boardChoice-0") &&
+          backend.pendingOnBoard(1) && backend.itemCount()==0 &&
+          backend.activePath().anchors==pendingCubic.anchors &&
+          backend.activePath().handles==pendingCubic.handles);
+    check("T10 菜单切回单锚点",clickItem("boardSwitcher") && clickItem("boardChoice-1") &&
+          backend.itemCount()==0 && pendingPen.anchors.size()==1 &&
+          backend.activePath().anchors==pendingPen.anchors && backend.activePath().tool==pendingPen.tool);
     QCloseEvent closing;
     QCoreApplication::sendEvent(testWindow,&closing);
     auto *prompt=root->findChild<QObject*>("pendingPathsDialog");
