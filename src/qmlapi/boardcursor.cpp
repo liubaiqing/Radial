@@ -31,7 +31,7 @@ const Item *BoardItem::pointerTarget(QPointF point,bool &blocked) const
 void BoardItem::refreshCursor()
 {
     if (!m_backend || (m_tool!="select" && m_tool!="text" && m_tool!="formula" && !CutGesture::matches(m_tool))) {
-        if (m_lastCursor) { unsetCursor(); m_lastCursor.reset(); }
+        if (m_lastCursor) { unsetCursor(); m_lastCursor.reset(); emit pointerActionChanged(); }
         return;
     }
     ToolCursor c;
@@ -110,6 +110,24 @@ void BoardItem::refreshCursor()
     if (locked && !c.hot && !c.active && m_tool=="select") c.badge=ToolCursor::Forbidden;
     if (m_lastCursor && *m_lastCursor==c) return;
     setCursor(c.render());
+    const auto previous=pointerAction();
     m_lastCursor=c;
+    if (previous!=pointerAction()) emit pointerActionChanged();
+}
+
+QString BoardItem::pointerAction() const
+{
+    if (!m_lastCursor) return {};
+    const auto &c=*m_lastCursor;
+    if (c.badge==ToolCursor::Forbidden) return "locked";
+    switch(c.shape) {
+    case ToolCursor::Rod: return "rod";
+    case ToolCursor::Stretch: return c.fine ? "endpoint" : "stretch";
+    case ToolCursor::Node: return "node";
+    case ToolCursor::Tangent: return "tangent";
+    case ToolCursor::Edge: return "edge";
+    case ToolCursor::Move: return "move";
+    default: return {};
+    }
 }
 }

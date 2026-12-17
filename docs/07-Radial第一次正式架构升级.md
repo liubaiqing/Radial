@@ -20,6 +20,10 @@ ARCH-1.0 · Draft 2 · Trace 0.3.0 基线 fd0f9d8。本文定义目标与验收�
 
 ```mermaid
 flowchart TB
+    ui --> hint["ContextHint · 右下角单条提示"]
+    hint --> rules["HintRules · 情境优先级"]
+    board -.->|指针动作和参数读数| hint
+    control -.->|接管信号经桌面入口| ui
     brand["BrandResources"] --> ui
     ui --> mark["DocPill / BrandMark"]
     palette -.-> mark

@@ -186,11 +186,6 @@ Window {
         default: return ""
         }
     }
-    readonly property bool showModifierHint: (heldModifiers !== 0 || drawingHint || boardItem.endpointDrag) && !preferences.visible && !polygonPrompt.visible &&
-        !deletePrompt.visible && !floatingPanelOpen && !objectMenu.visible && !fileMenu.visible && !layersPanel.menuOpen &&
-        !boardNavigation.menuOpen && !croppingExport && !strokePopup.visible && !lineColor.visible &&
-        (!ringHost.opened || ringHost.pinned) && !ringHost.subMenu &&
-        (!activeFocusItem || activeFocusItem.cursorPosition === undefined)
     property bool collapseOnRelease: false
     function finishOutsideClick() {
         if (collapseOnRelease) setInspectorOpen(false)
@@ -252,7 +247,7 @@ Window {
     onShowHintChanged: if (showHint !== "") hintTimer.restart()
     Timer {
         id: hintTimer
-        interval: 2600
+        interval: 1600
         onTriggered: window.showHint = ""
     }
     property string documentName: editor.documentName
@@ -374,6 +369,7 @@ Window {
         }
 
         Keys.onPressed: function (event) {
+            contextHelp.dismiss()
             const k = event.key
             if (window.croppingExport) {
                 if (k === Qt.Key_Escape) window.croppingExport=false
@@ -552,6 +548,7 @@ Window {
         Connections {
             target: rkey
             function onPointerPressed(position) {
+                contextHelp.dismiss()
                 window.collapseOnRelease = window.inspectorOpen && !window.insideInspector(position)
             }
             function onPointerReleased() {
@@ -1224,27 +1221,6 @@ Window {
             onObjectRejected: window.showHint = "请先选中图形：Shift 点击可多选"
         }
 
-        Rectangle {
-            visible: window.showHint !== ""
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 132
-            width: hintText.implicitWidth + 40
-            height: 46
-            radius: height/2
-            color: Theme.toastBackground
-            Text {
-                id: hintText
-                objectName: "operationToastText"
-                anchors.centerIn: parent
-                text: window.showHint
-                font.family: Theme.sans
-                font.pixelSize: 15
-                font.weight: Font.DemiBold
-                color: Theme.labelSoft
-            }
-        }
-
         KeysPanel {
             id: ringDock
             z: ringHost.pinned ? ringHost.z + 1 : 0
@@ -1280,57 +1256,28 @@ Window {
             onMenuClosed: root.forceActiveFocus()
         }
 
-        Card {
-            id: modifierHint
-            objectName: "modifierHint"
-            visible: window.showModifierHint
-            anchors.right: parent.right
-            anchors.rightMargin: 32
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 47
-            width: Math.min(278, (root.width-ringDock.width)/2 - 44)
-            height: hintRow.implicitHeight + 20
-            radius: 18
-            stroke: Theme.divider
-            RowLayout {
-                id: hintRow
-                anchors.fill: parent
-                anchors.margins: 10
-                spacing: 8
-                Rectangle {
-                    Layout.preferredWidth: keyLabel.implicitWidth+14
-                    Layout.preferredHeight: 24
-                    radius: 7
-                    color: Theme.sector
-                    Text {
-                        id: keyLabel
-                        anchors.centerIn: parent
-                        text: window.currentTool==="cutBordered" ? "含边切割" : window.currentTool==="cut" ? "无边切割" : boardItem.endpointDrag ? "Shift" :
-                              window.drawingHint && !window.heldModifiers ? (window.pathCount + " 点") :
-                              window.altHeld && !window.ctrlHeld ? "Alt" :
-                              window.ctrlHeld && window.shiftHeld ? "Ctrl + Shift" : window.ctrlHeld ? "Ctrl" : "Shift"
-                        color: Theme.ink
-                        font.family: Theme.mono
-                        font.pixelSize: 12
-                    }
-                }
-                Text {
-                    objectName: "modifierHintText"
-                    Layout.fillWidth: true
-                    wrapMode: Text.WrapAnywhere
-                    text: (window.currentTool==="cut" || window.currentTool==="cutBordered") ? window.drawingHint + "\nEsc 取消 · 右键退出" :
-                          boardItem.endpointDrag ? (window.shiftHeld ? "方向已锁定 · 松开自由调整" : "按住锁定原方向，仅调长度") :
-                          window.drawingHint && !window.heldModifiers ? window.drawingHint + "\nEnter 或右键完成 · Esc 取消" :
-                          window.altHeld && !window.ctrlHeld ? (window.hasSelection ? "滚轮旋转选中图形" : "选中图形后滚轮旋转") :
-                          window.ctrlHeld && window.shiftHeld && !boardItem.fineTune ? "绕中心等比缩放" :
-                          window.ctrlHeld ? (boardItem.fineTune ? "滚轮缩放" : "滚轮缩放 · 绕中心拉伸") :
-                          boardItem.fineTune ? "点击多选 · 方向键移动 10 px" :
-                          "拖角等比 · 点击多选"
-                    color: Theme.inkSoft
-                    font.family: Theme.sans
-                    font.pixelSize: 13
-                }
-            }
+        ContextHint {
+            id: contextHelp
+            app: window
+            board: boardItem
+            document: editor
+            settingsSource: prefs
+            ring: ringHost
+            dock: ringDock
+            rail: quickView
+            layers: layersPanel
+            crop: cropArea
+            exportPage: exportMenu
+            settingsPage: preferences
+            numericEditing: drawingBadge.editing
+            boardMenu: boardNavigation.menuOpen
+            colorOpen: lineColor.visible || stylePanel.colorPopup.visible
+            strokeOpen: strokePopup.visible
+            menuOpen: objectMenu.visible || fileMenu.visible || layersPanel.menuOpen
+            searchEmpty: searchPanel.results.length===0
+            fileDialog: fileMenu.nativeDialogOpen || preferences.nativeDialogOpen || exportMenu.nativeDialogOpen
+            confirmation: pendingPrompt.visible || fileMenu.confirming || deletePrompt.visible ||
+                          polygonPrompt.visible || layersPanel.deleteDialog.visible
         }
     }
 

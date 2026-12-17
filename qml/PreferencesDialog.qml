@@ -5,6 +5,7 @@ import QtQuick.Dialogs
 
 TraceDialog {
     id: dialog
+    readonly property bool nativeDialogOpen: exportFolderDialog.visible
     title: "设置"
     width: Math.min(720, parent.width - 48)
     height: Math.min(640, parent.height - 48)

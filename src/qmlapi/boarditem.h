@@ -18,6 +18,7 @@ class Backend;
 class BoardItem : public QQuickPaintedItem
 {
     Q_OBJECT
+    Q_PROPERTY(QString pointerAction READ pointerAction NOTIFY pointerActionChanged)
     Q_PROPERTY(QVariantList measurements READ measurements NOTIFY measurementsChanged)
     Q_PROPERTY(QVariantMap overlayColors READ overlayColors WRITE setOverlayColors)
     Q_PROPERTY(QPointF viewOrigin READ viewOrigin WRITE setViewOrigin NOTIFY viewChanged)
@@ -76,9 +77,11 @@ public:
     bool endpointDrag() const { return m_localDrag && m_endpointPivot.has_value(); }
 
 public:
+    QString pointerAction() const;
     QVariantList measurements() const;
     Q_INVOKABLE bool precisionKey(int key,bool backwards);
 signals:
+    void pointerActionChanged();
     void measurementsChanged();
     void gridDisplayChanged();
     void cursorOptionsChanged();

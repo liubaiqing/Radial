@@ -38,6 +38,8 @@ bool InteractionController::eventFilter(QObject *watched,QEvent *event)
         case QEvent::InputMethod:
         case QEvent::KeyPress:
         case QEvent::Wheel:
+            if ((m_aiEditing || !m_externalPaths.isEmpty()) && owner()==QLatin1String("cli"))
+                emit userTookOver();
             m_aiEditing=false;
             if (m_window && m_backend->pendingOnBoard(m_backend->activeBoard()))
                 m_externalPaths.remove(m_backend->document().boardId);

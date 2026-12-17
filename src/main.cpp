@@ -187,6 +187,9 @@ int main(int argc, char *argv[])
 
     auto *workspaceWindow = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     new trace::WindowPointer(workspaceWindow);
+    QObject::connect(&interaction,&trace::InteractionController::userTookOver,workspaceWindow,[workspaceWindow] {
+        workspaceWindow->setProperty("showHint",QStringLiteral("已接手编辑 · AI 修改暂停至本次操作结束"));
+    });
     interaction.attach(workspaceWindow,workspaceWindow->property("commandWorkspace").value<QObject*>());
     if (qEnvironmentVariableIsSet("TRACE_FRAME_TIMES")) {
         auto timer = std::make_shared<QElapsedTimer>();

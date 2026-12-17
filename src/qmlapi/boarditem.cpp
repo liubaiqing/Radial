@@ -949,7 +949,7 @@ QVariantList BoardItem::measurements() const
         if(number.endsWith('.')) number.chop(1);
         if(number=="-0") number="0";
         if(current && !m.buffer.isEmpty()) number=m.buffer;
-        out.append(QVariantMap{{"active",current},{"locked",!current && m.fixed[i].has_value()},
+        out.append(QVariantMap{{"released",m.released},{"active",current},{"locked",!current && m.fixed[i].has_value()},
             {"text",m.label(i)+" "+number+(m.angle(i)?"°":" px")}});
     }
     return out;
@@ -1107,7 +1107,7 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
         return;
     }
     event->accept();
-    if(m_input.field>=0) {m_input.released=true;return;}
+    if(m_input.field>=0) {m_input.released=true;emit measurementsChanged();return;}
     finishGesture(snap(toScene(event->position()),event->modifiers()),event->modifiers(),contains(event->position()));
 }
 

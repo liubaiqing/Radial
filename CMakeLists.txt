@@ -63,6 +63,8 @@ qt_add_qml_module(trace
         qml/NumericInput.qml
         qml/PreferenceSwitch.qml
         qml/Main.qml
+        qml/ContextHint.qml
+        qml/HintRules.js
         qml/Theme.qml
         qml/ThemeCatalog.qml
         qml/AppearancePanel.qml

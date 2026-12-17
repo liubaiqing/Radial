@@ -11,6 +11,9 @@ class Backend;
 
 // Coordinates ownership only. Geometry and unfinished paths stay in the shared project.
 class InteractionController final : public QObject {
+    Q_OBJECT
+signals:
+    void userTookOver();
 public:
     explicit InteractionController(Backend *backend);
     void attach(QObject *window,QObject *workspace);

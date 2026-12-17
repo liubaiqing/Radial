@@ -129,26 +129,4 @@ MouseArea {
             }
         }
     }
-    Card {
-        anchors.right: parent.right; anchors.rightMargin: 32
-        anchors.bottom: parent.bottom; anchors.bottomMargin: 47
-        enabled: false; radius: 18; stroke: Theme.divider
-        width: info.implicitWidth+32; height: info.implicitHeight+22
-        Column {
-            id: info
-            anchors.centerIn: parent
-            spacing: 5
-            Text {
-                font.family: Theme.sans; font.pixelSize: 13; font.weight: Font.DemiBold
-                color: Theme.ink
-                text: crop.ready ? "导出范围    "+Number(crop.bounds.width.toFixed(2))+" × "+Number(crop.bounds.height.toFixed(2))+" px" : "框选导出范围"
-            }
-            Text {
-                font.family: Theme.sans; font.pixelSize: 13
-                color: Theme.inkSoft
-                lineHeight: 1.3
-                text: crop.ready ? "拖边调整 · 框内移动 · 框外重画\nEnter 或双击框内导出 · Esc 退出" : "拖动鼠标画框 · Esc 退出"
-            }
-        }
-    }
 }

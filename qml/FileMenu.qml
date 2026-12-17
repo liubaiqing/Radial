@@ -4,6 +4,7 @@ import QtQuick.Dialogs
 
 TraceMenu {
     id: project
+    readonly property bool nativeDialogOpen: openDialog.visible || saveDialog.visible
     objectName: "projectMenu"
     width: 272
 

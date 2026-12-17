@@ -736,9 +736,12 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         backend.addDrawnItem(cutBox);
         backend.selectCanvasItems({});
         root->setProperty("currentTool","cut");
+        auto *cutHint=root->findChild<QQuickItem*>("modifierHintText");
+        check("HINT 切割可直接选择",cutHint && cutHint->isVisible() && cutHint->property("text").toString().contains("点选或框选"));
         const auto leftBox=cursorCenter-QPointF(70,0);
         const auto rightBox=cursorCenter+QPointF(70,0);
         drag(Qt::LeftButton,leftBox,leftBox);
+        check("HINT 已选后说明开放切口",cutHint && cutHint->property("text").toString().contains("开放切口"));
         check("切割工具直接单选",backend.document().selection.size()==1 && viewport->tool()=="cut");
         auto shiftCut=[&](QPointF start,QPointF end) {
             mouse(QEvent::MouseButtonPress,start,Qt::LeftButton,Qt::ShiftModifier);
@@ -806,6 +809,19 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         };
         const bool oldGrid=viewport->property("showGrid").toBool();
         const bool oldSnap=viewport->property("snapGrid").toBool();
+        auto *gridButton=findVisualItem(findVisualItem,testWindow->contentItem(),"toggleGrid");
+        if (gridButton) {
+            root->setProperty("showHint","");
+            const auto pos=gridButton->mapToScene({gridButton->width()/2,gridButton->height()/2});
+            QMouseEvent hoverGrid(QEvent::MouseMove,pos,testWindow->mapToGlobal(pos.toPoint()),
+                                  Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+            QCoreApplication::sendEvent(testWindow,&hoverGrid);
+            QEventLoop dwell;
+            QTimer::singleShot(560,&dwell,&QEventLoop::quit);
+            dwell.exec();
+        }
+        auto *gridHelp=root->findChild<QQuickItem*>("contextHint");
+        check("HINT 网格显示与吸附区分",gridButton && gridHelp && gridHelp->property("scenario").toString()=="H256");
         const auto gridRevision=backend.revision;
         check("侧边网格显示独立于吸附",clickItem("toggleGrid") &&
               backend.revision>gridRevision &&
@@ -2184,9 +2200,15 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
     root->setProperty("currentTool","line");
     mouse(QEvent::MouseButtonPress,{510,380});
     mouse(QEvent::MouseMove,{600,400});
+    auto *hintSurface=root->findChild<QQuickItem*>("contextHint");
+    auto hintIs=[hintSurface](QString id) {
+        return hintSurface && hintSurface->isVisible() && hintSurface->property("scenario").toString()==id;
+    };
+    check("HINT 拖动显示精确输入入口",hintIs("H103"));
     check("PTR03 直线显示长度和角度",viewport->measurements().size()==2);
     for(int code:{Qt::Key_1,Qt::Key_8,Qt::Key_0}) key(code,Qt::NoModifier);
     mouse(QEvent::MouseButtonRelease,{600,400});
+    check("HINT 松手提示保留预览",hintIs("H111"));
     check("PTR03 松开保留预览",viewport->dragging() && backend.itemCount()==0);
     for(int code:{Qt::Key_Tab,Qt::Key_3,Qt::Key_0,Qt::Key_Return}) key(code,Qt::NoModifier);
     const auto precise=backend.document().items.value(0).points;
@@ -2223,6 +2245,7 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
     check("CLI 创建的路径归属可查询",first["interactionOwner"]=="cli" && !first["busy"].toBool());
     drag(Qt::LeftButton,{580,390},{580,390});
     auto takeover=rpc({{"op","tool"},{"action","cancel"}});
+    check("HINT 接管通知",hintIs("result") && root->property("showHint").toString().contains("已接手"));
     check("T04 用户接管保留原有锚点",first["ok"].toBool() && takeover["code"]=="USER_BUSY" &&
           backend.activePath().anchors.size()==2);
     const auto pendingCubic=backend.activePath();

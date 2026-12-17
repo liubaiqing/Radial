@@ -5,6 +5,7 @@ import QtQuick.Dialogs
 // 导出下拉：格式 · 范围 · 位图 DPI
 Card {
     id: root
+    readonly property bool nativeDialogOpen: saveDialog.visible
     objectName: "exportOptions"
     width: 268
     height: content.implicitHeight + 24
