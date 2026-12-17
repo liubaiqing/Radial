@@ -66,6 +66,9 @@ flowchart TB
         doc["Document · 图形、图层、选区、历史"]
         backend -->|分派| cmd
         cmd --> doc
+        doc --> edgePolicy["Item.setOutlineField · 按字段统一描边"]
+        cmd -->|单对象更新| edgePolicy
+        backend -->|选区描边与预览| edgePolicy
         backend -->|持有| project
         project -->|活动与非活动画板| doc
     end

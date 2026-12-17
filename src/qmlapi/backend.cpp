@@ -515,13 +515,8 @@ bool Backend::applyObjectStroke(const QVariantMap &fields,bool record)
             changes.contains("start") || changes.contains("end") ||
             changes.contains("pattern") || changes.contains("cap") || changes.contains("opacity");
         if (needsEdges && !item.ensureEdges()) continue;
-        for (auto it=changes.begin();it!=changes.end();++it) {
-            const auto key=it.key();
-            if (key=="width") item.width=it.value().toDouble();
-            else if (key=="stroke") item.stroke=QColor(it.value().toString());
-            else item.lineStyle[key]=it.value();
-            for (auto &edge:item.edges) edge.style.remove(key);
-        }
+        for (auto it=changes.constBegin();it!=changes.constEnd();++it)
+            item.setOutlineField(it.key(),it.value());
         edited=true;
     }
     if (edited && record) finishOk({});

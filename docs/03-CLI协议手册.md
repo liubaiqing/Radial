@@ -56,6 +56,7 @@ selection.duplicate 与 copy 均创建副本，clipboard.copy 与 clipCopy 写�
 
 - 常用 `type` 为 `path`、`curve`、`rect`、`ellipse`、`arrow`、`text`、`formula`；元件可传母版名，或 `type:"symbol"` 配合 `symbol`。用 `help` 查询母版。
 - 位置用 `x,y`，矩形椭圆用 `w,h`；路径用 `points:[[x,y],…]`，兼容的单段二次曲线用 `quad:[x,y]`。点是图元局部坐标。
+- 对单个对象使用 `{"op":"update","id":"o1","stroke":"#297B9C"}` 或对选区使用 `{"op":"stroke","fields":{"stroke":"#297B9C"}}`，都会移除对应边的局部颜色覆盖，保留局部线宽、透明度和线型。要同时统一其他属性，请显式传入相应字段。旧脚本若要保留异色边，更新位置、尺寸时应省略 `stroke`。
 - 描边用 `stroke` 与 `width`（逻辑 px），填充用 `fill`（支持 `none`）。文字和公式用 `text`、`size`、`font`、`italic`、`spacing`；`mode` 可切换 `text` 和 `formula`。旧工程的母版参数字段不代表 CLI 可执行科学计算。
 - `list` 与 `get` 返回完整的图元序列化视图。工程里的局部节点和边字段与命令写入字段各有契约，扩展时查看 `Backend::applyAdd`、`Backend::applyUpdate` 及 [Item 字段](02-架构与数据模型.md#item-字段)。
 

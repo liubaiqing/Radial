@@ -68,13 +68,13 @@ void applyFields(Item &item, const QVariantMap &request)
     if (request.contains(QStringLiteral("spacing")))
         item.spacing = request.value(QStringLiteral("spacing")).toDouble();
     if (request.contains(QStringLiteral("stroke")))
-        item.stroke = QColor(request.value(QStringLiteral("stroke")).toString());
+        item.setOutlineField("stroke",request.value(QStringLiteral("stroke")).toString());
     if (request.contains(QStringLiteral("fill"))) {
         const QString fill = request.value(QStringLiteral("fill")).toString();
         item.fill = (fill.isEmpty() || fill == QLatin1String("none")) ? QColor(Qt::transparent) : QColor(fill);
     }
     if (request.contains(QStringLiteral("width")))
-        item.width = qBound(0.0, request.value(QStringLiteral("width")).toDouble(), 40.0);
+        item.setOutlineField("width",qBound(0.0, request.value(QStringLiteral("width")).toDouble(), 40.0));
     if (request.contains(QStringLiteral("flip")))
         item.flipX = request.value(QStringLiteral("flip")).toBool();
     if (request.contains(QStringLiteral("z")))

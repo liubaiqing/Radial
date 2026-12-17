@@ -91,6 +91,7 @@ struct Item {
     QVector<QPointF> nodes;
     QVector<Edge> edges;
     bool ensureEdges();
+    void setOutlineField(const QString &key, const QJsonValue &value);
     static QPainterPath circularArc(QPointF start, QPointF through, QPointF end);
     QPainterPath edgePath(const Edge &edge) const;
     static QPainterPath markerPath(const QPainterPath &path, bool start, const QJsonObject &style);

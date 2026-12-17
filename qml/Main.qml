@@ -1037,7 +1037,7 @@ Window {
             x:inspector.x-width-10
             y:inspector.y+190
             onPreviewStarted: editor.beginPropertyAdjustment()
-            onColorPreviewed: (value,opacity) => window.previewStroke({stroke:value.toString(),opacity:opacity})
+            onColorPreviewed: (value,opacity,fields) => window.previewStroke(fields)
             onPreviewFinished: keep => editor.finishPropertyAdjustment(keep)
             onClosed:root.forceActiveFocus()
         }

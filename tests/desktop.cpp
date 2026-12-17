@@ -1870,13 +1870,28 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
             check("线宽滑条拖动可一步撤销",qAbs(current().width-widthBeforeSlider)<.001);
         } else check("线宽滑条松手前同步弹窗、侧栏和图形",false);
 
+        backend.selectPart(outlineBox.id,0);
+        backend.editPart({{"stroke","#ff0000"},{"width",7},{"opacity",0.35},{"pattern","dot"}});
+        backend.clearPartSelection();
         const auto colorBefore=current().toJson();
+        const auto edgeBefore=current().edges.at(0).style;
+        const bool chose=clickItem("propertyStrokeColor") && clickItem("pickerSwatch-3") && clickItem("pickerApply");
+        auto remaining=edgeBefore;
+        remaining.remove("stroke");
+        check("整图选色只统一颜色，保留单边透明度、线宽和线型",chose &&
+              current().stroke==QColor("#297B9C") && current().edges.at(0).style==remaining);
+        if (chose) backend.undo();
+        else key(Qt::Key_Escape,Qt::NoModifier);
+        check("撤销整图选色还原全部边",current().toJson()==colorBefore);
         if (clickItem("propertyStrokeColor")) {
             auto *alpha=visual("colorOpacitySlider");
             if (alpha && alpha->isVisible()) {
                 const auto point=alpha->mapToScene({alpha->width()*.25,alpha->height()/2});
                 mouse(QEvent::MouseButtonPress,point);
                 mouse(QEvent::MouseMove,point+QPointF(40,0));
+                auto alphaRemaining=edgeBefore;
+                alphaRemaining.remove("opacity");
+                check("整图不透明度预览保留单边颜色",current().edges.at(0).style==alphaRemaining);
                 check("调色器不透明度滑条在松手前作用于画布",current().lineStyle.value("opacity").toDouble()>0 &&
                       current().lineStyle.value("opacity").toDouble()<.65);
                 mouse(QEvent::MouseButtonRelease,point+QPointF(40,0));
@@ -1884,6 +1899,10 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
                 check("关闭调色器可取消画布预览",current().toJson()==colorBefore);
             } else check("调色器不透明度滑条在松手前作用于画布",false);
         } else check("调色器不透明度滑条在松手前作用于画布",false);
+        const auto updated=backend.command({{"op","update"},{"id",outlineBox.id},{"stroke","#123456"}});
+        check("update 与整体描边共享颜色覆盖规则",updated.value("ok").toBool() &&
+              current().stroke==QColor("#123456") && current().edges.at(0).style==remaining);
+        backend.undo();
         const QPoint centerPixel=(viewport->viewOrigin()+current().geometryCenter()*viewport->viewScale()).toPoint();
         const auto selectedFrame=renderBoard();
         backend.command({{"op","select"},{"clear",true}});

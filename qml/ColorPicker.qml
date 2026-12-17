@@ -4,7 +4,9 @@ import QtQuick.Controls as C
 C.Popup {
     id: root
     signal previewStarted()
-    signal colorPreviewed(color value, real opacity)
+    signal colorPreviewed(color value, real opacity, var fields)
+    property bool pickedColor: false
+    property real originalOpacity: 1
     signal previewFinished(bool keep)
     property color currentColor: Theme.artInk
     property real opacityValue: 1
@@ -24,6 +26,8 @@ C.Popup {
     closePolicy: C.Popup.CloseOnEscape | C.Popup.CloseOnPressOutside
     function begin(c,alpha) {
         root.currentColor=c
+        pickedColor=false
+        originalOpacity=alpha
         hue=c.hsvHue<0 ? 0 : c.hsvHue
         saturation=c.hsvSaturation
         brightness=c.hsvValue
@@ -31,14 +35,23 @@ C.Popup {
         applying=false
         open()
     }
-    function previewColor() {
+    function previewColor(colorInput=true) {
+        if (colorInput) pickedColor=true
+        // Each preview starts from the transaction snapshot. Send the cumulative edits.
+        const fields={}
+        if (pickedColor) fields.stroke=preview.toString()
+        if (Math.abs(opacityValue-originalOpacity)>1e-8) fields.opacity=opacityValue
+        if (!pickedColor && fields.opacity===undefined) {
+            if (previewing) { previewing=false; previewFinished(false) }
+            return
+        }
         if (!previewing) { previewing=true; previewStarted() }
-        colorPreviewed(preview,opacityValue)
+        colorPreviewed(pickedColor ? preview : currentColor,opacityValue,fields)
     }
     function updateOpacity(value) {
         if (value===opacityValue) return
         opacityValue=value
-        previewColor()
+        previewColor(false)
     }
     onAboutToHide: {
         if (previewing) {
@@ -156,6 +169,7 @@ C.Popup {
             Repeater {
                 model:["#000000","#233454","#6441D6","#297B9C","#2E876D","#C44452","#FFFFFF"]
                 Rectangle {
+                    objectName: "pickerSwatch-"+index
                     width:24;height:24;radius:6;color:modelData;border.color:Theme.divider
                     TapHandler { onTapped: {
                         const c=parent.color;root.hue=c.hsvHue<0?0:c.hsvHue
@@ -167,6 +181,7 @@ C.Popup {
         }
         Rectangle {
             anchors.right:parent.right
+            objectName: "pickerApply"
             width:78;height:31;radius:16;color:Theme.inkToolbar
             Text { anchors.centerIn:parent;text:"应用";color:Theme.surface;font.family:Theme.sans;font.pixelSize:13 }
             TapHandler { onTapped: {root.applying=true;root.close()} }

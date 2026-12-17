@@ -285,6 +285,14 @@ QPainterPath Item::edgePath(const Edge &edge) const
     return path;
 }
 
+void Item::setOutlineField(const QString &key, const QJsonValue &value)
+{
+    if (key=="width") width=value.toDouble();
+    else if (key=="stroke") stroke=QColor(value.toString());
+    else lineStyle[key]=value;
+    for (auto &edge:edges) edge.style.remove(key);
+}
+
 bool Item::ensureEdges()
 {
     if (!edges.isEmpty()) return true;
