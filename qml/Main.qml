@@ -383,6 +383,12 @@ Window {
             }
             if (pendingPrompt.visible || preferences.visible || objectMenu.visible || fileMenu.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible || boardNavigation.menuOpen || layersPanel.menuOpen || (window.activeFocusItem && window.activeFocusItem.cursorPosition !== undefined && k !== Qt.Key_Escape)) return
             const shift = event.modifiers & Qt.ShiftModifier
+            if (boardItem.dragging && !ringHost.opened && !window.floatingPanelOpen &&
+                !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) &&
+                boardItem.precisionKey(k,!!shift || k===Qt.Key_Backtab)) {
+                event.accepted=true
+                return
+            }
             const combo = rkey.shortcutCombination(k, event.modifiers)
             if (!window.boardBusy && !ringHost.subMenu && (!ringHost.opened || ringHost.pinned)) {
                 if (k === Qt.Key_Space && !event.modifiers) {
@@ -487,7 +493,13 @@ Window {
         Rectangle {
             id: drawingBadge
             objectName: "drawingNameBadge"
+            readonly property var values: boardItem.measurements
+            readonly property bool editing: values.some(v => v.active)
+            readonly property bool reading: values.length > 0 && (prefs.liveParameters || editing)
             readonly property string name: {
+                if (reading && window.currentTool==="select") return "移动"
+                if (reading && (window.currentTool==="cut" || window.currentTool==="cutBordered")) return "切割"
+                if (reading && window.currentTool==="rect") return "矩形"
                 if (window.currentTool === "place") return boardItem.pendingSymbol
                 const curve = ringHost.curveChoices.find(entry => entry.tool === window.currentTool)
                 if (curve) return curve.name
@@ -497,20 +509,43 @@ Window {
             readonly property point pointer: drawingPointer.active ? drawingPointer.point.position : window.cursorPos
             visible: name !== "" && !window.croppingExport && !preferences.visible && !polygonPrompt.visible &&
                      !window.floatingPanelOpen && (!ringHost.opened || ringHost.pinned)
-            x: pointer.x + width + 24 <= root.width ? pointer.x + 16 : pointer.x - width - 16
+            readonly property real limit: window.inspectorOpen ? quickView.x - 6 : root.width - 6
+            x: Math.max(6, Math.min(limit-width, pointer.x + width + 20 <= limit ? pointer.x + 16 : pointer.x - width - 16))
             y: pointer.y > height + 20 ? pointer.y - height - 14 : pointer.y + 48
             z: 5
             color: Theme.guideBadge
             radius: 8
-            width: badgeText.implicitWidth + 18
-            height: 24
-            Text {
-                id: badgeText
+            width: readings.implicitWidth + 18
+            height: reading ? 30 : 24
+            Row {
+                id: readings
                 anchors.centerIn: parent
-                text: drawingBadge.name
-                color: Theme.toolBadgeText
-                font.family: Theme.sans
-                font.pixelSize: 12
+                spacing: 6
+                Text {
+                id: badgeText
+                anchors.verticalCenter: parent.verticalCenter
+                    text: drawingBadge.name
+                    color: Theme.toolBadgeText
+                    font.family: Theme.sans
+                    font.pixelSize: 12
+                }
+                Repeater {
+                    model: drawingBadge.reading ? drawingBadge.values : []
+                    Rectangle {
+                        required property var modelData
+                        width: valueText.implicitWidth + 10
+                        height: 22
+                        radius: 5
+                        color: modelData.active ? "white" : modelData.locked ? "#C8F2DC" : "transparent"
+                        Text {
+                            id: valueText
+                            anchors.centerIn: parent
+                            text: (modelData.locked ? "✓ " : "") + modelData.text
+                            color: modelData.active || modelData.locked ? "#292142" : Theme.toolBadgeText
+                            font.pixelSize: 12
+                        }
+                    }
+                }
             }
         }
 

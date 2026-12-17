@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/item.h"
+#include "tools/precision.h"
 #include <QPointF>
 #include <QQuickPaintedItem>
 #include <QVariantMap>
@@ -17,6 +18,7 @@ class Backend;
 class BoardItem : public QQuickPaintedItem
 {
     Q_OBJECT
+    Q_PROPERTY(QVariantList measurements READ measurements NOTIFY measurementsChanged)
     Q_PROPERTY(QVariantMap overlayColors READ overlayColors WRITE setOverlayColors)
     Q_PROPERTY(QPointF viewOrigin READ viewOrigin WRITE setViewOrigin NOTIFY viewChanged)
     Q_PROPERTY(qreal viewScale READ viewScale WRITE setViewScale NOTIFY viewChanged)
@@ -73,7 +75,11 @@ public:
     Q_PROPERTY(bool endpointDrag READ endpointDrag NOTIFY draggingChanged)
     bool endpointDrag() const { return m_localDrag && m_endpointPivot.has_value(); }
 
+public:
+    QVariantList measurements() const;
+    Q_INVOKABLE bool precisionKey(int key,bool backwards);
 signals:
+    void measurementsChanged();
     void gridDisplayChanged();
     void cursorOptionsChanged();
     void viewChanged();
@@ -146,6 +152,9 @@ private:
     const Item *pointerTarget(QPointF point,bool &blocked) const;
     void refreshCursor();
     void trackCursor(const QSinglePointEvent *event);
+    Precision m_input;
+    Precision metrics() const;
+    void finishGesture(QPointF end,Qt::KeyboardModifiers mods,bool inside);
     QVariantMap m_cursorOptions;
     std::optional<ToolCursor> m_lastCursor;
     QPointF m_pointer;

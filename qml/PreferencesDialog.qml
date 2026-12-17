@@ -414,7 +414,7 @@ TraceDialog {
                         text: "恢复默认"
                         objectName: "cursorReset"
                         onClicked: {
-                            for (const key of ["cursorSize","cursorFollow","cursorBadges","snapMarkers","cursorContrast"])
+                            for (const key of ["cursorSize","cursorFollow","cursorBadges","snapMarkers","cursorContrast","liveParameters"])
                                 dialog.settings[key]=SettingsSchema.defaults[key]
                         }
                     }
@@ -451,6 +451,7 @@ TraceDialog {
                     model: [{key:"cursorFollow",label:"跟随切割与端点方向"},
                             {key:"cursorBadges",label:"操作角标"},
                             {key:"snapMarkers",label:"吸附目标标记"},
+                            {key:"liveParameters",label:"实时参数"},
                             {key:"cursorContrast",label:"高对比度指针"}]
                     PreferenceSwitch {
                         required property var modelData

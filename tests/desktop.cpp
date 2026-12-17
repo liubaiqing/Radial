@@ -2181,6 +2181,38 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
     backend.finishPropertyAdjustment(false);
     check("T09 草稿只含已确认图形",!committed.isEmpty() && draftBytes()==committed);
     backend.newDocument();
+    root->setProperty("currentTool","line");
+    mouse(QEvent::MouseButtonPress,{510,380});
+    mouse(QEvent::MouseMove,{600,400});
+    check("PTR03 直线显示长度和角度",viewport->measurements().size()==2);
+    for(int code:{Qt::Key_1,Qt::Key_8,Qt::Key_0}) key(code,Qt::NoModifier);
+    mouse(QEvent::MouseButtonRelease,{600,400});
+    check("PTR03 松开保留预览",viewport->dragging() && backend.itemCount()==0);
+    for(int code:{Qt::Key_Tab,Qt::Key_3,Qt::Key_0,Qt::Key_Return}) key(code,Qt::NoModifier);
+    const auto precise=backend.document().items.value(0).points;
+    check("PTR03 180 px 30°",precise.size()==2 && QLineF(precise.last()-precise.first(),QPointF(90*std::sqrt(3.),-90)).length()<1e-6);
+    backend.newDocument();
+    root->setProperty("currentTool","line");
+    mouse(QEvent::MouseButtonPress,{510,380});
+    mouse(QEvent::MouseMove,{610,410});
+    const auto originalEnd=viewport->dragCursor();
+    key(Qt::Key_7,Qt::NoModifier);
+    mouse(QEvent::MouseButtonRelease,{610,410});
+    key(Qt::Key_Escape,Qt::NoModifier);
+    check("PTR03 Esc 恢复自由预览",viewport->dragging() && backend.itemCount()==0 &&
+          viewport->dragCursor()==originalEnd);
+    key(Qt::Key_Escape,Qt::NoModifier);
+    check("PTR03 再次取消无残留",!viewport->dragging() && viewport->measurements().isEmpty() && !backend.itemCount());
+    root->setProperty("currentTool","place");
+    viewport->setPendingSymbol("标准圆形");
+    mouse(QEvent::MouseButtonPress,{510,380});
+    mouse(QEvent::MouseMove,{610,410});
+    key(Qt::Key_4,Qt::NoModifier);
+    key(Qt::Key_2,Qt::NoModifier);
+    mouse(QEvent::MouseButtonRelease,{610,410});
+    key(Qt::Key_Return,Qt::NoModifier);
+    check("PTR03 圆形半径输入",backend.itemCount()==1 && backend.document().items.value(0).w==84);
+    backend.newDocument();
     root->setProperty("currentTool","cubic");
     drag(Qt::LeftButton,{510,380},{510,380});
     check("T03 未完成锚点禁止外部修改",backend.pendingOnBoard(0) &&

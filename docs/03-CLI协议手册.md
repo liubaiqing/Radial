@@ -176,3 +176,5 @@ Invoke-TraceRequest @{ op="export"; scope="selection"; transparent=$true; path=$
 直接激活工具使用 `{"op":"tool","action":"set","name":"cutBordered"}`。原有工具标识 cut 对应无边切割。已选中图形时可直接执行 `{"op":"cut","x1":50,"y1":0,"x2":50,"y2":100,"bordered":true}`。
 
 设置 showGrid（布尔值）控制网格显示，独立于 snapGrid，二者共享 gridStep。
+
+设置 liveParameters（布尔值，默认 true）控制鼠标旁的实时读数。直接创建图形继续使用 add 等结构化命令。

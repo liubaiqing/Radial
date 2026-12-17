@@ -10,6 +10,8 @@ ARCH-1.0 · Draft 2 · Trace 0.3.0 基线 fd0f9d8。本文定义目标与验收�
 
 ## 当前程序架构图
 
+2026-12-17 · PTR-03（基于 95554c3）。src/tools/precision.h 负责读数、锁定字段和几何换算。BoardItem 持有临时输入，向 Main.qml 提供 measurements，鼠标释放与键盘确认共用 finishGesture。等待确认仍占用画布，预览不单独写入工程或历史。
+
 2026-12-17 · 核对基准为 66f2cfa 加本次维护。PageTag 请求新增或切换画板，Backend 通过 documentReplaced 与 boardsChanged 通知 BoardItem 暂停和恢复对应的绘制会话。只有明确结束绘制才提交路径。WorkspaceSettings 统一订阅 SettingsSchema.defaults 中的偏好变更，最近工程列表由工程操作维护，独立于偏好版本通知。网格显示与网格吸附共用间距，分别控制；显示网格仅在 BoardItem 的画布背景绘制。窗口和画布共享主题指针强调色。
 
 2026-12-17 · BRAND-01（基于 80f51b7）。BrandResources 提供 Radial 标题与工程过滤器。DocPill 使用跟随主题的 BrandMark，Windows 资源与 Qt 窗口共用 radial.ico。radial.cmd 和 trace.cmd 均调用 trace.cjs，继续使用 Trace.Editor。Qt 内部 Trace 应用标识和旧草稿路径保持不变。
@@ -66,6 +68,8 @@ flowchart TB
     backend -.->|画板与路径变更| control
     backend -->|查找领域| registry
     batch -->|校验资格| registry
+    board --> precision["Precision · 临时参数与坐标换算"]
+    board -.->|实时读数| ui
     board --> tools["PathSession、CutGesture 与 DrawingTools"]
     board -->|含边或无边| cut["Document.cutPreview · 切片与局部补边"]
     cut -.->|预览数据| renderer

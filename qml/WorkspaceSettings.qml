@@ -19,6 +19,7 @@ Settings {
     property bool cursorFollow: SettingsSchema.defaults.cursorFollow
     property bool cursorBadges: SettingsSchema.defaults.cursorBadges
     property bool snapMarkers: SettingsSchema.defaults.snapMarkers
+    property bool liveParameters: SettingsSchema.defaults.liveParameters
     property bool cursorContrast: SettingsSchema.defaults.cursorContrast
     property bool snap: SettingsSchema.defaults.snap
     property bool guides: SettingsSchema.defaults.guides

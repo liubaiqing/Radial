@@ -20,6 +20,10 @@ BoardItem::BoardItem(QQuickItem *parent)
     : QQuickPaintedItem(parent)
 {
     setAcceptHoverEvents(true);
+    connect(this,&BoardItem::draggingChanged,this,[this] {
+        if (!m_dragging) m_input={};
+        emit measurementsChanged();
+    });
     connect(this,&BoardItem::gridDisplayChanged,this,[this] { update(); });
     connect(this,&BoardItem::cursorOptionsChanged,this,[this] {
         m_mods.setFlag(Qt::ShiftModifier,m_cursorOptions.value("shift").toBool());
@@ -159,7 +163,20 @@ void BoardItem::setFineTune(bool value)
 
 Item BoardItem::componentAt(QPointF p) const
 {
-    return DrawingTools::component(m_pendingSymbol,m_polygonSides,p);
+    auto item=DrawingTools::component(m_pendingSymbol,m_polygonSides,p);
+    if (m_dragging && m_moved && m_tool=="place") {
+        const auto m=metrics();
+        if (m.kind==Precision::Radius) {
+            item.w=item.h=2*m.value(0);
+            item.pos=m_press-QPointF(item.w/2,item.h/2);
+        } else if (m.kind==Precision::Side || m.kind==Precision::Box) {
+            const QRectF box=QRectF(m_press,m.end()).normalized();
+            if (!box.isEmpty()) {
+                item.w=box.width();item.h=box.height();item.pos=box.topLeft();
+            }
+        }
+    }
+    return item;
 }
 
 std::optional<Item> BoardItem::dragItem(QPointF end) const
@@ -420,6 +437,7 @@ void BoardItem::finishPointDrag(bool commit)
 void BoardItem::mouseUngrabEvent()
 {
     m_rightPress.reset();
+    if (m_input.released) return;
     if (m_dragging && pathTool()) {
         m_dragging=m_moved=false;
         m_pointerOnBoard=false;
@@ -638,6 +656,12 @@ void BoardItem::paint(QPainter *painter)
         }
     }
 
+    if (m_input.field>=0) {
+        painter->save();
+        painter->setPen(QPen(overlay("pathPreview"),unitsPerPixel(),Qt::DashLine));
+        painter->drawLine(m_input.origin,m_input.freeEnd);
+        painter->restore();
+    }
     if (m_dragging && m_moved && m_marquee) {
         QPen pen(overlay("pathPreview"), 1.5);
         pen.setDashPattern({4, 3});
@@ -795,6 +819,12 @@ BoardItem::PartHit BoardItem::partAt(QPointF point,Qt::KeyboardModifiers mods,bo
 
 void BoardItem::mousePressEvent(QMouseEvent *event)
 {
+    if (m_input.released) {
+        if (m_input.field<0 && event->button()==Qt::LeftButton)
+            finishGesture(snap(toScene(event->position()),event->modifiers()),event->modifiers(),true);
+        event->accept();
+        return;
+    }
     trackCursor(event);
     const auto refresh=qScopeGuard([this]{refreshCursor();});
     if (event->button() == Qt::RightButton && m_backend) {
@@ -895,6 +925,81 @@ void BoardItem::mousePressEvent(QMouseEvent *event)
     event->accept();
 }
 
+Precision BoardItem::metrics() const
+{
+    if (m_input.field>=0) return m_input;
+    Precision m;
+    if (!m_dragging || m_marquee || m_localDrag ||
+        (m_tool=="select" && (m_rx || m_ry || m_geometryHandle>=0 || m_original.isEmpty()))) return m;
+    m.kind=CutGesture::matches(m_tool) ? Precision::Cut : Precision::classify(m_tool,m_pendingSymbol);
+    m.origin=m_tool=="pen" && !m_pending.isEmpty() ? m_pending.last() : m_press;
+    m.freeEnd=m_cursor;
+    return m;
+}
+
+QVariantList BoardItem::measurements() const
+{
+    const auto m=metrics();
+    QVariantList out;
+    if(m.kind==Precision::None || (!m_moved && m.field<0)) return out;
+    for(int i=0;i<m.count();++i) {
+        const bool current=i==m.field;
+        auto number=QString::number(m.value(i),'f',2);
+        while(number.endsWith('0')) number.chop(1);
+        if(number.endsWith('.')) number.chop(1);
+        if(number=="-0") number="0";
+        if(current && !m.buffer.isEmpty()) number=m.buffer;
+        out.append(QVariantMap{{"active",current},{"locked",!current && m.fixed[i].has_value()},
+            {"text",m.label(i)+" "+number+(m.angle(i)?"°":" px")}});
+    }
+    return out;
+}
+
+bool BoardItem::precisionKey(int key,bool backwards)
+{
+    auto &m=m_input;
+    const bool number=(key>=Qt::Key_0 && key<=Qt::Key_9) || key==Qt::Key_Period || key==Qt::Key_Minus;
+    if(m.field<0) {
+        if(!number || !m_moved || metrics().kind==Precision::None) return false;
+        const bool released=m.released;
+        m=metrics();
+        m.released=released;
+        if(key==Qt::Key_Minus && m.kind!=Precision::Move && m.kind!=Precision::Cut) {m={};return false;}
+        m.field=0;
+    }
+    if(key==Qt::Key_Escape) {
+        m_cursor=m.freeEnd;
+        const bool released=m.released;
+        m={};
+        m.released=released;
+    } else if(key==Qt::Key_Return || key==Qt::Key_Enter) {
+        if(!m.valid()) {
+            m_backend->setHint("请检查参数，长度和尺寸应大于零");
+            return true;
+        }
+        const auto target=m.end();
+        if ((m.kind==Precision::Line || m.kind==Precision::Box || m.kind==Precision::Ellipse)
+            && m_tool!="place" && m_tool!="pen" && !dragItem(target)) {
+            m_backend->setHint("尺寸过小，请放大视图或增加尺寸");return true;
+        }
+        finishGesture(target,Qt::NoModifier,true);
+        return true;
+    } else if(key==Qt::Key_Tab || key==Qt::Key_Backtab) {
+        if(!m.buffer.isEmpty() && !m.fixed[m.field]) return true;
+        m.fixed[m.field]=m.value(m.field);
+        m.field=(m.field+(backwards?-1:1)+m.count())%m.count();
+        m.buffer.clear();
+    } else if(number || key==Qt::Key_Backspace) m.type(key);
+    else return true;
+    if(m.field>=0) {
+        m_cursor=m.end();
+        m_snapHit.reset();m_guideLabels.clear();
+    }
+    if(m_tool=="select") applySelectionDrag(Qt::NoModifier);
+    emit measurementsChanged();update();
+    return true;
+}
+
 void BoardItem::mouseMoveEvent(QMouseEvent *event)
 {
     trackCursor(event);
@@ -913,6 +1018,7 @@ void BoardItem::mouseMoveEvent(QMouseEvent *event)
         event->accept();
         return;
     }
+    if(m_input.field>=0) {event->accept();return;}
     const auto raw=toScene(event->position());
     m_cursor=snap(raw,event->modifiers());
     if (!m_dragging) {
@@ -922,6 +1028,7 @@ void BoardItem::mouseMoveEvent(QMouseEvent *event)
     if (!m_moved && QLineF(CutGesture::matches(m_tool) ? m_rawPress : m_press, raw).length() > 2*unitsPerPixel())
         m_moved = true;
 
+    emit measurementsChanged();
     if (m_tool == QLatin1String("select") && m_moved) {
         if (m_marquee) { update(); return; }
         applySelectionDrag(event->modifiers());
@@ -999,10 +1106,18 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
         event->accept();
         return;
     }
-    const QPointF end = snap(toScene(event->position()),event->modifiers());
+    event->accept();
+    if(m_input.field>=0) {m_input.released=true;return;}
+    finishGesture(snap(toScene(event->position()),event->modifiers()),event->modifiers(),contains(event->position()));
+}
+
+void BoardItem::finishGesture(QPointF end,Qt::KeyboardModifiers mods,bool inside)
+{
+    const auto placement=m_dragging && m_tool=="place" && inside && !m_pendingSymbol.isEmpty();
+    m_cursor=end;
+    const auto placed=placement ? std::optional{componentAt(end)} : std::nullopt;
     if (m_dragSnapshotTaken && m_tool=="select" && !m_marquee) {
-        m_cursor=end;
-        applySelectionDrag(event->modifiers());
+        applySelectionDrag(mods);
     }
     const bool selecting=m_marquee;
     if (m_dragging && selecting && m_moved) selectArea(end);
@@ -1034,20 +1149,17 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
         }
         m_moved = false;
         update();
-        event->accept();
         return;
     }
 
     if (m_tool == QLatin1String("select")) {
         m_moved = false;
-        event->accept();
         return;
     }
 
     if (wasDragging && CutGesture::matches(m_tool) && (selecting || !m_moved)) {
         m_moved=false;
         emit interactionFinished();
-        event->accept();
         return;
     }
     if (wasDragging && CutGesture::matches(m_tool) && m_moved) {
@@ -1058,17 +1170,15 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
         m_press = end;
         update();
         emit interactionFinished();
-        event->accept();
         return;
     }
 
     if (!wasDragging) {
-        event->accept();
         return;
     }
 
-    if (m_tool == "place" && !m_pendingSymbol.isEmpty() && contains(event->position())) {
-        m_backend->addDrawnItem(componentAt(end));
+    if (placed) {
+        m_backend->addDrawnItem(*placed);
         m_lastPlacement = end;
         m_cursor = end;
     } else if (const auto item = dragItem(end)) {
@@ -1078,13 +1188,18 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
     m_press = end;
     update();
     emit interactionFinished();
-    event->accept();
 }
 
 void BoardItem::hoverMoveEvent(QHoverEvent *event)
 {
     trackCursor(event);
     const auto refresh=qScopeGuard([this]{refreshCursor();});
+    if(m_input.released && m_input.field<0) {
+        m_cursor=snap(toScene(event->position()),event->modifiers());
+        if (m_tool=="select") applySelectionDrag(event->modifiers());
+        emit measurementsChanged();
+        update();
+    }
     if (m_dragging) return; // A synthetic hover must not overwrite the grabbed pointer.
     m_pointerOnBoard = true;
     if (m_tool=="place" || !m_pending.isEmpty()) {

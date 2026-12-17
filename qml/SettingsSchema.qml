@@ -9,6 +9,7 @@ QtObject {
         cursorBadges:true,
         snapMarkers:true,
         cursorContrast:false,
+        liveParameters:true,
         snap:false,
         guides:true,
         snapPoints:true,
