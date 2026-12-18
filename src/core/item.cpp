@@ -602,6 +602,10 @@ QJsonObject Item::toJson(bool withSelection) const
 {
     QJsonObject object;
     object[QStringLiteral("id")] = id;
+    if (!constraintSource.isEmpty() && !constraints.isEmpty()) {
+        object["constraintSource"]=constraintSource;
+        object["constraints"]=QJsonArray::fromStringList(constraints);
+    }
     object[QStringLiteral("type")] = kindName(kind);
     object[QStringLiteral("x")] = pos.x();
     object[QStringLiteral("y")] = pos.y();
@@ -704,6 +708,17 @@ Item Item::fromJson(const QJsonObject &object)
     item.hidden=object.value("hidden").toBool();
     item.locked=object.value("locked").toBool();
     item.id = object.value(QStringLiteral("id")).toString();
+    const auto source=object.value("constraintSource").toString();
+    const auto rules=object.value("constraints").toArray();
+    if (!source.isEmpty() && source!=item.id && rules.size()<=2) {
+        for (const auto &rule:rules) {
+            const auto mode=rule.toString();
+            if (mode=="parallel" || mode=="perpendicular" || mode=="equalLength" ||
+                mode=="collinear" || mode=="equalRadius" || mode=="concentric")
+                item.constraints.append(mode);
+        }
+        if (!item.constraints.isEmpty()) item.constraintSource=source;
+    }
     const QString type = object.value(QStringLiteral("type")).toString();
     if (masters().contains(type)) {
         item.kind = Kind::Symbol;

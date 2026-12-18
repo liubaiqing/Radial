@@ -4,6 +4,8 @@
 #include "branding.h"
 #include <QSaveFile>
 #include "qmlapi/backend.h"
+#include "core/pathjoin.h"
+#include "geometry/constraints.h"
 #include "interaction/batch.h"
 
 #include <QDateTime>
@@ -464,6 +466,13 @@ void Backend::pickPart(int edge,int node)
     selectPart(id,edge,node);
 }
 
+QVariantMap Backend::selectedPathAction() const
+{
+    const auto part=selectedPart();
+    if (part.node<0 || previewing()) return {};
+    return pathAction(m_project.m_document,part.id,part.node);
+}
+
 QVariantMap Backend::partInfo() const
 {
     const auto part=selectedPart();
@@ -477,6 +486,7 @@ QVariantMap Backend::partInfo() const
         edges.append(QVariantMap{{"from",edge.from},{"to",edge.to},{"curved",edge.curved}});
     for (const auto &node : local.nodes) nodes.append(local.localToScene().map(node));
     out["edges"]=edges;out["nodes"]=nodes;
+    out["editablePath"]=local.isLinework() && local.clip.isEmpty() && !local.edges.isEmpty();
     if (part.node>=0 && part.node<nodes.size()) {
         const auto point=nodes.at(part.node).toPointF();
         out["x"]=point.x();out["y"]=point.y();
@@ -578,6 +588,7 @@ bool Backend::previewPropertyAdjustment(const QString &target,const QVariantMap 
         m_selectedNode=previousPart.node;
         return false;
     }
+    solvePreview();
     m_adjustmentChanged=true;
     emit changed();
     return true;
@@ -598,6 +609,22 @@ void Backend::finishPropertyAdjustment(bool commit)
     finishPreview(commit && changedDuringAdjustment);
 }
 
+void Backend::solvePreview()
+{
+    auto &doc=m_project.m_document;
+    m_constraintPreview=false;
+    if (!m_previewBase || m_previewBase->items.size()!=doc.items.size()) return;
+    // Continuous gestures preserve item order. Recompute dependents from the
+    // initial pose, otherwise repeated projections accumulate across frames.
+    for (int i=0;i<doc.items.size();++i) {
+        const auto &original=m_previewBase->items.at(i);
+        if (original.constraintSource.isEmpty()) continue;
+        m_constraintPreview=true;
+        if (!original.selected && original.id==doc.items.at(i).id) doc.items[i]=original;
+    }
+    if (m_constraintPreview) applyConstraints(doc,true);
+}
+
 void Backend::previewDrag(const SelectionDrag &drag,QPointF delta,bool centered,bool proportional)
 {
     if (!previewing()) {
@@ -605,6 +632,7 @@ void Backend::previewDrag(const SelectionDrag &drag,QPointF delta,bool centered,
         if (drag.transforming()) m_project.m_document.pushDragState({});
     }
     drag.apply(m_project.m_document,delta,centered,proportional);
+    solvePreview();
     QScopedValueRollback<bool> preview(m_dragPreview,true);
     emit changed();
 }
@@ -672,7 +700,7 @@ bool Backend::applyPart(const QVariantMap &fields, bool record)
         if (segment.form == CurveForm::Arc && next.edgePath(segment).isEmpty()) return false;
         *item = next;
         if (record) finishOk({});
-        else emit partPreviewChanged();
+        else { solvePreview(); emit partPreviewChanged(); }
         return true;
     }
     if (part.node>=0 && part.node<next.nodes.size()) {
@@ -684,7 +712,7 @@ bool Backend::applyPart(const QVariantMap &fields, bool record)
             alignNodeHandles(next,part.node);
             *item=next;
             if (record) finishOk({});
-            else emit partPreviewChanged();
+            else { solvePreview(); emit partPreviewChanged(); }
             return true;
         }
         if (!fields.contains("x") && !fields.contains("y")) return false;
@@ -709,7 +737,7 @@ bool Backend::applyPart(const QVariantMap &fields, bool record)
     } else return false;
     *item=next;
     if (record) finishOk({});
-    else emit partPreviewChanged();
+    else { solvePreview(); emit partPreviewChanged(); }
     return true;
 }
 
@@ -746,6 +774,7 @@ QVariantMap Backend::selectionInfo() const
                                                            : QStringLiteral("none");
         info[QStringLiteral("hasFill")] = item.isFilled();
         info[QStringLiteral("count")] = m_project.m_document.selection.size();
+        info["constraintOptions"]=constraintOptions(m_project.m_document);
         return info;
     }
     return QVariantMap{{QStringLiteral("count"), 0}};

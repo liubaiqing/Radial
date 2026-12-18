@@ -10,6 +10,8 @@ ARCH-1.0 · Draft 2 · Trace 0.3.0 基线 fd0f9d8。本文定义目标与验收�
 
 ## 当前程序架构图
 
+2026-12-18 · 核对基准 52950b9 加本次图形系统变更。路径拓扑、布尔区域、变换与约束由独立模型和几何函数计算。本机元件通过库服务跨工程复用，临时预览使用独立文档。
+
 2026-12-17 · PTR-03（基于 95554c3）。src/tools/precision.h 负责读数、锁定字段和几何换算。BoardItem 持有临时输入，向 Main.qml 提供 measurements，鼠标释放与键盘确认共用 finishGesture。等待确认仍占用画布，预览不单独写入工程或历史。
 
 2026-12-17 · 核对基准为 66f2cfa 加本次维护。PageTag 请求新增或切换画板，Backend 通过 documentReplaced 与 boardsChanged 通知 BoardItem 暂停和恢复对应的绘制会话。只有明确结束绘制才提交路径。WorkspaceSettings 统一订阅 SettingsSchema.defaults 中的偏好变更，最近工程列表由工程操作维护，独立于偏好版本通知。网格显示与网格吸附共用间距，分别控制；显示网格仅在 BoardItem 的画布背景绘制。窗口和画布共享主题指针强调色。
@@ -66,6 +68,22 @@ flowchart TB
         doc["Document · 图形、图层、选区、历史"]
         backend -->|分派| cmd
         cmd --> doc
+        cmd --> constraints["setConstraint · 建立和解除"]
+        doc -->|提交历史前| follow["applyConstraints · 依赖顺序求解"]
+        backend -->|预览| follow
+        cmd --> lib["libraryCommand · 本机元件"]
+        lib --> storageLib["library.json · 原子替换"]
+        board -->|临时样本| lib
+        lib -->|独立副本| doc
+        cmd --> paths["pathjoin / pathedit · 连接、断开、节点与边"]
+        paths --> doc
+        cmd --> areas["booleanSelection · 闭合区域计算"]
+        areas --> doc
+        cmd --> array["arraySelection · 复制与变换"]
+        array --> doc
+        array --> transforms["arrayTransforms · 生成变换矩阵"]
+        board -->|阵列预览| transforms
+        backend -->|查询连接候选| paths
         doc --> edgePolicy["Item.setOutlineField · 按字段统一描边"]
         cmd -->|单对象更新| edgePolicy
         backend -->|选区描边与预览| edgePolicy
@@ -81,6 +99,10 @@ flowchart TB
     board -->|含边或无边| cut["Document.cutPreview · 切片与局部补边"]
     cut -.->|预览数据| renderer
     ui -->|editor| backend
+    ui --> dialog["ArrayDialog · 阵列参数"]
+    dialog -->|确认| backend
+    dialog -->|临时预览| board
+    exportInk["导出边界计算"] -->|mixedStrokeBounds| renderer
     cli -->|普通编辑请求| backend
     batch -->|复核后一次提交| backend
     board -->|只读访问及可切割目标判定| doc

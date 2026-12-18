@@ -32,7 +32,7 @@ Rectangle {
                 delegate: Rectangle {
                     objectName: "ringSubject-" + modelData
                     implicitHeight: 32
-                    implicitWidth: Math.floor((flick.width - 9)/4)
+                    implicitWidth: Math.floor((flick.width-3*(root.subjects.length-1))/Math.max(1,root.subjects.length))
                     Layout.preferredHeight: 32
                     Layout.preferredWidth: implicitWidth
                     radius: 16

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/item.h"
+#include "core/document.h"
 #include "tools/precision.h"
 #include <QPointF>
 #include <QQuickPaintedItem>
@@ -46,6 +46,8 @@ public:
     void setOverlayColors(const QVariantMap &colors) { m_overlayColors=colors; update(); }
     explicit BoardItem(QQuickItem *parent = nullptr);
 
+    Q_INVOKABLE void previewLocal(const QString &name,QPointF point);
+    Q_INVOKABLE void previewArray(const QVariantMap &request);
     void paint(QPainter *painter) override;
     bool contains(const QPointF &point) const override;
     QPointF viewOrigin() const { return m_viewOrigin; }
@@ -109,6 +111,11 @@ protected:
     void hoverLeaveEvent(QHoverEvent *event) override;
 
 private:
+    QString m_localName;
+    QPointF m_localPoint;
+    std::optional<Document> m_localSample;
+    QVector<QRectF> m_localBounds;
+    QVector<QTransform> m_arrayTransforms;
     QPointF snap(QPointF point, Qt::KeyboardModifiers modifiers = Qt::NoModifier);
     void paintGuides(QPainter *painter) const;
     bool m_showGrid=false;

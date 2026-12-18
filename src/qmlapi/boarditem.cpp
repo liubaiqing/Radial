@@ -1,3 +1,4 @@
+#include "geometry/array.h"
 #include "tools/pathsession.h"
 #include "tools/selectiondrag.h"
 #include "rendering/artwork.h"
@@ -13,6 +14,7 @@
 
 #include "qmlapi/backend.h"
 #include "services/formula.h"
+#include "services/library.h"
 
 namespace trace {
 
@@ -57,7 +59,7 @@ void BoardItem::setBackend(Backend *backend)
                 if (m_pointerOnBoard) refreshCursor();
             }
             if (m_backend->selectionChangeOnly()) { update(); return; }
-            if (m_backend->dragPreviewActive() && !m_renderBounds.isEmpty()) {
+            if (m_backend->dragPreviewActive() && !m_backend->constraintPreview() && !m_renderBounds.isEmpty()) {
                 const auto &doc=m_backend->document();
                 if (doc.items.size()!=m_renderBounds.size()) m_renderBounds.clear();
                 else for (const auto &original:m_original) {
@@ -68,6 +70,7 @@ void BoardItem::setBackend(Backend *backend)
             update();
         });
         connect(m_backend,&Backend::partPreviewChanged,this,[this] {
+            if (m_backend->constraintPreview()) m_renderBounds.clear();
             const auto &doc=m_backend->document();
             if (!doc.items.isEmpty() && m_renderBounds.size()==doc.items.size()) {
                 const auto *changed=doc.find(m_backend->selectedPart().id);
@@ -451,6 +454,39 @@ void BoardItem::mouseUngrabEvent()
     QQuickPaintedItem::mouseUngrabEvent();
 }
 
+void BoardItem::previewLocal(const QString &name,QPointF point)
+{
+    if (name!=m_localName) {
+        m_localName=name;
+        m_localSample.reset();
+        m_localBounds.clear();
+        if (!name.isEmpty()) {
+            // Keep a detached, origin-centred sample only for this placement session.
+            const auto result=libraryCommand(m_localSample.emplace(),
+                {{"op","library"},{"action","place"},{"name",name},{"x",0},{"y",0}});
+            if (!result.value("ok").toBool()) {
+                m_localSample.reset();
+                update();
+                if (m_backend) m_backend->reportProjectMessage(result.value("error").toString());
+                return;
+            }
+            m_localBounds.reserve(m_localSample->items.size());
+            for (const auto &item:std::as_const(m_localSample->items))
+                m_localBounds.append(item.sceneBounds().adjusted(-2,-2,2,2));
+        }
+    } else if (!m_localSample || m_localPoint==point) return;
+    m_localPoint=point;
+    update();
+}
+
+void BoardItem::previewArray(const QVariantMap &request)
+{
+    m_arrayTransforms.clear();
+    if(m_backend && !request.isEmpty())
+        arrayTransforms(m_backend->document(),request,m_arrayTransforms);
+    update();
+}
+
 void BoardItem::paint(QPainter *painter)
 {
     if (!m_backend) {
@@ -524,6 +560,36 @@ void BoardItem::paint(QPainter *painter)
     const auto preview=cutting && cut.valid()
         ? document.cutPreview(cut.start,cut.end,cut.gap(),cut.bordered) : Document::CutPieces{};
     ArtworkRenderer::paint(document,painter,visible,m_renderBounds,preview);
+    if (m_localSample) {
+        painter->save();
+        painter->translate(m_localPoint);
+        painter->setOpacity(0.65);
+        ArtworkRenderer::paint(*m_localSample,painter,visible.translated(-m_localPoint),m_localBounds);
+        painter->restore();
+    }
+    if (!m_arrayTransforms.isEmpty() && !document.selection.isEmpty()) {
+        // Keep the overlay bounded for large arrays and dense paths.
+        constexpr int maxElements=50000;
+        QPainterPath outline;
+        if(document.selection.size()*m_arrayTransforms.size()<=1000) {
+            for(const auto &item:document.items) if(item.selected) {
+                const auto path=item.scenePath();
+                if(!item.clip.isEmpty() || (outline.elementCount()+path.elementCount())*m_arrayTransforms.size()>maxElements) {
+                    outline={};
+                    break;
+                }
+                outline.addPath(path);
+            }
+        }
+        if(outline.isEmpty()) outline.addRect(document.selectionBounds());
+        painter->save();
+        QPen ghost(overlay("pathPreview"),1,Qt::DashLine);
+        ghost.setCosmetic(true);
+        painter->setPen(ghost);
+        painter->setBrush(Qt::NoBrush);
+        for(const auto &tr:m_arrayTransforms) painter->drawPath(tr.map(outline));
+        painter->restore();
+    }
     if (!cutting && !document.selection.isEmpty()) {
         const auto part=m_fineTune ? m_backend->selectedPart() : Backend::PartSelection{};
         const auto id=document.selection.size()==1?*document.selection.cbegin():QString{};

@@ -5,6 +5,27 @@ function hover(h,item) {
     if (!item || !item.visible || !item.enabled) return null
     const name=item.objectName || "", app=h.app, p=h.settingsSource
     const direct={
+        saveLocalComponent:["H278","本机元件","跨工程取用 · 放置后可独立编辑"],
+        "ringSubject-我的":["H279","我的元件","选取已保存在本机的图形"],
+        contextArray:["H280","变换与阵列","总数含原件 · 设为 1 只变换原件"],
+        contextConstraintMenuEntry:["H281","几何约束","点击后持续联动 · 上层跟随下层"],
+        "constraint-clear":["H282","解除约束","所选从动图形停止跟随"],
+        contextBooleanMenuEntry:["H283","布尔运算","选择未编组、未裁切的闭合轮廓"],
+        "boolean-union":["H284","联集","保留所有图形覆盖的区域"],
+        "boolean-intersect":["H285","交集","只保留所有图形共同覆盖的区域"],
+        "boolean-subtract":["H286","差集","从底层轮廓减去上层覆盖的区域"],
+        "boolean-xor":["H287","排除","保留被奇数个图形覆盖的区域"],
+        "boolean-divide":["H288","分割","选择两个轮廓 · 分离重叠与独有区域"],
+        contextBringToFront:["H154","置于顶层","把选中图形移到同层级最前方"],
+        contextAlignBottom:["H268","底端对齐","沿选区底边对齐图形"],
+        contextExportSelection:["H222","导出选区","仅导出所选对象 · PNG 可保留透明背景"],
+        layerContextGroup:["H269",app.shortcutLabel("group") || "编组","把多选图层合成一个可展开的组"],
+        layerContextUngroup:["H270",app.shortcutLabel("ungroup") || "解组","拆开分组并保留其中的图形"],
+        layerContextDelete:["H271","删除","删除组会一并移除组内图形"],
+        cursorFollow:["H272","方向跟随","剪刀与端点指针随拖动方向转动"],
+        cursorBadges:["H273","操作角标","隐藏角标仍可加选、减选与约束"],
+        snapMarkers:["H274","吸附标记","只切换落点标记 · 不改变吸附"],
+        exportNamingChoice:["H275","文件名","设置导出时默认使用的命名方式"],
         toggleInspector:["H014","单击","展开或收起侧栏 · 选中图形也可打开"],
         fitWindow:["H010",app.shortcutLabel("fit"),"缩放并居中显示当前画板内容"],
         centerOrigin:["H012","单击","返回画布原点 · 保持当前缩放"],
@@ -36,6 +57,12 @@ function hover(h,item) {
         "ringStatus-object":["H022","点两次再长按","选中图形后使用对象环"]
     }
     if(direct[name]) return direct[name]
+    if(name.startsWith("constraint-")) {
+        const circles=name==="constraint-equalRadius" || name==="constraint-concentric"
+        return ["H289",item.text || "约束",circles ? "选两个圆 · 上层圆持续跟随下层圆" : "选两条直线或箭头 · 上层跟随下层"]
+    }
+    if(name.startsWith("shortcut-")) return ["H244","单击录入","按新组合键 · Esc 取消"]
+    if(name.startsWith("projectRecent-")) return ["H276","最近工程","打开前先处理当前工程的未保存内容"]
     if(name.startsWith("layerName-")) return ["H172","双击","修改名称 · 拖动调整层序"]
     if(name.startsWith("layerRow-")) return ["H169","图层","Ctrl 多选 · Shift 连选 · 右键管理"]
     if(name.startsWith("layerEye-")) return ["H179","单击","切换显示 · 隐藏层不导出"]
@@ -55,6 +82,12 @@ function resolve(h) {
     const t=a.currentTool, n=a.pathCount, values=h.reading
     const over=hover(h,h.hovered)
     if(h.fileDialog) return null
+    if(a.savingLocal || a.arrayOpen) {
+        if(a.showHint && /同名|请输入|超出|无法|失败|无效|请指定|最多|正忙|错误/.test(a.showHint))
+            return ["result","",a.showHint]
+        if(a.savingLocal) return ["H290","本机保存","取一个新名称 · 在元件环「我的」取用"]
+        return ["H291","阵列预览","总数含原件 · 设为 1 只变换原件\n确认后应用 · Esc 取消"]
+    }
     if(h.confirmation) return ["H260","请确认","核对操作范围 · Esc 返回"]
     if(a.showHint && /已接手|失败|错误|无效|请先|过小|无法|不允许|需要三个|请检查/.test(a.showHint))
         return ["result","",a.showHint]
@@ -79,7 +112,7 @@ function resolve(h) {
         if(h.field.inputMethodComposing) return ["ime","输入法","选字完成后再确认"]
         if(h.field.objectName==="projectNameEditor") return ["H205","Enter","确认工程名 · Esc 取消"]
         if(h.layers.editingId) return ["H173","Enter","确认图层名称 · Esc 取消"]
-        if(a.openPanel==="search") return ["H041","搜索","输入元件名称 · Esc 关闭"]
+        if(a.openPanel==="search") return h.searchEmpty?["H042","无结果","缩短关键词或换个名称"]:["H041","搜索","输入元件名称 · Esc 关闭"]
         if(a.openPanel==="text") return ["H095","编辑","完成后确认插入 · Esc 取消"]
         return ["H123","Enter","确认有效值 · 点击框外结束输入"]
     }
@@ -107,6 +140,8 @@ function resolve(h) {
     if(a.openPanel==="text") return ["H095","文字","输入文字或公式后确认插入"]
     if(h.boardMenu) return ["H257","切换画板","未完成路径保留在原画板"]
     if(h.menuOpen) return over || ["H016","菜单","选择命令 · 单击外部收起"]
+    if(a.localComponentName && (!r.opened || (r.pinned && r.hot<0 && !r.draggingCenter)))
+        return ["H292","我的元件","单击放置独立副本 · 右键或 Esc 取消"]
     if(a.spaceDown || t==="hand") return ["H005",a.spaceDown?"空格":"抓手",a.spaceDown?"左键拖动画布 · 松开空格返回":"拖动画布 · "+a.shortcutLabel("select")+" 返回选择"]
     if(b.endpointDrag) return ["H064","Shift",a.shiftHeld?"仅改变长度 · 松开自由调整":"按住锁定原方向，仅调长度"]
     if(b.dragging && values.length) {
@@ -117,14 +152,20 @@ function resolve(h) {
         if(r.draggingCenter) return ["H029","拖动","移动轮盘 · 松开定位"]
         if(r.subMenu) {
             const sub=r.subChoices[r.subIndex]
+            if(r.subKeyboard) return ["H277","1–"+r.subChoices.length,
+                "数字直接选取 · 方向键切换\nEnter 确认 · Esc 返回"]
             return ["H261",sub?sub.name:"移到外圈",(sub?sub.description:"选择"+(r.subAction==="cut"?"含边或无边切割":"曲线类型"))+" · "+(r.pinned?"单击使用":"松 R 使用")]
         }
         if(r.ringName==="object" && !doc.hasSelection) return ["H031","先选择","单击图形 · Shift 单击增减选区"]
-        if(r.keyboardSelection && r.pinned) return ["H028","Enter","确认所选命令 · 轻点 R 收起"]
+        if(r.keyboardSelection) {
+            const choice=r.entries[r.hot]
+            if(!choice) return ["H024","空位","按其他扇区数字重新选择"]
+            return [r.pinned?"H028":"H025",r.pinned?"Enter":"松开 R","确认"+(choice.label||choice.name||"所选命令")+" · Esc 取消"]
+        }
         if(r.ringName==="library" && r.hot<0) return ["H032","Tab","切换学科 · Shift + Tab 返回"+(r.canRotate?" · 滚轮浏览":"")]
         if(r.pinned) return ["H027","单击扇区","长按环心拖动 · Esc 或轻点 R 收起"]
         const entry=r.entries[r.hot]
-        return entry && (entry.label || entry.name) ? ["H023","松开 R","使用"+(entry.label||entry.name)+" · 回到环心松开取消"] : ["H024","移向扇区","松开 R 选取 · 环心松开取消"]
+        return entry && (entry.label || entry.name) ? ["H023","松开 R","使用"+(entry.label||entry.name)+" · 回到环心松开取消"] : ["H024","移向扇区","或按 1–8 选位 · 松 R 确认\n环心松开取消"]
     }
     if(r.taps>0) return r.taps===1?["H021","再长按 R","打开元件环"]:["H022","再长按 R","打开对象环"]
     if(t==="cut" || t==="cutBordered") {
@@ -148,6 +189,10 @@ function resolve(h) {
     if(b.dragging) return ["drag","松开",b.fineTune?"确认局部修改 · Esc 取消":"结束拖动 · Esc 取消"]
     if(a.showHint) return ["result","",a.showHint]
     if(over) return over
+    if(t==="select" && b.fineTune) {
+        if(a.pathNodeOperation==="path.join") return ["H293","连接","端点已对齐 · 单击连接后共用节点"]
+        if(a.pathNodeOperation==="path.open") return ["H294","断开","单击断开 · 在此节点打开闭合路径"]
+    }
     if(h.settled && t==="select") {
         const actions={
             locked:["H262","已锁定","在图层中解锁后再编辑"],

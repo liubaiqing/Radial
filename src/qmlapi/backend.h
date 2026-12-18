@@ -78,6 +78,7 @@ public:
     Q_INVOKABLE bool moveLayer(const QString &id,const QString &target,const QString &placement);
     Q_INVOKABLE bool deleteLayers(const QStringList &ids);
     Q_INVOKABLE QVariantMap selectionInfo() const;
+    Q_INVOKABLE QVariantMap selectedPathAction() const;
     Q_INVOKABLE QVariantMap partInfo() const;
     Q_INVOKABLE bool selectPart(const QString &id, int edge = 0, int node = -1);
     Q_INVOKABLE void clearPartSelection();
@@ -101,6 +102,7 @@ public:
     PartSelection selectedPart() const;
 
     // 文件与草稿（QML 用 FileDialog 拿 URL，这里负责落盘）
+    bool constraintPreview() const { return previewing() && m_constraintPreview; }
     bool previewing() const { return m_previewBase.has_value(); }
     void beginPreview() { if (!m_previewBase) m_previewBase=m_project.m_document; }
     void finishPreview(bool commit);
@@ -160,6 +162,7 @@ public:
     bool selectionChangeOnly() const { return m_selectionOnly; }
 
 signals:
+    void libraryChanged();
     void changed();
     void documentMetaChanged();
     void documentReplaced();
@@ -195,6 +198,8 @@ private:
     bool m_selectionOnly=false;
     bool m_dragPreview=false;
     std::optional<Document> m_previewBase;
+    bool m_constraintPreview=false;
+    void solvePreview();
     ProjectState m_project;
     Document m_clipboard;
     QTimer *m_draftTimer = nullptr;

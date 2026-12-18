@@ -29,6 +29,11 @@ Item {
         function onChanged() { if (root.visible) root.refresh() }
     }
 
+    function constraintLabel(mode) {
+        return ({parallel:"平行",perpendicular:"垂直",collinear:"共线",equalLength:"等长",
+                 equalRadius:"等半径",concentric:"同心",clear:"解除"})[mode]
+    }
+
     function refresh() { info = backend.selectionInfo() }
 
     function commit(fields) {
@@ -53,6 +58,26 @@ Item {
             color: Theme.ink; elide: Text.ElideRight
         }
 
+        Label {
+            Layout.fillWidth: true
+            visible: (root.info.constraintOptions || []).length>0
+            text: root.single ? "已约束 · "+(root.info.constraints || []).map(root.constraintLabel).join("、")
+                              : "几何约束 · 上层跟随下层"
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 3
+            visible: (root.info.constraintOptions || []).length>0
+            Repeater {
+                model: root.info.constraintOptions || []
+                Action {
+                    Layout.fillWidth: true
+                    objectName: "constraint-"+modelData
+                    text: root.constraintLabel(modelData)
+                    onClicked: root.backend.command({op:"constraint",mode:modelData})
+                }
+            }
+        }
         GridLayout {
             Layout.fillWidth: true
             columns: 4
@@ -262,6 +287,42 @@ Item {
         }
 
         Rule {}
+        RowLayout {
+            Layout.fillWidth: true
+            visible: !!root.part.editablePath
+            spacing: 4
+            readonly property var edges: root.part.edges || []
+            readonly property var edge: edges[root.part.edge]
+            readonly property bool closed: edges.length>0 && edges[0].from===edges[edges.length-1].to
+            function edit(action) {
+                root.backend.command({op:"path.edit",id:root.part.id,action:action,
+                                      node:root.part.node,edge:root.part.edge})
+            }
+            Action {
+                text: root.hasNode ? "删除节点" : "插入中点"
+                Layout.fillWidth: true
+                enabled: root.hasNode || !!parent.edge
+                onClicked: parent.edit(root.hasNode ? "remove" : "insert")
+            }
+            Action {
+                visible: !root.hasNode && !!parent.edge
+                Layout.fillWidth: true
+                text: parent.edge?.curved ? "转直线" : "转曲线"
+                onClicked: parent.edit(parent.edge.curved ? "line" : "curve")
+            }
+            Action {
+                Layout.fillWidth: true
+                text: "反向"
+                onClicked: parent.edit("reverse")
+            }
+            Action {
+                visible: root.hasNode && !parent.closed && parent.edges.length>1
+                Layout.fillWidth: true
+                text: "闭合"
+                onClicked: root.backend.command({op:"path.join",id:root.part.id,node:parent.edges[0].from,
+                    otherId:root.part.id,otherNode:parent.edges[parent.edges.length-1].to})
+            }
+        }
         RowLayout {
             Layout.fillWidth: true
             spacing: 5

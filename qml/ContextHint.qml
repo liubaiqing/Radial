@@ -25,7 +25,11 @@ Item {
     required property bool searchEmpty
     required property bool fileDialog
     required property bool numericEditing
-    property bool newcomer: true
+    property bool newcomer: false
+    Component.onCompleted: {
+        newcomer=!settingsSource.value("onboarding/ringShown",false)
+        if(newcomer) settingsSource.setValue("onboarding/ringShown",true)
+    }
     property bool settled: false
     property var hovered: null
     readonly property var field: app.activeFocusItem
@@ -36,7 +40,7 @@ Item {
     readonly property bool result: scenario==="result"
     readonly property bool room: rightEdge-dock.x-dock.width>306
     readonly property real rightEdge: app.inspectorOpen ? rail.x-10 : parent.width-22
-    width: Math.min(344,rightEdge-16,room ? rightEdge-dock.x-dock.width-12 : rightEdge-16)
+    width: Math.max(0,Math.min(344,rightEdge-16,room ? rightEdge-dock.x-dock.width-12 : rightEdge-16))
     height: Math.max(44,(result ? toast.implicitHeight : body.implicitHeight)+18)
     x: rightEdge-width
     y: room ? dock.y+(dock.height-height)/2 : dock.y-height-12

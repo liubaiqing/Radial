@@ -35,6 +35,7 @@ Window {
         viewportWidth: work.width
         viewportHeight: work.height
         editingActive: window.editingActive
+        modalEditing: window.arrayOpen || window.savingLocal || deleteLocal.visible
         boardBusy: window.boardBusy
         setInspectorOpen: window.setInspectorOpen
         placeComponent: window.placeComponent
@@ -121,6 +122,7 @@ Window {
         target: editor
         function onHintChanged() { window.showHint = editor.hint }
         function onDocumentReplaced() {
+            localPlacement.componentName=""
             deletePrompt.close()
             objectMenu.close()
             boardItem.suspendPath()
@@ -160,8 +162,12 @@ Window {
     property bool hasSelection: editor.hasSelection
     property var pendingTextPoint: Qt.point(0, 0)
     property point cursorPos: Qt.point(800, 500)
-    readonly property bool editingActive: boardBusy || pathCount>0 || croppingExport ||
-        pendingPrompt.visible || preferences.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible ||
+    readonly property string localComponentName: localPlacement.componentName
+    readonly property bool arrayOpen: arrayDialog.visible
+    readonly property bool savingLocal: localDialog.visible
+    readonly property string pathNodeOperation: nodeAction.request.op || ""
+    readonly property bool editingActive: localPlacement.visible || boardBusy || pathCount>0 || croppingExport ||
+        deleteLocal.visible || localDialog.visible || arrayDialog.visible || pendingPrompt.visible || preferences.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible ||
         layersPanel.deleteDialog.visible || (activeFocusItem !== null &&
         activeFocusItem.cursorPosition !== undefined && !activeFocusItem.readOnly)
     property bool boardBusy: boardItem.dragging
@@ -221,6 +227,7 @@ Window {
         editor.previewPropertyAdjustment(boardItem.fineTune ? "part" : "outline",fields)
     }
     function placeComponent(name) {
+        localPlacement.componentName=""
         boardItem.pendingSymbol = name
         currentTool = "place"
         showHint = "已取用「" + name + "」，移动查看预览，单击或拖动后松开放置。Esc 取消。"
@@ -371,13 +378,24 @@ Window {
         Keys.onPressed: function (event) {
             contextHelp.dismiss()
             const k = event.key
+            if (k===Qt.Key_Escape && (localDialog.visible || arrayDialog.visible || deleteLocal.visible)) {
+                const dialog=localDialog.visible ? localDialog : arrayDialog.visible ? arrayDialog : deleteLocal
+                dialog.reject()
+                event.accepted=true
+                return
+            }
+            if (localPlacement.visible && [Qt.Key_Escape,Qt.Key_Return,Qt.Key_Enter].includes(k)) {
+                localPlacement.componentName=""
+                event.accepted=true
+                return
+            }
             if (window.croppingExport) {
                 if (k === Qt.Key_Escape) window.croppingExport=false
                 else if (!event.isAutoRepeat && (k === Qt.Key_Return || k === Qt.Key_Enter)) cropArea.confirm()
                 event.accepted=true
                 return
             }
-            if (pendingPrompt.visible || preferences.visible || objectMenu.visible || fileMenu.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible || boardNavigation.menuOpen || layersPanel.menuOpen || (window.activeFocusItem && window.activeFocusItem.cursorPosition !== undefined && k !== Qt.Key_Escape)) return
+            if (deleteLocal.visible || localDialog.visible || arrayDialog.visible || pendingPrompt.visible || preferences.visible || objectMenu.visible || fileMenu.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible || boardNavigation.menuOpen || layersPanel.menuOpen || (window.activeFocusItem && window.activeFocusItem.cursorPosition !== undefined && k !== Qt.Key_Escape)) return
             const shift = event.modifiers & Qt.ShiftModifier
             if (boardItem.dragging && !ringHost.opened && !window.floatingPanelOpen &&
                 !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) &&
@@ -561,7 +579,7 @@ Window {
                 window.heldModifiers = held ? window.heldModifiers | modifier : window.heldModifiers & ~modifier
             }
             function onPressed() {
-                if (pendingPrompt.visible || preferences.visible || objectMenu.visible || fileMenu.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible || boardNavigation.menuOpen || layersPanel.menuOpen || (!ringHost.pinned &&
+                if (deleteLocal.visible || localDialog.visible || arrayDialog.visible || pendingPrompt.visible || preferences.visible || objectMenu.visible || fileMenu.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible || boardNavigation.menuOpen || layersPanel.menuOpen || (!ringHost.pinned &&
                         (strokePopup.visible || lineColor.visible || window.openPanel || window.croppingExport))) return
                 ringHost.moveTo(window.cursorPos);
                 ringHost.beginPress();
@@ -711,6 +729,44 @@ Window {
 
             readonly property real viewScale: window.zoomPercent / 100
             readonly property point viewOrigin: Qt.point(width/2+window.panX, height/2+window.panY)
+            MouseArea {
+                id: localPlacement
+                objectName: "localPlacement"
+                function refreshPreview() {
+                    boardItem.previewLocal(componentName,boardItem.toScene(Qt.point(mouseX,mouseY)))
+                }
+                onComponentNameChanged: refreshPreview()
+                onPositionChanged: if (componentName) refreshPreview()
+                Connections {
+                    target: boardItem
+                    enabled: !!localPlacement.componentName
+                    function onViewChanged() { localPlacement.refreshPreview() }
+                }
+                property string componentName: ""
+                anchors.fill: parent
+                visible: componentName!==""
+                z: 2
+                hoverEnabled: true
+                cursorShape: Qt.CrossCursor
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onClicked: mouse => {
+                    if(mouse.button===Qt.RightButton) { componentName=""; return }
+                    const pos=boardItem.toScene(Qt.point(mouse.x,mouse.y))
+                    const result=editor.command({op:"library",action:"place",name:componentName,x:pos.x,y:pos.y})
+                    if(result.ok) componentName=""
+                }
+                Rectangle {
+                    x:Math.max(0,Math.min(parent.width-width,parent.mouseX+16))
+                    y:Math.max(0,Math.min(parent.height-height,parent.mouseY+18))
+                    width:Math.min(300,localLabel.implicitWidth+20); height:30
+                    radius:12;color:Theme.inkToolbar
+                    Text {
+                        id:localLabel;anchors.centerIn:parent;width:parent.width-16
+                        font.family:Theme.sans;color:Theme.surface;elide:Text.ElideRight
+                        text:localPlacement.componentName+" · 点击放置"
+                    }
+                }
+            }
             Board {
                 id: boardItem
                 objectName: "drawingViewport"
@@ -1075,6 +1131,47 @@ Window {
             onClosed: if (window.openPanel === "file") window.openPanel = ""
         }
 
+        TraceDialog {
+            id: localDialog
+            objectName: "saveLocalDialog"
+            title: "保存到我的元件"
+            confirmText: "保存"
+            cancellable: true
+            onOpened: localName.forceActiveFocus()
+            onAccepted: {
+                const r=editor.command({op:"library",action:"save",name:localName.text})
+                if (r.ok) window.showHint="已保存 · 元件环「我的」可跨工程取用"
+                else Qt.callLater(()=>localDialog.open())
+            }
+            contentItem: Controls.TextField {
+                id: localName
+                objectName: "localComponentName"
+                placeholderText: "输入元件名称"
+                maximumLength: 80
+                color: Theme.ink
+                font.family: Theme.sans
+                background: Rectangle {color:Theme.sector;radius:8;border.color:Theme.divider}
+                onAccepted: localDialog.accept()
+            }
+        }
+        TraceDialog {
+            id: deleteLocal
+            property string entry: ""
+            title: "从本机元件库删除？"
+            cancellable: true
+            destructive: true
+            confirmText: "删除"
+            contentItem: Text {
+                text: "删除「"+deleteLocal.entry+"」后，已放置的图形仍会保留。"
+                textFormat: Text.PlainText
+                color: Theme.ink; font.family: Theme.sans; wrapMode: Text.WrapAnywhere
+            }
+            onAccepted: {
+                if (editor.command({op:"library",action:"delete",name:entry,confirm:true}).ok)
+                    window.showHint="已从本机元件库删除"
+            }
+        }
+        ArrayDialog { id: arrayDialog; backend: editor; board: boardItem }
         ObjectMenu {
             id: objectMenu
             parent: root
@@ -1083,6 +1180,10 @@ Window {
             onRequested: function(operation, option) {
                 switch (operation) {
                 case "layer": editor.command({op:"layer", mode:option}); break
+                case "saveLocal": localName.clear(); localDialog.open(); break
+                case "constraint": editor.command({op:"constraint",mode:option}); break
+                case "array": arrayDialog.open(); break
+                case "boolean": editor.command({op:"boolean",mode:option}); break
                 case "align": editor.command({op:"align", axis:option}); break
                 case "flip": editor.command({op:"flip"}); break
                 case "export":
@@ -1092,7 +1193,7 @@ Window {
                 default: window.runShortcut(operation)
                 }
             }
-            onClosed: root.forceActiveFocus()
+            onClosed: if (!arrayDialog.visible && !localDialog.visible) root.forceActiveFocus()
         }
 
         // 普通卡片与 Qt Popup 一样先消费外部点击，再收起。
@@ -1203,7 +1304,12 @@ Window {
             backend: editor
             objectsSelected: editor.hasSelection
             busy: window.boardBusy
-            onToolPicked: function (tool) { window.currentTool = tool }
+            onToolPicked: function (tool) { localPlacement.componentName=""; window.currentTool = tool }
+            onLocalRequested: function(name) {
+                window.currentTool="select"
+                localPlacement.componentName=name
+                root.forceActiveFocus()
+            }
             onComponentRequested: function (symbol) {
                 if (symbol === "标准正多边形") polygonPrompt.open()
                 else window.placeComponent(symbol)
@@ -1256,6 +1362,66 @@ Window {
             onMenuClosed: root.forceActiveFocus()
         }
 
+        Rectangle {
+            id: nodeAction
+            objectName: "pathNodeAction"
+            readonly property var part: window.partSelection
+            readonly property var request: boardItem.fineTune && part.node>=0 && !boardItem.dragging &&
+                    window.currentTool==="select" && !window.croppingExport && !ringHost.opened
+                    ? editor.selectedPathAction() : ({})
+            visible: !!request.op
+            z: 11
+            width: actionLabel.implicitWidth+24
+            height: 30
+            radius: 15
+            color: Theme.inkToolbar
+            x: Math.max(4,Math.min(parent.width-width-4,work.viewOrigin.x+(part.x||0)*work.viewScale+14))
+            y: Math.max(4,Math.min(parent.height-height-4,work.viewOrigin.y+(part.y||0)*work.viewScale-40))
+            Text {
+                id: actionLabel
+                anchors.centerIn: parent
+                text: parent.request.op==="path.open" ? "断开" : "连接"
+                color: Theme.surface
+                font.family: Theme.sans
+                font.pixelSize: 13
+            }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: editor.command(parent.request)
+            }
+        }
+        Rectangle {
+            visible: !!localPlacement.componentName
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 92
+            radius: 18
+            height: 38
+            width: localActions.implicitWidth+28
+            z: 12
+            color: Theme.surface
+            border.color: Theme.divider
+            Row {
+                id: localActions
+                anchors.centerIn: parent
+                spacing: 14
+                Text {
+                    text: "我的元件 · "+localPlacement.componentName
+                    textFormat: Text.PlainText
+                    width: Math.min(implicitWidth,230); elide: Text.ElideRight
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: Theme.ink; font.family: Theme.sans
+                }
+                IconButton {
+                    objectName: "deleteLocalComponent"
+                    icon: "trash"; iconColor: Theme.danger; tip: "从本机元件库删除"
+                    onClicked: {
+                        deleteLocal.entry=localPlacement.componentName
+                        localPlacement.componentName=""
+                        deleteLocal.open()
+                    }
+                }
+            }
+        }
         ContextHint {
             id: contextHelp
             app: window
@@ -1276,7 +1442,7 @@ Window {
             menuOpen: objectMenu.visible || fileMenu.visible || layersPanel.menuOpen
             searchEmpty: searchPanel.results.length===0
             fileDialog: fileMenu.nativeDialogOpen || preferences.nativeDialogOpen || exportMenu.nativeDialogOpen
-            confirmation: pendingPrompt.visible || fileMenu.confirming || deletePrompt.visible ||
+            confirmation: deleteLocal.visible || localDialog.visible || arrayDialog.visible || pendingPrompt.visible || fileMenu.confirming || deletePrompt.visible ||
                           polygonPrompt.visible || layersPanel.deleteDialog.visible
         }
     }

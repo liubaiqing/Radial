@@ -31,6 +31,12 @@
 #include <QDebug>
 #include <QFile>
 #include <QEventLoop>
+#include "core/pathjoin.h"
+#include "core/pathedit.h"
+#include "geometry/array.h"
+#include "geometry/constraints.h"
+#include "services/library.h"
+#include "geometry/boolean.h"
 #include <QKeyEvent>
 #include <QMetaObject>
 #include <QVariant>
@@ -73,6 +79,13 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         QCoreApplication::sendEvent(root,&e);
     };
     auto check = [&](QString name,bool ok) { results.append(QVariantMap{{"name",name},{"ok",ok},{"detail",QString()}}); };
+    #include "boolean_checks.inc"
+    #include "pathjoin_checks.inc"
+    #include "join_checks.inc"
+    #include "array_checks.inc"
+    #include "constraint_checks.inc"
+    #include "library_checks.inc"
+    #include "pathedit_checks.inc"
     {
         // A separate engine with no Main, BoardItem or window attached.
         QQmlEngine isolated;
@@ -2215,6 +2228,62 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
     backend.flushDraft();
     backend.finishPropertyAdjustment(false);
     check("T09 草稿只含已确认图形",!committed.isEmpty() && draftBytes()==committed);
+    {
+        backend.newDocument();
+        root->setProperty("currentTool","select");
+        if (!viewport->fineTune()) clickItem("fineMode");
+        trace::Item line;
+        line.points={{0,0},{100,0}};
+        backend.addDrawnItem(line);
+        const auto id=backend.document().items.first().id;
+        line.pos={100,0};
+        backend.addDrawnItem(line);
+        backend.selectPart(id,-1,1);
+        QCoreApplication::processEvents();
+        check("微调重合端点点击连接合成单层",backend.itemCount()==2 && clickItem("pathNodeAction") &&
+              backend.itemCount()==1 && backend.document().items.first().edges.size()==2);
+        backend.undo();
+        check("一步撤销端点连接",backend.itemCount()==2);
+        backend.selectCanvasItems({id});
+        const auto saved=backend.command({{"op","library"},{"action","save"},{"name","预览测试"}});
+        auto *placement=root->findChild<QQuickItem *>("localPlacement");
+        if (placement && saved.value("ok").toBool()) {
+            placement->setProperty("componentName","预览测试");
+            const QPointF where(540,360);
+            mouse(QEvent::MouseMove,where,Qt::NoButton);
+            check("本机元件指针预览不写入工程",backend.itemCount()==2 && placement->isVisible() &&
+                  root->property("editingActive").toBool());
+            key(Qt::Key_Escape,Qt::NoModifier);
+            check("取消本机元件预览",backend.itemCount()==2 && !placement->isVisible());
+            placement->setProperty("componentName","预览测试");
+            drag(Qt::LeftButton,where,where);
+            check("本机元件单击放置后退出",backend.itemCount()==3 && !placement->isVisible());
+            backend.command({{"op","library"},{"action","delete"},{"name","预览测试"},{"confirm",true}});
+        } else check("本机元件预览入口",false);
+        if (viewport->fineTune()) clickItem("coarseMode");
+    }
+    {
+        backend.newDocument();
+        trace::Item seed;
+        seed.points={{0,0},{100,0}};
+        backend.addDrawnItem(seed);
+        seed.pos={40,30};
+        backend.addDrawnItem(seed);
+        const auto a=backend.document().items.at(0).id, b=backend.document().items.at(1).id;
+        backend.selectCanvasItems({a,b});
+        const auto ok=backend.command({{"op","constraint"},{"mode","collinear"}}).value("ok").toBool();
+        const auto before=backend.document().find(b)->geometryCenter();
+        backend.selectPart(a,-1,1);
+        const bool moved=backend.previewPart({{"x",0},{"y",100}});
+        const auto vertical=backend.document().find(b)->geometryCenter();
+        const bool back=backend.previewPart({{"x",100},{"y",0}});
+        check("共线预览往返不漂移",ok && moved && back && QLineF(before,vertical).length()>5 &&
+              QLineF(before,backend.document().find(b)->geometryCenter()).length()<1e-6);
+        backend.finishPreview(false);
+        check("取消恢复从动对象",QLineF(before,backend.document().find(b)->geometryCenter()).length()<1e-6);
+        backend.command({{"op","path.edit"},{"id",a},{"action","curve"},{"edge",0}});
+        check("直线转曲线解除无效约束",backend.document().find(b)->constraintSource.isEmpty());
+    }
     backend.newDocument();
     root->setProperty("currentTool","line");
     mouse(QEvent::MouseButtonPress,{510,380});

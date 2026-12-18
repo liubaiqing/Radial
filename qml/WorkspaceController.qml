@@ -7,6 +7,7 @@ QtObject {
     property real viewportWidth: 0
     property real viewportHeight: 0
     property bool editingActive: boardBusy || pathCount>0 || croppingExport
+    property bool modalEditing: false
     property bool fineTune: false
     property bool boardBusy: false
     property var setInspectorOpen: (open) => { inspectorOpen=open }
@@ -172,10 +173,13 @@ QtObject {
         }
         if (r.op==="ring") {
             if (!ringHostRef) return error("当前工作区未连接轮盘")
+            if (action!=="get" && modalEditing)
+                return error("请先完成当前对话框")
             if (action==="close") ringHostRef.cancel()
             else if (action==="open") {
                 if (!["main","library","object"].includes(r.name)) return error("轮盘无效")
-                if (r.subject!==undefined && !["常用","物理","数学","化学"].includes(r.subject)) return error("学科无效")
+                if (r.subject==="我的") ringHostRef.refreshLocal()
+                if (r.subject!==undefined && !ringHostRef.subjects.includes(r.subject)) return error("学科无效")
                 ringHostRef.cancel()
                 ringHostRef.togglePinned(r.name,Qt.point(viewportWidth/2,viewportHeight/2))
                 if (r.subject) ringHostRef.pickSubject(r.subject)

@@ -119,6 +119,13 @@ bool writeArtwork(const Document &document,const QString &title,
         for (const auto &item:document.items) {
             if (!document.isVisible(item) || (scope=="selection" && !item.selected) ||
                 item.kind==Kind::Text || item.kind==Kind::Formula || item.isSessionSymbol()) continue;
+            auto mixed=ArtworkRenderer::mixedStrokeBounds(item);
+            if (!mixed.isEmpty()) {
+                if (!item.clip.isEmpty())
+                    mixed=mixed.intersected(item.localToScene().map(QPolygonF(item.clip)).boundingRect());
+                if (!mixed.isEmpty()) bounds=bounds.united(mixed.adjusted(-1,-1,1,1));
+                continue;
+            }
             const auto stroke=item.lineStyle;
             if (stroke.value("cap")=="round" || stroke.value("pattern")=="none") continue;
             const double width=item.width*(stroke.value("pattern")=="double"?2.7:1.);

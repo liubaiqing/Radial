@@ -50,6 +50,31 @@ TraceMenu {
         onTriggered: menu.requested("duplicate", "")
     }
     MenuRule {}
+    MenuEntry {
+        text: "保存到我的元件…"
+        objectName: "saveLocalComponent"
+        onTriggered: menu.requested("saveLocal","")
+    }
+    TraceMenu {
+        submenu: true
+        objectName: "contextConstraintMenu"
+        title: "几何约束"
+        width: 214
+        MenuEntry { text:"上层跟随下层"; enabled:false; selectionHeading:true }
+        MenuEntry { objectName:"constraint-parallel"; text:"平行"; onTriggered: menu.requested("constraint","parallel") }
+        MenuEntry { objectName:"constraint-perpendicular"; text:"垂直"; onTriggered: menu.requested("constraint","perpendicular") }
+        MenuEntry { objectName:"constraint-collinear"; text:"共线"; onTriggered: menu.requested("constraint","collinear") }
+        MenuEntry { objectName:"constraint-equalLength"; text:"等长"; onTriggered: menu.requested("constraint","equalLength") }
+        MenuEntry { objectName:"constraint-equalRadius"; text:"等半径"; onTriggered: menu.requested("constraint","equalRadius") }
+        MenuEntry { objectName:"constraint-concentric"; text:"同心"; onTriggered: menu.requested("constraint","concentric") }
+        MenuRule {}
+        MenuEntry { objectName:"constraint-clear"; text:"解除所选对象的约束"; onTriggered: menu.requested("constraint","clear") }
+    }
+    MenuEntry {
+        objectName: "contextArray"
+        text: "精确变换与阵列…"
+        onTriggered: menu.requested("array","")
+    }
     TraceMenu {
         submenu: true
         width: 158
@@ -60,6 +85,18 @@ TraceMenu {
         MenuEntry { text: "上移一层"; onTriggered: menu.requested("layer", "up") }
         MenuEntry { text: "下移一层"; onTriggered: menu.requested("layer", "down") }
         MenuEntry { text: "置于底层"; onTriggered: menu.requested("layer", "back") }
+    }
+    TraceMenu {
+        submenu: true
+        width: 158
+        objectName: "contextBooleanMenu"
+        title: "布尔运算"
+        enabled: menu.backend.selectedCount>=2
+        MenuEntry { objectName:"boolean-union"; text:"联集"; onTriggered: menu.requested("boolean","union") }
+        MenuEntry { objectName:"boolean-subtract"; text:"差集 · 底层减上层"; onTriggered: menu.requested("boolean","subtract") }
+        MenuEntry { objectName:"boolean-intersect"; text:"交集"; onTriggered: menu.requested("boolean","intersect") }
+        MenuEntry { objectName:"boolean-xor"; text:"排除重叠"; onTriggered: menu.requested("boolean","xor") }
+        MenuEntry { objectName:"boolean-divide"; text:"分割两个图形"; enabled: menu.backend.selectedCount===2; onTriggered: menu.requested("boolean","divide") }
     }
     TraceMenu {
         submenu: true

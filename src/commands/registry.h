@@ -49,6 +49,7 @@ inline bool readOnly(const QVariantMap &r)
     const auto spec=lookup(op);
     if (spec.effect=="query") return true;
     if (op=="part") return action!="clear" && !r.contains("fields") && !r.contains("id");
+    if (op=="library") return action=="list";
     if (op=="ui") return action=="inspect";
     if (op=="project" || op=="artboard" || op=="layers")
         return !r.contains("action") || action=="list" || (op=="project" && action=="fileInfo");

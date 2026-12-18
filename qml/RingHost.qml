@@ -25,6 +25,18 @@ Item {
     signal toolPicked(string tool)
     signal objectRequested(string action)
     signal componentRequested(string symbol)
+    signal localRequested(string name)
+    property var localNames: []
+    function refreshLocal() {
+        if (!backend) return
+        const result=backend.command({op:"library",action:"list"})
+        localNames=result.names || []
+        if (!localNames.length && subject==="我的") pickSubject("常用")
+    }
+    Connections {
+        target: host.backend
+        function onLibraryChanged() { host.refreshLocal() }
+    }
 
     // ---- 内部状态 ----
     property bool opened: false
@@ -108,7 +120,7 @@ Item {
     readonly property bool shifting: shiftAnim.running
     property string subject: "常用"
 
-    readonly property var subjects: ["常用", "物理", "数学", "化学"]
+    readonly property var subjects: localNames.length ? ["常用","物理","数学","化学","我的"] : ["常用","物理","数学","化学"]
 
     readonly property var mainEntries: [
         { label: "选择", icon: "mouse-pointer-2", action: "select" },
@@ -141,6 +153,8 @@ Item {
     ]
 
     readonly property var libraryEntries: {
+        if (subject==="我的")
+            return localNames.map(name=>({label:name.length>6?name.slice(0,5)+"…":name,icon:"component",action:"local:"+name}))
         if (subject === "常用")
             return commonTools;
         const list = [];
@@ -211,6 +225,7 @@ Item {
     }
 
     function openRing() {
+        if (ringName==="library") refreshLocal()
         if (!pinned && ringName === "object" && !objectsSelected) {
             host.taps = 0;
             host.held = false;
@@ -328,6 +343,7 @@ Item {
             openSubmenu();
         else if (name === "object")
             objectRequested(entry.action);
+        else if (entry.action.startsWith("local:")) localRequested(entry.action.slice(6));
         else if (entry.action.startsWith("add:"))
             componentRequested(entry.action.slice(4));
         else

@@ -11,6 +11,7 @@
 #include "services/formula.h"
 #include <QTransform>
 #include <algorithm>
+#include <optional>
 
 namespace trace {
 
@@ -119,10 +120,16 @@ double markerSetback(const QJsonObject &style, const QString &end, double capExt
     return length*join+capExtension;
 }
 
-void paintStroke(QPainter *painter,const Item &item,const QPainterPath &path,const QJsonObject &style)
+QColor strokeColor(const Item &item,const QJsonObject &style)
 {
     QColor color(style.value("stroke").toString(item.stroke.name(QColor::HexArgb)));
     color.setAlphaF(color.alphaF()*qBound(0.0,style.value("opacity").toDouble(1),1.0));
+    return color;
+}
+
+void paintStroke(QPainter *painter,const Item &item,const QPainterPath &path,const QJsonObject &style)
+{
+    const auto color=strokeColor(item,style);
     const double width=style.value("width").toDouble(item.width);
     const QString pattern=style.value("pattern").toString();
     const QString cap=style.value("cap").toString();
@@ -182,6 +189,142 @@ void paintCutBorders(QPainter *painter,const Item &item,const QTransform &map)
     }
 }
 
+// A shared cross-section partitions two adjacent flat solid strokes.
+// Work in transformed coordinates, just as the native pen does.
+struct Strip {
+    QPointF startDir, endDir;
+    QPointF a, b, c, e; // start +/- normal, end +/- normal
+    QPainterPath curve;
+    double radius, length;
+    QColor ink;
+    std::optional<QPointF> bevel;
+    bool bevelRight=false;
+};
+
+void joinStrips(Strip &a,Strip &b,QPointF pivot)
+{
+    const double cross=a.endDir.x()*b.startDir.y()-a.endDir.y()*b.startDir.x();
+    const double dot=QPointF::dotProduct(a.endDir,b.startDir);
+    if (qAbs(cross)<1e-8) return;
+    const double alongA=(a.radius*dot-b.radius)/cross;
+    const double alongB=(a.radius-b.radius*dot)/cross;
+    const auto offset=QPointF(-a.endDir.y(),a.endDir.x())*a.radius+a.endDir*alongA;
+    // Avoid crossing the other end on short segments. Bevel long spikes.
+    const double limit=4*qMax(a.radius,b.radius);
+    if (QPointF::dotProduct(offset,offset)>limit*limit ||
+        qAbs(alongA)>.49*a.length || qAbs(alongB)>.49*b.length) {
+        a.bevelRight=cross>0;
+        a.bevel=a.bevelRight ? b.b : b.a;
+        return;
+    }
+    a.c=b.a=pivot+offset;
+    a.e=b.b=pivot-offset;
+}
+
+// Keep Qt's cubic offset curves. Move only the four cap vertices along the
+// end tangents to the shared cross-sections, leaving the centreline untouched.
+QPainterPath curveInk(const Strip &s)
+{
+    QPainterPathStroker pen;
+    pen.setWidth(2*s.radius);
+    pen.setCapStyle(Qt::FlatCap);
+    auto outline=pen.createStroke(s.curve);
+    const auto p=s.curve.pointAtPercent(0),q=s.curve.currentPosition();
+    const QPointF n(-s.startDir.y()*s.radius,s.startDir.x()*s.radius);
+    const QPointF m(-s.endDir.y()*s.radius,s.endDir.x()*s.radius);
+    const std::pair<QPointF,QPointF> caps[]={{p+n,s.a},{p-n,s.b},{q+m,s.c},{q-m,s.e}};
+    for (int i=0;i<outline.elementCount();++i) {
+        const auto el=outline.elementAt(i);
+        if (el.isCurveTo() || (i && outline.elementAt(i-1).isCurveTo())) continue;
+        for (const auto &[from,to]:caps) {
+            if (QLineF(from,QPointF(el.x,el.y)).length()>1e-5) continue;
+            outline.setElementPositionAt(i,to.x(),to.y());
+            break;
+        }
+    }
+    return outline;
+}
+
+QRectF mixedStroke(const Item &item,const QTransform &map,QPainter *painter)
+{
+    if (item.edges.size()<2 || item.kind==Kind::Symbol) return {};
+    const auto &first=item.edges.first();
+    if (std::all_of(item.edges.cbegin(),item.edges.cend(),
+                    [&](const Edge &e){return e.style==first.style;})) return {};
+    QVector<Strip> strips;
+    strips.reserve(item.edges.size());
+    int last=first.from;
+    for (const auto &edge:item.edges) {
+        if (last!=edge.from) return {};
+        last=edge.to;
+        auto style=item.lineStyle;
+        for (auto it=edge.style.begin();it!=edge.style.end();++it) style[it.key()]=it.value();
+        const auto pattern=style.value("pattern").toString();
+        if ((!pattern.isEmpty() && pattern!="solid") || style.contains("absoluteDash") ||
+            style.value("cap")=="round" || style.value("cap")=="square") return {};
+        for (auto marker:{"start","end"}) {
+            const auto name=style.value(marker).toString();
+            if (!name.isEmpty() && name!="none") return {};
+        }
+        const double r=style.value("width").toDouble(item.width)/2;
+        const QPointF p=map.map(item.nodes.at(edge.from)),q=map.map(item.nodes.at(edge.to));
+        const auto curve=edge.curved ? map.map(item.edgePath(edge)) : QPainterPath();
+        const double length=edge.curved ? curve.length() : QLineF(p,q).length();
+        const auto ink=strokeColor(item,style);
+        if (length<1e-8 || r<=0 || !ink.alpha()) return {};
+        auto tangent=[&](bool start) -> QPointF {
+            if (!edge.curved) return (q-p)/length;
+            for (int i=1;i<curve.elementCount();++i) {
+                const auto el=curve.elementAt(start ? i : curve.elementCount()-1-i);
+                const auto v=start ? QPointF(el.x,el.y)-p : q-QPointF(el.x,el.y);
+                const auto len=QLineF({},v).length();
+                if (len>1e-8) return v/len;
+            }
+            return {};
+        };
+        const auto u=tangent(true),v=tangent(false);
+        if (u.isNull() || v.isNull()) return {};
+        const QPointF n(-u.y()*r,u.x()*r),m(-v.y()*r,v.x()*r);
+        strips.append(Strip{u,v,p+n,p-n,q+m,q-m,curve,r,length,ink,{}});
+        if (strips.size()>1) joinStrips(strips[strips.size()-2],strips.last(),p);
+    }
+    if (last==first.from) joinStrips(strips.last(),strips.first(),map.map(item.nodes.at(last)));
+    QRectF bounds;
+    QPainterPath run;
+    run.setFillRule(Qt::WindingFill);
+    for (qsizetype i=0;i<strips.size();++i) {
+        const auto &s=strips.at(i);
+        if (s.curve.isEmpty()) {
+            run.moveTo(s.a);
+            run.lineTo(s.c);
+            run.lineTo(s.e);
+            run.lineTo(s.b);
+            run.closeSubpath();
+        } else run.addPath(curveInk(s));
+        if (s.bevel) {
+            // The bevel triangle starts at the pivot. Extending the entire
+            // end cap to the next edge would cut across the incoming strip.
+            const auto pivot=(s.c+s.e)/2;
+            if (QPointF::dotProduct(*s.bevel-pivot,s.endDir)>0) {
+                run.moveTo(s.bevelRight ? pivot : s.c);
+                run.lineTo(*s.bevel);
+                run.lineTo(s.bevelRight ? s.e : pivot);
+                run.closeSubpath();
+            }
+        }
+        if (i+1<strips.size() && strips.at(i+1).ink==s.ink) continue;
+        bounds=bounds.united(run.boundingRect());
+        if (painter) painter->fillPath(run,s.ink);
+        run.clear();
+    }
+    return bounds;
+}
+
+}
+
+QRectF ArtworkRenderer::mixedStrokeBounds(const Item &item)
+{
+    return mixedStroke(item,item.localToScene(),nullptr);
 }
 
 void ArtworkRenderer::paintItem(QPainter *painter, const Item &item)
@@ -256,6 +399,11 @@ void ArtworkRenderer::paintItem(QPainter *painter, const Item &item)
             }
             if (partFill.isValid())painter->fillPath(map.map(fillPath),partFill);
         } else if (item.isFilled()) painter->fillPath(map.map(item.localPath()),item.fill);
+        if (!mixedStroke(item,map,painter).isEmpty()) {
+            paintCutBorders(painter,item,map);
+            painter->restore();
+            return;
+        }
         // Join consecutive edges only within a single contour and style.
         // Explicit markers belong to each edge and must keep their endpoints.
         for (qsizetype i=0;i<item.edges.size();) {

@@ -1,4 +1,10 @@
 #include "qmlapi/backend.h"
+#include "core/pathjoin.h"
+#include "core/pathedit.h"
+#include "geometry/array.h"
+#include "geometry/constraints.h"
+#include "services/library.h"
+#include "geometry/boolean.h"
 #include <QJsonArray>
 #include <QLineF>
 
@@ -11,6 +17,49 @@ QVariantMap Backend::geometryCommand(const QVariantMap &request)
     const auto action=request.value("action","list").toString();
     const auto target=request.value("id").toString();
     const auto fields=request.value("fields").toMap();
+    if (op=="library") {
+        if (action=="delete" && (request.value("confirm").typeId()!=QMetaType::Bool || !request.value("confirm").toBool())) return invalid("删除本机元件需明确确认");
+        auto reply=libraryCommand(m_project.m_document,request);
+        if (reply.value("ok").toBool()) {
+            if (action=="place") {
+                m_partObjectId.clear();
+                m_selectedEdge=m_selectedNode=-1;
+                finishOk({});
+            } else if (action!="list") emit libraryChanged();
+        }
+        return reply;
+    }
+    if (op=="constraint" || op=="path.join" || op=="path.open" || op=="boolean" || op=="array" || op=="path.edit") {
+        auto &doc=m_project.m_document;
+        QString error;
+        if (op=="constraint") error=setConstraint(doc,request.value("mode").toString());
+        else if (op=="array") error=arraySelection(doc,request);
+        else if (op=="path.edit") error=editPath(doc,request);
+        else if (op=="boolean") error=booleanSelection(doc,request.value("mode").toString());
+        else {
+            auto index=[&](const QString &key) {
+                const auto v=request.value(key);
+                if (v.typeId()==QMetaType::Bool || v.typeId()==QMetaType::QString) return -1;
+                bool ok=false;
+                const double d=v.toDouble(&ok);
+                return ok && d>=0 && d<=INT_MAX && d==int(d) ? int(d) : -1;
+            };
+            if (target.isEmpty() || index("node")<0) return invalid("请指定路径和有效节点");
+            if (op=="path.open") error=openPath(doc,target,index("node"));
+            else {
+                const auto other=request.value("otherId").toString();
+                if (other.isEmpty() || index("otherNode")<0) return invalid("请指定另一端点");
+                error=joinPaths(doc,target,index("node"),other,index("otherNode"));
+            }
+        }
+        if (!error.isEmpty()) return invalid(error);
+        m_partObjectId.clear();
+        m_selectedEdge=m_selectedNode=-1;
+        auto result=finishOk(op=="constraint" ? "已更新约束" : op=="array" ? "已应用变换" : op=="path.edit" ? "已修改路径" :
+                             op=="boolean" ? "布尔运算完成" : op=="path.open" ? "已断开路径" : "已连接路径");
+        result["ids"]=doc.selection.values();
+        return result;
+    }
     if (op=="stroke" || op=="rotate" || op=="transform") {
         if (!hasSelection()) return invalid("请先选择图形");
         if (op=="stroke") {

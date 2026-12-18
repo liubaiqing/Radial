@@ -179,3 +179,23 @@ Invoke-TraceRequest @{ op="export"; scope="selection"; transparent=$true; path=$
 设置 showGrid（布尔值）控制网格显示，独立于 snapGrid，二者共享 gridStep。
 
 设置 liveParameters（布尔值，默认 true）控制鼠标旁的实时读数。直接创建图形继续使用 add 等结构化命令。
+
+## 路径、区域与阵列
+
+以下命令直接发往桌面实例，遵循用户占用和版本校验。节点和边用从零开始的当前索引，拓扑改变后需重新查询。当前不纳入 batch。
+
+| op | 请求字段 |
+|---|---|
+| path.join | id、node、otherId、otherNode。不同路径的端点须重合。同一路径的首尾可补直边闭合 |
+| path.open | id、node。在闭合路径的指定节点断开 |
+| path.edit | id 和 action。insert、line、curve 指定 edge，remove 指定 node，reverse 反向 |
+| boolean | 先选中闭合轮廓。mode 为 union、subtract、intersect、xor 或 divide |
+| array | 对当前选区使用 mode 为 linear 的 dx、dy 或 radial 的 degrees、cx、cy。count 包含原件，为 1 时只变换原件，默认 2，最大 256，一次新增不超过 10000 个对象 |
+
+成功结果的 ids 为当前选区，顺序不表示层级。
+
+## 几何约束和本机元件
+
+- `constraint` 的 mode 可为 parallel、perpendicular、collinear、equalLength、equalRadius、concentric、clear。前四个用于两条直线或箭头，后两个几何关系用于两圆。clear 清除选区中对象的从动关系。
+- `library` 使用 action。list 只读并返回 names。save 保存当前选区，需要 name，重名拒绝。place 传 name、x、y，将副本包围框中心放到画布指定位置，返回 ids。delete 传 name 和布尔值 confirm=true。名称 1 至 80 字，禁止路径分隔符和控制字符。
+- 新命令通过共享工程执行，均不在 batch 许可列表中。自定义元件可通过 `ring` 的 library 环和「我的」分类访问。

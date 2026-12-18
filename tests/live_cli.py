@@ -29,6 +29,48 @@ def need(op, **fields):
     return reply
 
 
+def verify_constraints_and_library(base):
+    need("new")
+    for name, y, width in [("source", 0, 40), ("follower", 20, 10)]:
+        need("add", id=name, type="path", x=0, y=y, points=[[0, 0], [width, 0]])
+    need("select", ids=["source", "follower"])
+    need("constraint", mode="equalLength")
+    project = str(base / "linked.radial")
+    need("save", path=project)
+    need("new")
+    need("open", path=project)
+
+    def endpoint(item):
+        return need("part", id=item, node=1)["part"]["nodes"][1]
+
+    assert endpoint("follower") == [40, 20]
+    need("part", id="source", node=1, fields={"x": 80, "y": 0})
+    assert endpoint("follower") == [80, 20]
+    need("undo")
+    assert endpoint("source") == [40, 0] and endpoint("follower") == [40, 20]
+    need("select", id="follower")
+    need("constraint", mode="clear")
+    need("part", id="source", node=1, fields={"x": 25, "y": 0})
+    assert endpoint("follower") == [40, 20]
+
+    name = "跨工程测试线"
+    need("select", id="source")
+    need("library", action="save", name=name)
+    need("new")
+    assert name in need("library", action="list")["names"]
+    first, = need("library", action="place", name=name, x=100, y=40)["ids"]
+    need("part", id=first, node=1, fields={"x": 150, "y": 40})
+    second, = need("library", action="place", name=name, x=100, y=40)["ids"]
+    assert first != second and endpoint(second) == [112.5, 40]
+    assert not command("library", action="delete", name=name)["ok"]
+    assert name in need("library", action="list")["names"]
+    need("library", action="delete", name=name, confirm=True)
+    assert name not in need("library", action="list")["names"]
+    assert not command("library", action="place", name=name, x=0, y=0)["ok"]
+    assert need("info")["count"] == 2 and endpoint(first) == [150, 40]
+    print("constraint/library: 约束重开、联动、撤销、解除及跨工程元件独立性通过")
+
+
 def main():
     exe = Path(os.environ["TRACE_TEST_EXE"]).resolve() if os.environ.get("TRACE_TEST_EXE") else ROOT / "build/ninja/Radial.exe"
     if not exe.exists():
@@ -64,6 +106,7 @@ def main():
 
             from architecture_cli import verify
             verify(need,command,base,PIPE)
+            verify_constraints_and_library(base)
             need("new")
             def title_edit(text, end):
                 controls = need("ui", action="inspect")["controls"]
@@ -110,6 +153,26 @@ def main():
                 curve=need("add",type="curve",form=form,points=[[0,0],[30,20],[60,0],[80,-20],[100,0]])
                 assert len(curve["item"]["edges"])==(2 if form in ["quadratic","arc"] else 4)
             assert not command("add",type="curve",form="arc",points=[[0,0],[1,0],[2,0]])["ok"]
+            need("new")
+            need("add",id="a",type="path",x=0,y=0,points=[[0,0],[50,0]])
+            need("add",id="b",type="path",x=0,y=0,points=[[50,0],[50,40]])
+            assert not command("path.join",id="a",node=0,otherId="b",otherNode=0)["ok"]
+            assert need("info")["count"]==2
+            need("path.join",id="a",node=1,otherId="b",otherNode=0)
+            assert need("info")["count"]==1
+            need("path.edit",id="a",action="insert",edge=0)
+            need("path.join",id="a",node=0,otherId="a",otherNode=3)
+            need("path.open",id="a",node=0)
+            need("new")
+            for i in range(2):
+                need("add",type="rect",id=f"box{i}",x=30*i,y=0,w=50,h=50)
+            need("select",ids=["box0","box1"])
+            need("boolean",mode="union")
+            assert need("info")["count"]==1
+            need("array",mode="linear",count=4,dx=90)
+            assert need("info")["count"]==4
+            need("undo")
+            assert need("info")["count"]==1
             need("new")
             need("add",id="box",type="rect",x=10,y=20,w=60,h=40)
             need("stroke",fields={"width":3,"pattern":"dash","cap":"round","end":"triangle"})
