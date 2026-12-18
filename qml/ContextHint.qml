@@ -16,7 +16,6 @@ Item {
     required property var settingsPage
     required property var exportPage
     required property var dock
-    required property var rail
     required property bool confirmation
     required property bool colorOpen
     required property bool strokeOpen
@@ -38,12 +37,11 @@ Item {
     readonly property var message: Rules.resolve(host)
     readonly property string scenario: message ? message[0] : ""
     readonly property bool result: scenario==="result"
-    readonly property bool room: rightEdge-dock.x-dock.width>306
-    readonly property real rightEdge: app.inspectorOpen ? rail.x-10 : parent.width-22
-    width: Math.max(0,Math.min(344,rightEdge-16,room ? rightEdge-dock.x-dock.width-12 : rightEdge-16))
+    anchors.right: parent.right
+    anchors.rightMargin: 23
+    anchors.verticalCenter: dock.verticalCenter
+    width: Math.max(0, Math.min(348, parent.width-anchors.rightMargin-dock.x-dock.width-12))
     height: Math.max(44,(result ? toast.implicitHeight : body.implicitHeight)+18)
-    x: rightEdge-width
-    y: room ? dock.y+(dock.height-height)/2 : dock.y-height-12
     z: 120
     enabled: false
     visible: !!message && !fileDialog && width>125

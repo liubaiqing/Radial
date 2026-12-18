@@ -982,6 +982,19 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         backend.command({{"op","add"},{"type","rect"},{"w",50},{"h",50}});
         QCoreApplication::processEvents();
         check(QStringLiteral("对象属性与吸附按钮保持间距 (%1)").arg(windowWidth),barClearsRail(objectBar));
+        auto *help=root->findChild<QQuickItem*>("contextHint");
+        const bool wasOpen=root->property("inspectorOpen").toBool();
+        for (bool open : {true,false}) {
+            root->setProperty("inspectorOpen",open);
+            QCoreApplication::processEvents();
+            check(QStringLiteral("操作提示固定窗口右下角 (%1, 侧栏%2)").arg(windowWidth).arg(open),
+                  help && help->width()>125 &&
+                  qAbs(help->x()+help->width()-windowWidth+23)<1 &&
+                  help->x()>=windowWidth/2+qMin(650,windowWidth-496)/2+12 &&
+                  help->y()>testWindow->height()-123 &&
+                  qAbs(help->y()+help->height()/2-testWindow->height()+83)<1);
+        }
+        root->setProperty("inspectorOpen",wasOpen);
     }
     const int right=testWindow->width()-3;
     const int bottom=testWindow->height()-3;

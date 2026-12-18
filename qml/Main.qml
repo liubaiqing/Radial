@@ -1430,7 +1430,6 @@ Window {
             settingsSource: prefs
             ring: ringHost
             dock: ringDock
-            rail: quickView
             layers: layersPanel
             crop: cropArea
             exportPage: exportMenu
