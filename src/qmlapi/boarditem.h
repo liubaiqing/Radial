@@ -47,6 +47,7 @@ public:
     explicit BoardItem(QQuickItem *parent = nullptr);
 
     Q_INVOKABLE void previewLocal(const QString &name,QPointF point);
+    Q_INVOKABLE QString previewBoolean(const QString &mode);
     Q_INVOKABLE void previewArray(const QVariantMap &request);
     void paint(QPainter *painter) override;
     bool contains(const QPointF &point) const override;
@@ -93,7 +94,7 @@ signals:
     void backendChanged();
     void toolChanged();
     void geometryPressed();
-    void objectMenuRequested(const QPointF &localPoint);
+    void objectMenuRequested(const QPointF &localPoint, bool blank);
     void textRequested(const QPointF &scenePoint);
     void drawingFinished();
     void interactionFinished();
@@ -115,6 +116,7 @@ private:
     QPointF m_localPoint;
     std::optional<Document> m_localSample;
     QVector<QRectF> m_localBounds;
+    std::optional<Document> m_booleanPreview;
     QVector<QTransform> m_arrayTransforms;
     QPointF snap(QPointF point, Qt::KeyboardModifiers modifiers = Qt::NoModifier);
     void paintGuides(QPainter *painter) const;

@@ -1,5 +1,4 @@
 #include "core/document.h"
-#include "geometry/constraints.h"
 
 #include <QJsonDocument>
 #include <QPainterPathStroker>
@@ -377,8 +376,6 @@ QStringList Document::applyCut(const CutPieces &pieces)
         if (it==pieces.cend()) continue;
         items[i]=it->first;
         auto second=it->second;
-        items[i].clearConstraints();
-        second.clearConstraints();
         second.id=nextId();
         auto &order=m_layerOrder[second.group];
         order.insert(order.indexOf(it.key()),second.id);
@@ -473,7 +470,6 @@ void Document::load(const QJsonObject &state)
 
 void Document::pushState()
 {
-    applyConstraints(*this);
     if (m_staging) return;
     appendSnapshot(state());
 }
@@ -499,8 +495,6 @@ void Document::pushAppendState(const QString &id)
 // items, checking identity and order before reusing the previous array.
 void Document::pushDragState(const QVector<Item> &originals)
 {
-    if (std::any_of(items.cbegin(),items.cend(),[](const Item &i){return !i.constraintSource.isEmpty();}))
-        return pushState();
     if (m_staging) return;
     if (m_cursor<0 || m_cursor>=m_history.size()) return pushState();
     QJsonArray array=m_history.at(m_cursor).value("items").toArray();

@@ -45,7 +45,7 @@ QVariantMap Backend::queryCommand(const QVariantMap &request)
             {"usage",usage},
             {QStringLiteral("types"), QStringLiteral("path line pen curve rect ellipse arrow text formula symbol")},
             {QStringLiteral("fields"), QStringLiteral(
-                 "id type x y w h points quad text size font italic spacing stroke fill width flip z group "
+                 "id type x y w h points quad text size font bold italic spacing objectOpacity lineParameters stroke fill width flip z group "
                  "symbol startId endId startAnchor endAnchor mode rotation sides form handles")},
             {"mathShapes",Item::mathShapes()},
             {"curveForms",QStringList{"quadratic","cubic","spline","arc"}},

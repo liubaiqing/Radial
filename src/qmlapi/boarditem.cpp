@@ -1,4 +1,5 @@
 #include "geometry/array.h"
+#include "geometry/boolean.h"
 #include "tools/pathsession.h"
 #include "tools/selectiondrag.h"
 #include "rendering/artwork.h"
@@ -47,6 +48,7 @@ void BoardItem::setBackend(Backend *backend)
     if (m_backend)
         disconnect(m_backend, nullptr, this, nullptr);
     m_backend = backend;
+    m_booleanPreview.reset();
     m_renderBounds.clear();
     if (m_backend) {
         connect(m_backend,&Backend::pathsResolved,this,[this]{
@@ -54,12 +56,13 @@ void BoardItem::setBackend(Backend *backend)
             emit drawingFinished();
         });
         connect(m_backend,&Backend::changed,this,[this] {
+            m_booleanPreview.reset();
             if (!dragging()) {
                 m_targetsReady=false;
                 if (m_pointerOnBoard) refreshCursor();
             }
             if (m_backend->selectionChangeOnly()) { update(); return; }
-            if (m_backend->dragPreviewActive() && !m_backend->constraintPreview() && !m_renderBounds.isEmpty()) {
+            if (m_backend->dragPreviewActive() && !m_renderBounds.isEmpty()) {
                 const auto &doc=m_backend->document();
                 if (doc.items.size()!=m_renderBounds.size()) m_renderBounds.clear();
                 else for (const auto &original:m_original) {
@@ -70,7 +73,6 @@ void BoardItem::setBackend(Backend *backend)
             update();
         });
         connect(m_backend,&Backend::partPreviewChanged,this,[this] {
-            if (m_backend->constraintPreview()) m_renderBounds.clear();
             const auto &doc=m_backend->document();
             if (!doc.items.isEmpty() && m_renderBounds.size()==doc.items.size()) {
                 const auto *changed=doc.find(m_backend->selectedPart().id);
@@ -479,6 +481,17 @@ void BoardItem::previewLocal(const QString &name,QPointF point)
     update();
 }
 
+QString BoardItem::previewBoolean(const QString &mode)
+{
+    m_booleanPreview.reset();
+    update();
+    if (mode.isEmpty() || !m_backend) return {};
+    auto candidate=m_backend->document();
+    const auto error=booleanSelection(candidate,mode);
+    if (error.isEmpty()) m_booleanPreview=std::move(candidate);
+    return error;
+}
+
 void BoardItem::previewArray(const QVariantMap &request)
 {
     m_arrayTransforms.clear();
@@ -549,6 +562,13 @@ void BoardItem::paint(QPainter *painter)
     painter->translate(m_viewOrigin);
     painter->scale(m_viewScale,m_viewScale);
     painter->setClipRect(visible,Qt::IntersectClip);
+    if (m_booleanPreview) {
+        QVector<QRectF> bounds;
+        for (const auto &item:m_booleanPreview->items) bounds.append(item.sceneBounds().adjusted(-2,-2,2,2));
+        ArtworkRenderer::paint(*m_booleanPreview,painter,visible,bounds);
+        painter->restore();
+        return;
+    }
     if (m_renderBounds.size()!=document.items.size()) {
         m_renderBounds.clear();
         m_renderBounds.reserve(document.items.size());
@@ -1149,6 +1169,16 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
             }
             if (dragging()) return;
             const Document &document = m_backend->document();
+            if (m_fineTune && m_tool=="select") {
+                const auto part=partAt(toScene(point),event->modifiers(),false);
+                if (!part.id.isEmpty() && !part.tangent) {
+                    m_backend->selectPart(part.id,part.edge,part.node);
+                    emit geometryPressed();
+                    emit objectMenuRequested(point,false);
+                    event->accept();
+                    return;
+                }
+            }
             if (const Item *target = document.hitTest(toScene(point), 4 * unitsPerPixel())) {
                 if (!target->selected) {
                     const QString id = target->id;
@@ -1156,8 +1186,8 @@ void BoardItem::mouseReleaseEvent(QMouseEvent *event)
                     m_backend->clearPartSelection();
                 }
                 emit geometryPressed();
-                emit objectMenuRequested(point);
-            }
+                emit objectMenuRequested(point,false);
+            } else emit objectMenuRequested(point,true);
         }
         event->accept();
         return;

@@ -7,10 +7,8 @@ function hover(h,item) {
     const direct={
         saveLocalComponent:["H278","本机元件","跨工程取用 · 放置后可独立编辑"],
         "ringSubject-我的":["H279","我的元件","选取已保存在本机的图形"],
-        contextArray:["H280","变换与阵列","总数含原件 · 设为 1 只变换原件"],
-        contextConstraintMenuEntry:["H281","几何约束","点击后持续联动 · 上层跟随下层"],
-        "constraint-clear":["H282","解除约束","所选从动图形停止跟随"],
-        contextBooleanMenuEntry:["H283","布尔运算","选择未编组、未裁切的闭合轮廓"],
+        contextArray:["H280","重复排列","总数含原件 · 设为 1 只变换原件"],
+        contextBooleanMenuEntry:["H283","形状运算","选择未编组、未裁切的闭合轮廓"],
         "boolean-union":["H284","联集","保留所有图形覆盖的区域"],
         "boolean-intersect":["H285","交集","只保留所有图形共同覆盖的区域"],
         "boolean-subtract":["H286","差集","从底层轮廓减去上层覆盖的区域"],
@@ -23,7 +21,7 @@ function hover(h,item) {
         layerContextUngroup:["H270",app.shortcutLabel("ungroup") || "解组","拆开分组并保留其中的图形"],
         layerContextDelete:["H271","删除","删除组会一并移除组内图形"],
         cursorFollow:["H272","方向跟随","剪刀与端点指针随拖动方向转动"],
-        cursorBadges:["H273","操作角标","隐藏角标仍可加选、减选与约束"],
+        cursorBadges:["H273","操作角标","隐藏角标仍可加选、减选与方向锁定"],
         snapMarkers:["H274","吸附标记","只切换落点标记 · 不改变吸附"],
         exportNamingChoice:["H275","文件名","设置导出时默认使用的命名方式"],
         toggleInspector:["H014","单击","展开或收起侧栏 · 选中图形也可打开"],
@@ -57,10 +55,6 @@ function hover(h,item) {
         "ringStatus-object":["H022","点两次再长按","选中图形后使用对象环"]
     }
     if(direct[name]) return direct[name]
-    if(name.startsWith("constraint-")) {
-        const circles=name==="constraint-equalRadius" || name==="constraint-concentric"
-        return ["H289",item.text || "约束",circles ? "选两个圆 · 上层圆持续跟随下层圆" : "选两条直线或箭头 · 上层跟随下层"]
-    }
     if(name.startsWith("shortcut-")) return ["H244","单击录入","按新组合键 · Esc 取消"]
     if(name.startsWith("projectRecent-")) return ["H276","最近工程","打开前先处理当前工程的未保存内容"]
     if(name.startsWith("layerName-")) return ["H172","双击","修改名称 · 拖动调整层序"]
@@ -86,7 +80,7 @@ function resolve(h) {
         if(a.showHint && /同名|请输入|超出|无法|失败|无效|请指定|最多|正忙|错误/.test(a.showHint))
             return ["result","",a.showHint]
         if(a.savingLocal) return ["H290","本机保存","取一个新名称 · 在元件环「我的」取用"]
-        return ["H291","阵列预览","总数含原件 · 设为 1 只变换原件\n确认后应用 · Esc 取消"]
+        return ["H291","排列预览","总数含原件 · 设为 1 只变换原件\n确认后应用 · Esc 取消"]
     }
     if(h.confirmation) return ["H260","请确认","核对操作范围 · Esc 返回"]
     if(a.showHint && /已接手|失败|错误|无效|请先|过小|无法|不允许|需要三个|请检查/.test(a.showHint))

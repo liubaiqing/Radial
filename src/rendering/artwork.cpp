@@ -330,6 +330,7 @@ QRectF ArtworkRenderer::mixedStrokeBounds(const Item &item)
 void ArtworkRenderer::paintItem(QPainter *painter, const Item &item)
 {
     painter->save();
+    if (item.objectOpacity<1) painter->setOpacity(painter->opacity()*item.objectOpacity);
     painter->translate(item.pos);
     const auto map=QTransform::fromScale(item.flipX ? -1 : 1,1)*item.linear;
 

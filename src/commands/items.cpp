@@ -1,3 +1,4 @@
+#include "geometry/lineparameters.h"
 #include "qmlapi/backend.h"
 #include "commands/registry.h"
 #include "geometry/textbook.h"
@@ -8,8 +9,18 @@
 #include <QFileInfo>
 namespace trace {
 namespace {
-void applyFields(Item &item, const QVariantMap &request)
+bool applyFields(Item &item, const QVariantMap &request)
 {
+    if (request.contains("bold")) {
+        if (request["bold"].typeId()!=QMetaType::Bool) return false;
+        item.bold=request["bold"].toBool();
+    }
+    if (request.contains("objectOpacity")) {
+        bool ok=false;
+        const auto value=request["objectOpacity"].toDouble(&ok);
+        if (!ok || !qIsFinite(value) || value<0 || value>1 || request["objectOpacity"].typeId()==QMetaType::Bool) return false;
+        item.objectOpacity=value;
+    }
     if (!item.edges.isEmpty() || !item.clip.isEmpty()) {
         const double w=request.value("w",item.w).toDouble();
         const double h=request.value("h",item.h).toDouble();
@@ -65,8 +76,11 @@ void applyFields(Item &item, const QVariantMap &request)
         item.fontKey = request.value(QStringLiteral("font")).toString();
     if (request.contains(QStringLiteral("italic")))
         item.italic = request.value(QStringLiteral("italic")).toBool();
-    if (request.contains(QStringLiteral("spacing")))
-        item.spacing = request.value(QStringLiteral("spacing")).toDouble();
+    if (request.contains("spacing")) {
+        bool ok=false;
+        item.spacing=request["spacing"].toDouble(&ok);
+        if (!ok || !qIsFinite(item.spacing) || item.spacing<0 || item.spacing>10000) return false;
+    }
     if (request.contains(QStringLiteral("stroke")))
         item.setOutlineField("stroke",request.value(QStringLiteral("stroke")).toString());
     if (request.contains(QStringLiteral("fill"))) {
@@ -91,6 +105,7 @@ void applyFields(Item &item, const QVariantMap &request)
         item.startId = request.value(QStringLiteral("startId")).toString();
     if (request.contains(QStringLiteral("endId")))
         item.endId = request.value(QStringLiteral("endId")).toString();
+    return true;
 }
 
 bool readPoints(const QVariant &input,QPolygonF &out)
@@ -166,7 +181,7 @@ QVariantMap Backend::applyAdd(const QVariantMap &request)
     DrawingTools::applyDefaultStyle(item);
     auto fields=request;
     if (!item.edges.isEmpty()) fields.remove("points");
-    applyFields(item,fields);
+    if (!applyFields(item,fields)) return invalid("文字样式或图形不透明度无效");
     if (item.preservesProportions() && item.kind!=Kind::Path && (fields.contains("w") || fields.contains("h"))) {
         const auto size=fields.contains("w") ? item.w : item.h;
         if (size<=0) return invalid("尺寸必须大于零");
@@ -259,8 +274,37 @@ QVariantMap Backend::applyUpdate(const QVariantMap &request)
             fields["h"]=next.h*ratio;
         }
     }
-    applyFields(next,fields);
+    if (!applyFields(next,fields)) return invalid("文字样式或图形不透明度无效");
     if (fields.contains("rotation")) next.setRotationDegrees(rotation);
+    if (fields.contains("lineParameters")) {
+        QLineF line;
+        const auto values=fields.value("lineParameters").toMap();
+        if (values.isEmpty() || !editableLine(next,line))
+            return invalid("请选择独立直线或箭头");
+        for (auto it=values.cbegin();it!=values.cend();++it) {
+            bool ok=false;
+            const auto value=it.value().toDouble(&ok);
+            if (!ok || !qIsFinite(value)) return invalid("请输入有效的直线参数");
+            if (it.key()=="startX") line.setP1({value,line.y1()});
+            else if (it.key()=="startY") line.setP1({line.x1(),value});
+            else if (it.key()=="endX") line.setP2({value,line.y2()});
+            else if (it.key()=="endY") line.setP2({line.x2(),value});
+            else if (it.key()!="length" && it.key()!="angle") return invalid("未知直线参数");
+        }
+        if (line.isNull() || !qIsFinite(line.length())) return invalid("直线端点不能重合");
+        if (values.contains("length")) {
+            const auto length=values["length"].toDouble();
+            if (length<=0) return invalid("长度必须大于零");
+            line.setLength(length);
+        }
+        if (values.contains("angle")) line.setAngle(std::remainder(values["angle"].toDouble(),360.));
+        const auto local=next.localToScene().inverted().map(line);
+        if (local.isNull() || !qIsFinite(local.length())) return invalid("直线长度无效");
+        const auto &edge=next.edges.first();
+        next.nodes[edge.from]=local.p1();
+        next.nodes[edge.to]=local.p2();
+        next.geometryEdited=true;
+    }
     const auto parent=next.group;
     next.group=item->group;
     *item=next;

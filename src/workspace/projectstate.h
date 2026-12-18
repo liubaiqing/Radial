@@ -19,6 +19,7 @@ public:
     QVector<Document> m_boards{Document{}};
     int m_activeBoard = 0;
     QUrl m_file;
+    QString legacySourcePath;
     QString m_documentName = QStringLiteral("未命名工程");
     QString m_customName;
     QJsonObject m_saved;

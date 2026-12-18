@@ -88,7 +88,6 @@ void append(Item &out,const Item &source,const QTransform &map,bool reverse)
 }
 void publish(Document &doc,Item &out)
 {
-    out.clearConstraints();
     out.kind=Kind::Path;
     out.geometryEdited=true;
     out.points=QPolygonF(out.nodes);

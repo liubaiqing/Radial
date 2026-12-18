@@ -102,7 +102,6 @@ public:
     PartSelection selectedPart() const;
 
     // 文件与草稿（QML 用 FileDialog 拿 URL，这里负责落盘）
-    bool constraintPreview() const { return previewing() && m_constraintPreview; }
     bool previewing() const { return m_previewBase.has_value(); }
     void beginPreview() { if (!m_previewBase) m_previewBase=m_project.m_document; }
     void finishPreview(bool commit);
@@ -116,7 +115,8 @@ public:
     Q_INVOKABLE QUrl currentFile() const { return m_project.m_file; }
     Q_INVOKABLE bool flushDraft() { return saveTo(draftPath()); }
     Q_INVOKABLE bool openFile(const QUrl &url);
-    Q_INVOKABLE bool saveFile(const QUrl &url);
+    Q_INVOKABLE bool saveFile(const QUrl &url, bool confirmMigration=false);
+    Q_INVOKABLE bool needsMigration(const QUrl &url) const;
     Q_INVOKABLE void reportProjectMessage(const QString &message) { setHint(message); }
     Q_INVOKABLE QVariantMap projectFileInfo(const QUrl &url) const;
     Q_INVOKABLE QVariantMap exportDestination(const QUrl &folder, const QString &naming,
@@ -134,7 +134,7 @@ public:
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     Q_INVOKABLE void seedDemo();
-    Q_INVOKABLE bool saveTo(const QString &path);
+    bool saveTo(const QString &path, bool confirmMigration=false);
     Q_INVOKABLE bool openFrom(const QString &path);
     Q_INVOKABLE bool exportTo(const QString &path, const QString &scope, int dpi, bool transparentBackground, const QRectF &crop = {});
 
@@ -198,8 +198,6 @@ private:
     bool m_selectionOnly=false;
     bool m_dragPreview=false;
     std::optional<Document> m_previewBase;
-    bool m_constraintPreview=false;
-    void solvePreview();
     ProjectState m_project;
     Document m_clipboard;
     QTimer *m_draftTimer = nullptr;

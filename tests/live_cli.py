@@ -29,29 +29,33 @@ def need(op, **fields):
     return reply
 
 
-def verify_constraints_and_library(base):
+def verify_migration(base):
+    source = base / "legacy.trace"
+    copy = base / "copy.radial"
     need("new")
-    for name, y, width in [("source", 0, 40), ("follower", 20, 10)]:
-        need("add", id=name, type="path", x=0, y=y, points=[[0, 0], [width, 0]])
-    need("select", ids=["source", "follower"])
-    need("constraint", mode="equalLength")
-    project = str(base / "linked.radial")
-    need("save", path=project)
+    for i in range(2):
+        need("add", id=f"line{i}", type="path", x=0, y=20*i, points=[[0, 0], [40, 0]])
+    need("save", path=str(source))
+    data = json.loads(source.read_bytes())
+    data["boards"][0]["items"][1].update(constraintSource="line0", constraints=["equalLength"])
+    raw = json.dumps(data).encode()
+    source.write_bytes(raw)
+    need("open", path=str(source))
+    assert command("save", path=str(source))["code"] == "MIGRATION_REQUIRED"
+    need("save", path=str(copy))
+    assert source.read_bytes() == raw and b"constraintSource" not in copy.read_bytes()
+    assert command("save", path=str(source), confirmMigration="true")["code"] == "MIGRATION_REQUIRED"
+    need("save", path=str(source), confirmMigration=True)
+    need("save", path=str(source))
+    assert b"constraintSource" not in source.read_bytes()
+
+
+def verify_library():
     need("new")
-    need("open", path=project)
+    need("add", id="source", type="path", x=0, y=0, points=[[0, 0], [25, 0]])
 
     def endpoint(item):
         return need("part", id=item, node=1)["part"]["nodes"][1]
-
-    assert endpoint("follower") == [40, 20]
-    need("part", id="source", node=1, fields={"x": 80, "y": 0})
-    assert endpoint("follower") == [80, 20]
-    need("undo")
-    assert endpoint("source") == [40, 0] and endpoint("follower") == [40, 20]
-    need("select", id="follower")
-    need("constraint", mode="clear")
-    need("part", id="source", node=1, fields={"x": 25, "y": 0})
-    assert endpoint("follower") == [40, 20]
 
     name = "跨工程测试线"
     need("select", id="source")
@@ -68,7 +72,7 @@ def verify_constraints_and_library(base):
     assert name not in need("library", action="list")["names"]
     assert not command("library", action="place", name=name, x=0, y=0)["ok"]
     assert need("info")["count"] == 2 and endpoint(first) == [150, 40]
-    print("constraint/library: 约束重开、联动、撤销、解除及跨工程元件独立性通过")
+    print("library: 跨工程元件独立性通过")
 
 
 def main():
@@ -106,7 +110,8 @@ def main():
 
             from architecture_cli import verify
             verify(need,command,base,PIPE)
-            verify_constraints_and_library(base)
+            verify_migration(base)
+            verify_library()
             need("new")
             def title_edit(text, end):
                 controls = need("ui", action="inspect")["controls"]

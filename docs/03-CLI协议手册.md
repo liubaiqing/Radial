@@ -41,8 +41,8 @@ selection.duplicate 与 copy 均创建副本，clipboard.copy 与 clipCopy 写�
 | `add`、`update` | `add {type,x,y,…}` 可自定唯一 `id`，返回 `id` 与新 `item` 并选中；`update {id,…}` 修改已有对象 |
 | `select`、`remove` | 传 `id` 或 `ids`；`select {clear:true}` 清空选区 |
 | `layer` | `mode: front / back / up / down`，可传 `ids` |
-| `align` | `axis: left / center / right / top / middle / bottom` |
-| `copy`、`flip`、`nudge` | `copy {dx,dy}` 缺省各 16，`flip` 水平翻转选区，`nudge {dx,dy}` 平移选区 |
+| `align` | `axis: left / center / right / top / middle / bottom / spaceX / spaceY`。后两项要求至少三个未编组对象，按外框左边或上边排序，固定首尾并均分剩余空间。空间不足时可出现负间距 |
+| `copy`、`flip`、`nudge` | `copy {dx,dy}` 缺省各 16，`flip` 默认左右翻转，`axis:vertical` 上下翻转，`nudge {dx,dy}` 平移选区 |
 | `clipCopy`、`clipCut`、`clipPaste` | Radial 进程内剪贴板；粘贴可传 `dx,dy` |
 | `group`、`ungroup` | 按当前选区编组或解组，成功返回 `ids`。层级操作见 layers |
 | `cut` | `{x1,y1,x2,y2,gap?,bordered?}` bordered 为布尔值，true 含边，默认 false 无边。直接命令仍需先选中目标。通过工具模拟输入时支持单击、框选后继续切割。指定无限直线和两侧的总间距。gap 为 0–1000 画布 px，默认 6，设为 0 可原位切割。返回 ids 和 gap。两个端点须不同，选中对象均未被穿过时返回失败 |
@@ -180,7 +180,13 @@ Invoke-TraceRequest @{ op="export"; scope="selection"; transparent=$true; path=$
 
 设置 liveParameters（布尔值，默认 true）控制鼠标旁的实时读数。直接创建图形继续使用 add 等结构化命令。
 
-## 路径、区域与阵列
+## 位置与外观参数
+
+独立直线和箭头支持通过 `update` 或 `selection.update` 更新 `lineParameters`。起终点字段为 startX、startY、endX、endY（画布坐标）。先计算端点，再按 length（正数，px）与 angle（逆时针，度）修改终点。绑定其他图形的连接线不开放此操作。
+
+图形整体不透明度 `objectOpacity` 的范围为 0 到 1，默认 1。它与填充和描边自身的透明度相乘。普通文字支持 `bold`、`italic` 和字距 `spacing`（px）。省略新字段的旧工程按原始默认值加载。
+
+## 路径、形状运算与重复排列
 
 以下命令直接发往桌面实例，遵循用户占用和版本校验。节点和边用从零开始的当前索引，拓扑改变后需重新查询。当前不纳入 batch。
 
@@ -194,8 +200,8 @@ Invoke-TraceRequest @{ op="export"; scope="selection"; transparent=$true; path=$
 
 成功结果的 ids 为当前选区，顺序不表示层级。
 
-## 几何约束和本机元件
+## 旧工程覆盖与本机元件
 
-- `constraint` 的 mode 可为 parallel、perpendicular、collinear、equalLength、equalRadius、concentric、clear。前四个用于两条直线或箭头，后两个几何关系用于两圆。clear 清除选区中对象的从动关系。
+- 打开含旧几何关系的工程时保留已保存的形状。覆盖来源文件时，若 `save` 返回 `MIGRATION_REQUIRED`，请另存新文件，或在用户确认移除旧关系后发送 `confirmMigration:true`。仅接受布尔真值，字符串不生效。
 - `library` 使用 action。list 只读并返回 names。save 保存当前选区，需要 name，重名拒绝。place 传 name、x、y，将副本包围框中心放到画布指定位置，返回 ids。delete 传 name 和布尔值 confirm=true。名称 1 至 80 字，禁止路径分隔符和控制字符。
 - 新命令通过共享工程执行，均不在 batch 许可列表中。自定义元件可通过 `ring` 的 library 环和「我的」分类访问。

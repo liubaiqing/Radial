@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 
 TraceMenu {
@@ -5,76 +6,168 @@ TraceMenu {
     objectName: "objectContextMenu"
     required property QtObject backend
     required property var shortcutLabel
+    property var part: ({})
+    property bool blank: false
+    readonly property bool nodeTarget: !blank && (part.node ?? -1)>=0
+    readonly property bool edgeTarget: !blank && !nodeTarget && (part.edge ?? -1)>=0
+    readonly property bool localTarget: nodeTarget || edgeTarget
+    readonly property bool whole: !blank && !localTarget
+    readonly property bool multiple: whole && backend.selectedCount>1
+    readonly property var edges: part.edges || []
+    readonly property bool closedPath: edges.length>0 && edges[0].from===edges[edges.length-1].to
+    property bool canBoolean: false
     signal requested(string operation, string option)
-
-    function openAt(point) {
-        const left = Math.max(margins, Math.min(point.x, parent.width - width - margins))
-        const below = point.y + 4
-        const top = below + height <= parent.height - margins ? below
-                                                              : Math.max(margins, point.y - height - 4)
-        popup(parent, Qt.point(left, top))
-    }
-
+    signal previewBoolean(string mode)
     width: 236
 
-    MenuEntry {
+    function openAt(point, empty=false) {
+        blank = empty
+        const left = Math.max(margins, Math.min(point.x, parent.width - width - margins))
+        const below = point.y + 4
+        let h = topPadding + bottomPadding
+        for(let i=0;i<count;i++) h+=(itemAt(i)?.height ?? 0)
+        const top = below + h <= parent.height - margins ? below : Math.max(margins, point.y - h - 4)
+        popup(parent, Qt.point(left, top))
+    }
+    function edit(action) {
+        backend.command({op:"path.edit",id:part.id,action:action,node:part.node,edge:part.edge})
+    }
+
+    component Entry: MenuEntry {
+        id: entry
+        property bool shown: true
+        property string diagram: ""
+        visible: shown
+        height: shown ? implicitHeight : 0
+        enabled: shown
+        OperationSymbol {
+            visible: entry.diagram!==""
+            mode: entry.diagram
+            width: 22; height: 22
+            x: 6; anchors.verticalCenter: parent.verticalCenter
+        }
+    }
+    component Rule: MenuRule {
+        property bool shown: true
+        visible: shown
+        height: shown ? implicitHeight : 0
+    }
+    delegate: Entry {
+        shown: subMenu && (objectName==="contextBooleanMenuEntry" ? menu.multiple && menu.canBoolean :
+                           objectName==="contextAlignMenuEntry" ? menu.multiple : menu.whole)
+    }
+
+    Entry {
         enabled: false
         selectionHeading: true
-        text: menu.backend.selectionLabel
+        text: menu.blank ? "画布" : menu.nodeTarget ? "节点 " + (menu.part.node+1)
+              : menu.edgeTarget ? "边 " + (menu.part.edge+1) : menu.backend.selectionLabel
         symbol: "mouse-pointer-2"
         font.weight: Font.DemiBold
     }
-    MenuRule {}
-    MenuEntry {
-        text: "剪切"
-        symbol: "scissors"
-        shortcut: menu.shortcutLabel("cut")
-        onTriggered: menu.requested("cut", "")
+    Rule {}
+    Entry { shown: menu.blank; text: "全选"; enabled: shown && menu.backend.itemCount>0; shortcut: menu.shortcutLabel("selectAll"); onTriggered: menu.requested("selectAll","") }
+    Entry { shown: menu.blank; text: "适应窗口"; onTriggered: menu.requested("fit","") }
+    Entry { shown: menu.blank; text: "重回中心"; onTriggered: menu.requested("resetCenter","") }
+
+    component Mode: Entry {
+        shown: menu.nodeTarget && !!menu.part.pairedHandles
+        objectName: "nodeMode-"+diagram
+        currentChoice: menu.part.nodeMode===diagram
+        shortcut: currentChoice ? "✓" : ""
+        onTriggered: menu.backend.editPart({nodeMode:diagram})
     }
-    MenuEntry {
-        text: "复制"
-        symbol: "copy"
-        shortcut: menu.shortcutLabel("copy")
-        onTriggered: menu.requested("copy", "")
+    Mode { diagram:"corner"; text:"角点" }
+    Mode { diagram:"smooth"; text:"平滑" }
+    Mode { diagram:"symmetric"; text:"对称" }
+    Rule { shown: menu.nodeTarget && !!menu.part.pairedHandles }
+    Entry {
+        shown: menu.localTarget
+        text: menu.nodeTarget ? "编辑坐标…" : "编辑边线…"
+        onTriggered: menu.requested("inspect","")
     }
-    MenuEntry {
-        text: "粘贴"
-        shortcut: menu.shortcutLabel("paste")
-        enabled: menu.backend.clipboardHasItems
-        onTriggered: menu.requested("paste", "")
+    Entry {
+        shown: menu.nodeTarget && !!menu.part.editablePath && menu.closedPath
+        objectName: "contextBreakNode"
+        text: "在此断开"
+        onTriggered: menu.backend.command({op:"path.open",id:menu.part.id,node:menu.part.node})
     }
-    MenuEntry {
-        objectName: "contextDuplicate"
-        text: "创建副本"
-        shortcut: menu.shortcutLabel("duplicate")
-        onTriggered: menu.requested("duplicate", "")
+    Entry {
+        shown: menu.nodeTarget && !!menu.part.editablePath
+        enabled: shown && (menu.part.nodes || []).length>(menu.closedPath ? 3 : 2)
+        objectName: "contextRemoveNode"
+        destructive: enabled
+        text: "删除节点"
+        detail: shown && !enabled ? "需保留足够的路径节点" : ""
+        onTriggered: menu.edit("remove")
     }
-    MenuRule {}
-    MenuEntry {
-        text: "保存到我的元件…"
-        objectName: "saveLocalComponent"
-        onTriggered: menu.requested("saveLocal","")
+    Entry {
+        shown: menu.edgeTarget && !!menu.part.editablePath
+        objectName: "contextInsertNode"
+        text: "插入中点"
+        onTriggered: menu.edit("insert")
+    }
+    Entry {
+        shown: menu.edgeTarget && !!menu.part.editablePath
+        readonly property bool curved: !!menu.edges[menu.part.edge]?.curved
+        text: curved ? "转为直线" : "转为曲线"
+        onTriggered: menu.edit(curved ? "line" : "curve")
+    }
+    Rule { shown: menu.localTarget }
+    Entry {
+        shown: menu.localTarget && !!menu.part.editablePath
+        text: "反转路径方向"
+        onTriggered: menu.edit("reverse")
+    }
+    Entry { shown: menu.localTarget; text: "选择整个图形"; onTriggered: menu.requested("whole","") }
+
+    Entry { shown: menu.whole; text: "剪切"; symbol:"scissors"; shortcut:menu.shortcutLabel("cut"); onTriggered:menu.requested("cut","") }
+    Entry { shown: menu.whole; text: "复制"; symbol:"copy"; shortcut:menu.shortcutLabel("copy"); onTriggered:menu.requested("copy","") }
+    Entry { shown: menu.whole; objectName:"contextDuplicate"; text:"创建副本"; shortcut:menu.shortcutLabel("duplicate"); onTriggered:menu.requested("duplicate","") }
+    Entry { shown: !menu.localTarget && menu.backend.clipboardHasItems; text:"粘贴"; shortcut:menu.shortcutLabel("paste"); onTriggered:menu.requested("paste","") }
+    Rule { shown: menu.whole }
+
+    component BooleanEntry: Entry {
+        objectName: "boolean-"+diagram
+        onHighlightedChanged: if (enabled) menu.previewBoolean(highlighted ? diagram : "")
+        onTriggered: {
+            menu.previewBoolean("")
+            menu.requested("boolean",diagram)
+        }
     }
     TraceMenu {
         submenu: true
-        objectName: "contextConstraintMenu"
-        title: "几何约束"
-        width: 214
-        MenuEntry { text:"上层跟随下层"; enabled:false; selectionHeading:true }
-        MenuEntry { objectName:"constraint-parallel"; text:"平行"; onTriggered: menu.requested("constraint","parallel") }
-        MenuEntry { objectName:"constraint-perpendicular"; text:"垂直"; onTriggered: menu.requested("constraint","perpendicular") }
-        MenuEntry { objectName:"constraint-collinear"; text:"共线"; onTriggered: menu.requested("constraint","collinear") }
-        MenuEntry { objectName:"constraint-equalLength"; text:"等长"; onTriggered: menu.requested("constraint","equalLength") }
-        MenuEntry { objectName:"constraint-equalRadius"; text:"等半径"; onTriggered: menu.requested("constraint","equalRadius") }
-        MenuEntry { objectName:"constraint-concentric"; text:"同心"; onTriggered: menu.requested("constraint","concentric") }
+        objectName: "contextBooleanMenu"
+        title: "形状运算"
+        width: 210
+        onAboutToHide: menu.previewBoolean("")
+        BooleanEntry { diagram:"union"; text:"合并成一个"; shortcut:"联集" }
+        BooleanEntry { diagram:"subtract"; text:"减去上层"; detail:"从底层挖去上层覆盖区域"; shortcut:"差集" }
+        BooleanEntry { diagram:"intersect"; text:"只留重叠"; shortcut:"交集" }
+        BooleanEntry { diagram:"xor"; text:"去掉重叠"; shortcut:"排除" }
+        BooleanEntry { diagram:"divide"; text:"分成小块"; shortcut:"分割"; shown: menu.backend.selectedCount===2 }
+    }
+    TraceMenu {
+        submenu: true
+        width: 180
+        objectName: "contextAlignMenu"
+        title: "对齐与分布"
+        symbol: "align-start-vertical"
+        enabled: menu.backend.selectedCount > 1
+        MenuEntry { text: "左对齐"; onTriggered: menu.requested("align", "left") }
+        MenuEntry { text: "水平居中"; onTriggered: menu.requested("align", "center") }
+        MenuEntry { text: "右对齐"; onTriggered: menu.requested("align", "right") }
         MenuRule {}
-        MenuEntry { objectName:"constraint-clear"; text:"解除所选对象的约束"; onTriggered: menu.requested("constraint","clear") }
+        MenuEntry { text: "顶端对齐"; onTriggered: menu.requested("align", "top") }
+        MenuEntry { text: "垂直居中"; onTriggered: menu.requested("align", "middle") }
+        MenuEntry { objectName: "contextAlignBottom"; text: "底端对齐"; onTriggered: menu.requested("align", "bottom") }
+        Rule { shown:menu.backend.selectedCount>=3 }
+        Entry { shown: menu.backend.selectedCount>=3; text:"水平等间距"; onTriggered:menu.requested("align","spaceX") }
+        Entry { shown: menu.backend.selectedCount>=3; text:"垂直等间距"; onTriggered:menu.requested("align","spaceY") }
     }
-    MenuEntry {
-        objectName: "contextArray"
-        text: "精确变换与阵列…"
-        onTriggered: menu.requested("array","")
-    }
+    Entry { shown:menu.multiple; text:"编组"; symbol:"group"; shortcut:menu.shortcutLabel("group"); onTriggered:menu.requested("group","") }
+    Entry { shown:menu.whole && menu.backend.selectionHasGroup; text:"取消编组"; symbol:"group"; shortcut:menu.shortcutLabel("ungroup"); onTriggered:menu.requested("ungroup","") }
+    Rule { shown: menu.multiple || (menu.whole && menu.backend.selectionHasGroup) }
     TraceMenu {
         submenu: true
         width: 158
@@ -87,63 +180,18 @@ TraceMenu {
         MenuEntry { text: "置于底层"; onTriggered: menu.requested("layer", "back") }
     }
     TraceMenu {
-        submenu: true
-        width: 158
-        objectName: "contextBooleanMenu"
-        title: "布尔运算"
-        enabled: menu.backend.selectedCount>=2
-        MenuEntry { objectName:"boolean-union"; text:"联集"; onTriggered: menu.requested("boolean","union") }
-        MenuEntry { objectName:"boolean-subtract"; text:"差集 · 底层减上层"; onTriggered: menu.requested("boolean","subtract") }
-        MenuEntry { objectName:"boolean-intersect"; text:"交集"; onTriggered: menu.requested("boolean","intersect") }
-        MenuEntry { objectName:"boolean-xor"; text:"排除重叠"; onTriggered: menu.requested("boolean","xor") }
-        MenuEntry { objectName:"boolean-divide"; text:"分割两个图形"; enabled: menu.backend.selectedCount===2; onTriggered: menu.requested("boolean","divide") }
+        submenu:true
+        width:158
+        objectName:"contextFlipMenu"
+        title:"翻转"
+        symbol:"flip-horizontal-2"
+        MenuEntry { text:"左右翻转"; onTriggered:menu.requested("flip","horizontal") }
+        MenuEntry { text:"上下翻转"; onTriggered:menu.requested("flip","vertical") }
     }
-    TraceMenu {
-        submenu: true
-        width: 158
-        objectName: "contextAlignMenu"
-        title: "对齐"
-        symbol: "align-start-vertical"
-        enabled: menu.backend.selectedCount > 1
-        MenuEntry { text: "左对齐"; onTriggered: menu.requested("align", "left") }
-        MenuEntry { text: "水平居中"; onTriggered: menu.requested("align", "center") }
-        MenuEntry { text: "右对齐"; onTriggered: menu.requested("align", "right") }
-        MenuRule {}
-        MenuEntry { text: "顶端对齐"; onTriggered: menu.requested("align", "top") }
-        MenuEntry { text: "垂直居中"; onTriggered: menu.requested("align", "middle") }
-        MenuEntry { objectName: "contextAlignBottom"; text: "底端对齐"; onTriggered: menu.requested("align", "bottom") }
-    }
-    MenuEntry {
-        text: "水平翻转"
-        symbol: "flip-horizontal-2"
-        onTriggered: menu.requested("flip", "")
-    }
-    MenuEntry {
-        text: "编组"
-        symbol: "group"
-        enabled: menu.backend.selectedCount > 1
-        shortcut: menu.shortcutLabel("group")
-        onTriggered: menu.requested("group", "")
-    }
-    MenuEntry {
-        text: "取消编组"
-        symbol: "group"
-        enabled: menu.backend.selectionHasGroup
-        shortcut: menu.shortcutLabel("ungroup")
-        onTriggered: menu.requested("ungroup", "")
-    }
-    MenuRule {}
-    MenuEntry {
-        objectName: "contextExportSelection"
-        text: "导出选中图形…"
-        symbol: "arrow-up-right"
-        onTriggered: menu.requested("export", "")
-    }
-    MenuRule {}
-    MenuEntry {
-        text: "删除"
-        shortcut: menu.shortcutLabel("remove")
-        destructive: true
-        onTriggered: menu.requested("remove", "")
-    }
+    Entry { shown:menu.whole; objectName:"contextArray"; text:"重复排列…"; diagram:"linear"; onTriggered:menu.requested("array","") }
+    Rule { shown: menu.whole }
+    Entry { shown:menu.whole; objectName:"saveLocalComponent"; text:"保存到我的元件…"; onTriggered:menu.requested("saveLocal","") }
+    Entry { shown:menu.whole; objectName:"contextExportSelection"; text:"导出选中图形…"; symbol:"arrow-up-right"; onTriggered:menu.requested("export","") }
+    Rule { shown: menu.whole }
+    Entry { shown:menu.whole; text:"删除图形"; destructive:true; shortcut:menu.shortcutLabel("remove"); onTriggered:menu.requested("remove","") }
 }

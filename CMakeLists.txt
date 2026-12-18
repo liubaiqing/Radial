@@ -17,7 +17,6 @@ qt_add_executable(trace WIN32
     src/geometry/array.cpp
     src/geometry/boolean.cpp
     src/services/library.cpp
-    src/geometry/constraints.cpp
     src/core/document.cpp
     src/rendering/artwork.cpp
     src/rendering/toolcursor.cpp
@@ -101,6 +100,7 @@ qt_add_qml_module(trace
         qml/StylePanel.qml
         qml/FileMenu.qml
         qml/ObjectMenu.qml
+        qml/OperationSymbol.qml
         qml/ArrayDialog.qml
         qml/TraceMenu.qml
         qml/MenuEntry.qml

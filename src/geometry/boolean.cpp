@@ -38,6 +38,19 @@ bool contour(const QPainterPath &path,Item &out)
 }
 }
 
+bool closedContour(const Item &shape)
+{
+    int start=-1,last=-1;
+    for (const auto &e:shape.edges) {
+        if (start<0) start=e.from;
+        else if (last!=e.from) return false;
+        last=e.to;
+        if (last==start) start=-1;
+    }
+    if (start>=0) return false;
+    return !shape.edges.isEmpty();
+}
+
 QString booleanSelection(Document &doc,const QString &mode)
 {
     if (!QStringList{"union","subtract","intersect","xor","divide"}.contains(mode))
@@ -51,14 +64,7 @@ QString booleanSelection(Document &doc,const QString &mode)
             return "请先选择未编组的可编辑闭合轮廓";
         auto shape=item;
         if (!shape.ensureEdges()) return "无法读取轮廓";
-        int start=-1,last=-1;
-        for (const auto &e:shape.edges) {
-            if (start<0) start=e.from;
-            else if (last!=e.from) return "请先闭合所有路径";
-            last=e.to;
-            if (last==start) start=-1;
-        }
-        if (start>=0) return "请先闭合所有路径";
+        if (!closedContour(shape)) return "请先闭合所有路径";
         paths.append(shape.scenePath());
         ids.append(item.id);
     }
@@ -88,6 +94,7 @@ QString booleanSelection(Document &doc,const QString &mode)
         out.stroke=base.stroke;
         out.width=base.width;
         out.fill=base.fill;
+        out.objectOpacity=base.objectOpacity;
         out.lineStyle=base.lineStyle;
         out.geometryEdited=true;
         if (contour(part,out)) outputs.append(out);

@@ -311,12 +311,8 @@ QStringList Document::copySelectedFrom(const Document &source,QPointF offset)
         m_layerOrder[group.parent].prepend(id);
         return id;
     };
-    QHash<QString,QString> remap;
-    for (const auto &copy:std::as_const(copies)) remap.insert(copy.id,nextId());
     for (auto &copy:copies) {
-        copy.constraintSource=remap.value(copy.constraintSource);
-        if (copy.constraintSource.isEmpty()) copy.clearConstraints();
-        copy.id=remap.value(copy.id);
+        copy.id=nextId();
         copy.group=cloneGroup(copy.group);
         copy.pos+=offset;
         copy.selected=false;

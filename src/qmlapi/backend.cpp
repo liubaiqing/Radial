@@ -1,3 +1,4 @@
+#include "geometry/lineparameters.h"
 #include "services/export.h"
 #include "tools/selectiondrag.h"
 #include <QScopedValueRollback>
@@ -5,7 +6,6 @@
 #include <QSaveFile>
 #include "qmlapi/backend.h"
 #include "core/pathjoin.h"
-#include "geometry/constraints.h"
 #include "interaction/batch.h"
 
 #include <QDateTime>
@@ -27,6 +27,7 @@
 #include <QPolygonF>
 
 #include "geometry/session_symbols.h"
+#include "geometry/boolean.h"
 #include "geometry/textbook.h"
 
 namespace trace {
@@ -105,9 +106,15 @@ bool Backend::openFile(const QUrl &url)
     return command({{"op","open"},{"path",url.toLocalFile()}}).value("ok").toBool();
 }
 
-bool Backend::saveFile(const QUrl &url)
+bool Backend::needsMigration(const QUrl &url) const
 {
-    return command({{"op","save"},{"path",url.toLocalFile()}}).value("ok").toBool();
+    return !m_project.legacySourcePath.isEmpty() && url.isLocalFile() &&
+           QFileInfo(url.toLocalFile())==QFileInfo(m_project.legacySourcePath);
+}
+
+bool Backend::saveFile(const QUrl &url, bool confirmMigration)
+{
+    return command({{"op","save"},{"path",url.toLocalFile()},{"confirmMigration",confirmMigration}}).value("ok").toBool();
 }
 
 QVariantMap Backend::projectFileInfo(const QUrl &url) const
@@ -588,7 +595,6 @@ bool Backend::previewPropertyAdjustment(const QString &target,const QVariantMap 
         m_selectedNode=previousPart.node;
         return false;
     }
-    solvePreview();
     m_adjustmentChanged=true;
     emit changed();
     return true;
@@ -609,22 +615,6 @@ void Backend::finishPropertyAdjustment(bool commit)
     finishPreview(commit && changedDuringAdjustment);
 }
 
-void Backend::solvePreview()
-{
-    auto &doc=m_project.m_document;
-    m_constraintPreview=false;
-    if (!m_previewBase || m_previewBase->items.size()!=doc.items.size()) return;
-    // Continuous gestures preserve item order. Recompute dependents from the
-    // initial pose, otherwise repeated projections accumulate across frames.
-    for (int i=0;i<doc.items.size();++i) {
-        const auto &original=m_previewBase->items.at(i);
-        if (original.constraintSource.isEmpty()) continue;
-        m_constraintPreview=true;
-        if (!original.selected && original.id==doc.items.at(i).id) doc.items[i]=original;
-    }
-    if (m_constraintPreview) applyConstraints(doc,true);
-}
-
 void Backend::previewDrag(const SelectionDrag &drag,QPointF delta,bool centered,bool proportional)
 {
     if (!previewing()) {
@@ -632,7 +622,6 @@ void Backend::previewDrag(const SelectionDrag &drag,QPointF delta,bool centered,
         if (drag.transforming()) m_project.m_document.pushDragState({});
     }
     drag.apply(m_project.m_document,delta,centered,proportional);
-    solvePreview();
     QScopedValueRollback<bool> preview(m_dragPreview,true);
     emit changed();
 }
@@ -700,7 +689,7 @@ bool Backend::applyPart(const QVariantMap &fields, bool record)
         if (segment.form == CurveForm::Arc && next.edgePath(segment).isEmpty()) return false;
         *item = next;
         if (record) finishOk({});
-        else { solvePreview(); emit partPreviewChanged(); }
+        else emit partPreviewChanged();
         return true;
     }
     if (part.node>=0 && part.node<next.nodes.size()) {
@@ -712,7 +701,7 @@ bool Backend::applyPart(const QVariantMap &fields, bool record)
             alignNodeHandles(next,part.node);
             *item=next;
             if (record) finishOk({});
-            else { solvePreview(); emit partPreviewChanged(); }
+            else emit partPreviewChanged();
             return true;
         }
         if (!fields.contains("x") && !fields.contains("y")) return false;
@@ -737,7 +726,7 @@ bool Backend::applyPart(const QVariantMap &fields, bool record)
     } else return false;
     *item=next;
     if (record) finishOk({});
-    else { solvePreview(); emit partPreviewChanged(); }
+    else emit partPreviewChanged();
     return true;
 }
 
@@ -747,6 +736,44 @@ QVariantMap Backend::selectionInfo() const
         if (!item.selected)
             continue;
         QVariantMap info = item.toJson(true).toVariantMap();
+        bool canFill=true,canBoolean=selectedCount()>1,anyStroke=false,missingStroke=false;
+        bool mixedStroke=false,mixedFill=false;
+        for (const auto &selected:m_project.m_document.items) {
+            if (!selected.selected) continue;
+            auto shape=selected;
+            const bool closed=shape.kind!=Kind::Text && shape.kind!=Kind::Formula &&
+                shape.kind!=Kind::Symbol && shape.ensureEdges() && closedContour(shape);
+            canFill &= closed || selected.isFilled();
+            canBoolean &= closed && selected.group.isEmpty() && selected.clip.isEmpty()
+                          && m_project.m_document.isEditable(selected);
+            mixedFill |= selected.fill!=item.fill;
+            auto inspect=[&](const QJsonObject &style){
+                const double width=style.value("width").toDouble(selected.width);
+                const auto pattern=style.value("pattern").toString(selected.lineStyle.value("pattern").toString());
+                const auto color=QColor(style.value("stroke").toString(selected.stroke.name(QColor::HexArgb)));
+                const bool painted=width>0 && pattern!="none";
+                anyStroke |= painted;
+                missingStroke |= !painted;
+                mixedStroke |= width!=item.width || color!=item.stroke ||
+                               pattern!=item.lineStyle.value("pattern").toString();
+            };
+            if (shape.edges.isEmpty()) inspect({});
+            else for (const auto &edge:shape.edges) inspect(edge.style);
+        }
+        if (selectedCount()==1) {
+            auto copy=item;
+            QLineF line;
+            if (editableLine(copy,line))
+                info["lineParameters"]=QVariantMap{{"startX",line.x1()},{"startY",line.y1()},
+                    {"endX",line.x2()},{"endY",line.y2()},{"length",line.length()},
+                    {"angle",std::remainder(line.angle(),360.)}};
+        }
+        info["hasStroke"]=anyStroke;
+        info["partialStroke"]=anyStroke && missingStroke;
+        info["canFill"]=canFill;
+        info["canBoolean"]=canBoolean;
+        info["mixedStroke"]=mixedStroke;
+        info["mixedFill"]=mixedFill;
         info["rotation"]=item.rotationDegrees();
         info["proportional"]=item.preservesProportions();
         if (!item.clip.isEmpty()) {
@@ -774,7 +801,6 @@ QVariantMap Backend::selectionInfo() const
                                                            : QStringLiteral("none");
         info[QStringLiteral("hasFill")] = item.isFilled();
         info[QStringLiteral("count")] = m_project.m_document.selection.size();
-        info["constraintOptions"]=constraintOptions(m_project.m_document);
         return info;
     }
     return QVariantMap{{QStringLiteral("count"), 0}};
@@ -1019,14 +1045,18 @@ QJsonObject Backend::projectJson(bool includeActive) const
     return m_project.snapshot(includeActive,previewing()?&*m_previewBase:nullptr);
 }
 
-bool Backend::saveTo(const QString &path)
+bool Backend::saveTo(const QString &path, bool confirmMigration)
 {
+    const bool migrating=needsMigration(QUrl::fromLocalFile(path));
+    if (migrating && !confirmMigration) return false;
     const QJsonDocument document(projectJson());
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly))
         return false;
     const auto bytes = document.toJson(QJsonDocument::Indented);
-    return file.write(bytes) == bytes.size() && file.commit();
+    if (file.write(bytes)!=bytes.size() || !file.commit()) return false;
+    if (migrating) m_project.legacySourcePath.clear();
+    return true;
 }
 
 bool Backend::openFrom(const QString &path)
@@ -1050,10 +1080,14 @@ bool Backend::openFrom(const QString &path)
     if (boards.isEmpty() || active<0 || active>=boards.size()) return false;
     QVector<Document> loaded;
     loaded.reserve(boards.size());
+    bool legacy=false;
     for (const auto &board : boards) {
         const auto data = board.toObject();
         if (!data.value("items").isArray()) return false;
-        for (const auto &item : data.value("items").toArray()) if (!item.isObject()) return false;
+        for (const auto &item : data.value("items").toArray()) {
+            if (!item.isObject()) return false;
+            if (!legacy) legacy=item.toObject().contains("constraintSource");
+        }
         Document sheet;
         sheet.fromJson(data);
         sheet.clearSelection();
@@ -1065,6 +1099,7 @@ bool Backend::openFrom(const QString &path)
     m_project.m_documentName=m_project.m_customName.isEmpty() ? (path==draftPath() ? QStringLiteral("未命名工程") : QFileInfo(path).completeBaseName()) : m_project.m_customName;
     emit documentMetaChanged();
     m_project.replace(std::move(loaded),active);
+    m_project.legacySourcePath=legacy && path!=draftPath() ? QFileInfo(path).absoluteFilePath() : QString{};
     m_partObjectId.clear();
     m_selectedEdge=m_selectedNode=-1;
     emit boardsChanged();

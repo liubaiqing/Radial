@@ -11,7 +11,7 @@ TraceMenu {
     required property QtObject backend
     required property QtObject settings
     required property var shortcutLabel
-    readonly property bool confirming: changePrompt.visible
+    readonly property bool confirming: changePrompt.visible || migration.visible
     readonly property var recentEntries: {
         let urls = [];
         try {
@@ -86,8 +86,14 @@ TraceMenu {
         });
     }
 
-    function write(url, continuation) {
-        if (!backend.saveFile(url)) return;
+    function write(url, continuation, confirmed = false) {
+        if (!confirmed && backend.needsMigration(url)) {
+            migration.targetFile = url
+            migration.pending = continuation || null
+            migration.open()
+            return
+        }
+        if (!backend.saveFile(url, confirmed)) return;
         remember(backend.currentFile());
         if (continuation) continuation();
     }
@@ -216,6 +222,32 @@ TraceMenu {
         symbol: "sliders-horizontal"
         shortcut: project.shortcutLabel("settings")
         onTriggered: project.settingsRequested()
+    }
+
+    TraceDialog {
+        id: migration
+        objectName: "projectMigrationPrompt"
+        parent: project.parent
+        title: "移除旧工程的几何约束？"
+        confirmText: "另存为…"
+        alternateText: "仍然覆盖"
+        cancellable: true
+        property url targetFile
+        property var pending: null
+        contentItem: Text {
+            text: "已保留所有画板的图形位置和形状。覆盖原文件后，旧版的几何联动关系将丢失。另存为新文件可以保留原件。"
+            font.family: Theme.sans
+            font.pixelSize: Theme.labelSize
+            color: Theme.ink
+            wrapMode: Text.WrapAnywhere
+        }
+        onAccepted: project.saveAfterPaths(true, pending)
+        onAlternateRequested: {
+            const action = pending
+            close()
+            project.write(targetFile, action, true)
+        }
+        onClosed: Qt.callLater(() => { if (!visible) pending = null })
     }
 
     TraceDialog {

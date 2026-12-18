@@ -79,6 +79,8 @@ struct Item {
     QString fontKey = QStringLiteral("sans");
     double fontSize = 20;
     bool italic = false;
+    bool bold = false;
+    double objectOpacity = 1;
     double spacing = 0;
 
     // 外观
@@ -116,9 +118,6 @@ struct Item {
     double xmax = 5;
 
     // 关联几何（引线挂接、交点、垂线）
-    QString constraintSource;
-    QStringList constraints;
-    void clearConstraints() { constraintSource.clear(); constraints.clear(); }
     QString startId;
     QString endId;
     QPointF startAnchor{0.5, 0.5};

@@ -1,14 +1,28 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls as C
 
 TraceDialog {
     id: dialog
     required property var backend
     required property var board
     objectName: "arrayDialog"
-    title: "精确变换与阵列"
+    title: "重复排列"
     anchors.centerIn: null
-    dim: false
+    property bool picking: false
+    dim: picking
+    closePolicy: picking ? C.Popup.CloseOnEscape : C.Popup.CloseOnEscape | C.Popup.CloseOnPressOutside
+    C.Overlay.modal: MouseArea {
+        enabled: dialog.picking
+        cursorShape: Qt.CrossCursor
+        onClicked: mouse=>{
+            const point=mapToItem(dialog.board,mouse.x,mouse.y)
+            const origin=dialog.board.viewOrigin
+            cx.setNumber((point.x-origin.x)/dialog.board.viewScale)
+            cy.setNumber((point.y-origin.y)/dialog.board.viewScale)
+            dialog.picking=false
+        }
+    }
     property bool leftSide: false
     x: leftSide ? 20 : Math.max(20,parent.width-width-20)
     y: Math.max(12,(parent.height-height)/2)
@@ -21,7 +35,7 @@ TraceDialog {
     cancellable: true
     property bool radial: false
     readonly property bool single: total.value===1
-    confirmText: single ? "应用变换" : "创建阵列"
+    confirmText: single ? "应用变换" : "生成 "+(total.value-1)+" 组副本"
     readonly property var fields: radial ? [degree,cx,cy] : [dx,dy]
     readonly property bool valid: fields.every(f=>f.valid) &&
         (radial ? Math.abs(degree.number%360)>1e-9 : dx.number!==0 || dy.number!==0)
@@ -38,7 +52,7 @@ TraceDialog {
         return valid ? request : {}
     }
     onProposalChanged: if (visible && board) board.previewArray(proposal)
-    onAboutToHide: board.previewArray({})
+    onAboutToHide: { picking=false; board.previewArray({}) }
     onAccepted: {
         const response=valid ? backend.command(proposal) : {ok:false,error:"请指定有效的位移或旋转角度"}
         if(!response.ok) {
@@ -54,6 +68,7 @@ TraceDialog {
     }
     component Field: Rectangle {
         id: cell
+        function setNumber(value) { input.text=String(Number(value.toFixed(8))) }
         required property string initial
         required property string label
         readonly property real number: Number(input.text)
@@ -84,16 +99,21 @@ TraceDialog {
         spacing: 12
         RowLayout {
             Repeater {
-                model: ["线性","环形"]
+                model: ["直线排列","环形排列"]
                 Rectangle {
                     objectName: "arrayMode-"+index
                     readonly property bool picked: dialog.radial===(index===1)
                     Layout.fillWidth: true
-                    implicitHeight: 34
+                    implicitHeight: 44
                     radius: 17
                     color: picked ? Theme.inkToolbar : Theme.sector
-                    Label { anchors.centerIn: parent; text:modelData; color:parent.picked ? Theme.surface : Theme.ink }
-                    TapHandler { onTapped: dialog.radial=index===1 }
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 8
+                        OperationSymbol { mode:index===0?"linear":"radial"; ink:parent.parent.picked?Theme.surface:Theme.ink }
+                        Label { anchors.verticalCenter: parent.verticalCenter; text:modelData; color:parent.parent.picked ? Theme.surface : Theme.ink }
+                    }
+                    TapHandler { onTapped: { dialog.picking=false; dialog.radial=index===1 } }
                 }
             }
         }
@@ -111,16 +131,36 @@ TraceDialog {
             columns: 2
             columnSpacing: 14
             rowSpacing: 9
-            Label { visible:!dialog.radial; text:"水平位移 (px)" }
+            Label { visible:!dialog.radial; text:"每步水平 (px)" }
             Field { id:dx; objectName:"dx"; label:"水平位移"; visible:!dialog.radial; initial:"80" }
-            Label { visible:!dialog.radial; text:"垂直位移 (px)" }
+            Label { visible:!dialog.radial; text:"每步垂直 (px)" }
             Field { id:dy; objectName:"dy"; label:"垂直位移"; visible:!dialog.radial; initial:"0" }
-            Label { visible:dialog.radial; text:"旋转角度 (°)" }
+            Label { visible:dialog.radial; text:"每步旋转 (°)" }
             Field { id:degree; objectName:"degrees"; label:"旋转角度"; visible:dialog.radial; initial:"90" }
             Label { visible:dialog.radial; text:"中心 X (px)" }
             Field { id:cx; objectName:"cx"; label:"中心 X"; visible:dialog.radial; initial:"0" }
             Label { visible:dialog.radial; text:"中心 Y (px)" }
             Field { id:cy; objectName:"cy"; label:"中心 Y"; visible:dialog.radial; initial:"0" }
+        }
+        RowLayout {
+            visible: dialog.radial
+            Repeater {
+                model: ["均分整圈",dialog.picking?"请点击画布…":"在画布上选中心"]
+                Rectangle {
+                    objectName: index===0?"arrayEven":"arrayPickCenter"
+                    Layout.fillWidth:true
+                    implicitHeight:36
+                    radius:10
+                    color:Theme.sector
+                    enabled:index===1 || !dialog.single
+                    opacity:enabled?1:0.45
+                    Label { anchors.centerIn:parent; text:modelData }
+                    TapHandler { onTapped: {
+                        if (index===0) degree.setNumber(360/total.value)
+                        else dialog.picking=!dialog.picking
+                    } }
+                }
+            }
         }
         Label {
             Layout.fillWidth: true

@@ -2,11 +2,11 @@
 #include "core/pathjoin.h"
 #include "core/pathedit.h"
 #include "geometry/array.h"
-#include "geometry/constraints.h"
 #include "services/library.h"
 #include "geometry/boolean.h"
 #include <QJsonArray>
 #include <QLineF>
+#include <algorithm>
 
 namespace trace {
 QVariantMap Backend::geometryCommand(const QVariantMap &request)
@@ -29,11 +29,10 @@ QVariantMap Backend::geometryCommand(const QVariantMap &request)
         }
         return reply;
     }
-    if (op=="constraint" || op=="path.join" || op=="path.open" || op=="boolean" || op=="array" || op=="path.edit") {
+    if (op=="path.join" || op=="path.open" || op=="boolean" || op=="array" || op=="path.edit") {
         auto &doc=m_project.m_document;
         QString error;
-        if (op=="constraint") error=setConstraint(doc,request.value("mode").toString());
-        else if (op=="array") error=arraySelection(doc,request);
+        if (op=="array") error=arraySelection(doc,request);
         else if (op=="path.edit") error=editPath(doc,request);
         else if (op=="boolean") error=booleanSelection(doc,request.value("mode").toString());
         else {
@@ -55,8 +54,8 @@ QVariantMap Backend::geometryCommand(const QVariantMap &request)
         if (!error.isEmpty()) return invalid(error);
         m_partObjectId.clear();
         m_selectedEdge=m_selectedNode=-1;
-        auto result=finishOk(op=="constraint" ? "已更新约束" : op=="array" ? "已应用变换" : op=="path.edit" ? "已修改路径" :
-                             op=="boolean" ? "布尔运算完成" : op=="path.open" ? "已断开路径" : "已连接路径");
+        auto result=finishOk(op=="array" ? "已应用变换" : op=="path.edit" ? "已修改路径" :
+                             op=="boolean" ? "形状运算完成" : op=="path.open" ? "已断开路径" : "已连接路径");
         result["ids"]=doc.selection.values();
         return result;
     }
@@ -88,6 +87,28 @@ QVariantMap Backend::geometryCommand(const QVariantMap &request)
 
     if (op == QLatin1String("align")) {
         const QString axis = request.value(QStringLiteral("axis"), QStringLiteral("left")).toString();
+        if (axis=="spaceX" || axis=="spaceY") {
+            const bool x=axis=="spaceX";
+            struct Slot { Item *item; double start,extent; };
+            QVector<Slot> slotsToPlace;
+            for (auto &item:m_project.m_document.items) if (item.selected) {
+                if (!item.group.isEmpty()) return invalid("请先取消编组再分布");
+                const auto b=item.selectionBounds();
+                slotsToPlace.append(Slot{&item,x?b.left():b.top(),x?b.width():b.height()});
+            }
+            if (slotsToPlace.size()<3) return invalid("等间距至少需要三个图形");
+            std::stable_sort(slotsToPlace.begin(),slotsToPlace.end(),[](auto a,auto b){return a.start<b.start;});
+            double freeSpace=slotsToPlace.last().start-slotsToPlace.first().start;
+            for (int i=0;i<slotsToPlace.size()-1;++i) freeSpace-=slotsToPlace[i].extent;
+            const double gap=freeSpace/(slotsToPlace.size()-1);
+            double cursor=slotsToPlace.first().start;
+            for (int i=1;i<slotsToPlace.size()-1;++i) {
+                cursor+=slotsToPlace[i-1].extent+gap;
+                auto &slot=slotsToPlace[i];
+                (x?slot.item->pos.rx():slot.item->pos.ry())+=cursor-slot.start;
+            }
+            return finishOk("已按等间距排列");
+        }
         if (!QStringList{"top","middle","bottom","right","center","left"}.contains(axis)) return invalid("未知对齐方式");
         const auto reference = selectedCount() > 1 ? m_project.m_document.selectionBounds() : QRectF{};
         for (Item &item : m_project.m_document.items) {
@@ -116,13 +137,16 @@ QVariantMap Backend::geometryCommand(const QVariantMap &request)
     }
     if (op == QLatin1String("flip")) {
         const QRectF box = m_project.m_document.selectionBounds();
-        const QTransform reflection(-1,0,0,1,2*box.center().x(),0);
+        const auto axis=request.value("axis","horizontal").toString();
+        if (axis!="horizontal" && axis!="vertical") return invalid("未知翻转方向");
+        const auto reflection=axis=="vertical" ? QTransform(1,0,0,-1,0,2*box.center().y())
+                                               : QTransform(-1,0,0,1,2*box.center().x(),0);
         for (Item &item : m_project.m_document.items) {
             if (!item.selected)
                 continue;
             item.transformInScene(reflection);
         }
-        return finishOk(QStringLiteral("已水平翻转"));
+        return finishOk(QStringLiteral("已翻转"));
     }
     if (op == QLatin1String("cut")) {
         for (const auto &key : {"x1","y1","x2","y2","gap"}) {

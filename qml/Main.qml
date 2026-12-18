@@ -219,12 +219,13 @@ Window {
     property var objectSelection: ({})
     readonly property string rotationText: objectSelection.count === 1
         ? "∠ " + Number(Number(objectSelection.rotation).toFixed(2)) + "°" : ""
-    readonly property var strokeConfig: boardItem.fineTune ? partSelection.style : objectSelection.outlineStyle
+    readonly property bool editingEdge: boardItem.fineTune && !!partSelection.style
+    readonly property var strokeConfig: editingEdge ? partSelection.style : objectSelection.outlineStyle
     function editStroke(fields) {
-        return boardItem.fineTune ? editor.editPart(fields) : editor.editObjectStroke(fields)
+        return editingEdge ? editor.editPart(fields) : editor.editObjectStroke(fields)
     }
     function previewStroke(fields) {
-        editor.previewPropertyAdjustment(boardItem.fineTune ? "part" : "outline",fields)
+        editor.previewPropertyAdjustment(editingEdge ? "part" : "outline",fields)
     }
     function placeComponent(name) {
         localPlacement.componentName=""
@@ -790,10 +791,10 @@ Window {
                 gridStep: prefs.gridStep
                 onFineTuneChanged: { editor.workspaceChanged(); window.showHint = fineTune ? "分段微调模式" : "通用粗调模式" }
                 onGeometryPressed: window.setInspectorOpen(true)
-                onObjectMenuRequested: function(localPoint) {
+                onObjectMenuRequested: function(localPoint,blank) {
                     window.openPanel = ""
                     strokePopup.close()
-                    objectMenu.openAt(boardItem.mapToItem(root, localPoint.x, localPoint.y))
+                    objectMenu.openAt(boardItem.mapToItem(root, localPoint.x, localPoint.y),blank)
                 }
                 onTextRequested: function (point) {
                     window.pendingTextPoint = point;
@@ -1050,6 +1051,9 @@ Window {
                     width: parent.width
                     spacing: 12
                     StylePanel {
+                        onRepeatRequested: arrayDialog.open()
+                        onWholeRequested: { boardItem.fineTune=false; editor.clearPartSelection() }
+                        onOperationPreview: mode=>boardItem.previewBoolean(mode)
                         id: stylePanel
                         objectName: "objectPropertiesPanel"
                         width: stack.width
@@ -1174,6 +1178,9 @@ Window {
         ArrayDialog { id: arrayDialog; backend: editor; board: boardItem }
         ObjectMenu {
             id: objectMenu
+            canBoolean: !!window.objectSelection.canBoolean
+            part: boardItem.fineTune ? window.partSelection : ({})
+            onPreviewBoolean: mode=>boardItem.previewBoolean(mode)
             parent: root
             backend: editor
             shortcutLabel: id => window.shortcutLabel(id)
@@ -1181,11 +1188,13 @@ Window {
                 switch (operation) {
                 case "layer": editor.command({op:"layer", mode:option}); break
                 case "saveLocal": localName.clear(); localDialog.open(); break
-                case "constraint": editor.command({op:"constraint",mode:option}); break
+                case "whole": boardItem.fineTune=false; editor.clearPartSelection(); break
+                case "inspect": window.inspectorTab="style"; window.setInspectorOpen(true); break
+                case "resetCenter": window.centerOrigin(); break
                 case "array": arrayDialog.open(); break
                 case "boolean": editor.command({op:"boolean",mode:option}); break
                 case "align": editor.command({op:"align", axis:option}); break
-                case "flip": editor.command({op:"flip"}); break
+                case "flip": editor.command({op:"flip",axis:option || "horizontal"}); break
                 case "export":
                     window.openPanel = "export"
                     exportMenu.scope = "selection"

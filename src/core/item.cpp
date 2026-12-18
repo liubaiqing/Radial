@@ -77,8 +77,8 @@ QFont Item::resolvedFont() const
     QFont font(family);
     font.setPixelSize(qMax(1.0, fontSize));
     font.setItalic(italic);
-    if (width > 0 && stroke.alpha() > 0)
-        font.setWeight(QFont::Normal);
+    font.setBold(bold);
+    if (spacing>0) font.setLetterSpacing(QFont::AbsoluteSpacing,spacing);
     return font;
 }
 
@@ -602,10 +602,8 @@ QJsonObject Item::toJson(bool withSelection) const
 {
     QJsonObject object;
     object[QStringLiteral("id")] = id;
-    if (!constraintSource.isEmpty() && !constraints.isEmpty()) {
-        object["constraintSource"]=constraintSource;
-        object["constraints"]=QJsonArray::fromStringList(constraints);
-    }
+    if (objectOpacity<1) object["objectOpacity"]=objectOpacity;
+    if (bold) object["bold"]=true;
     object[QStringLiteral("type")] = kindName(kind);
     object[QStringLiteral("x")] = pos.x();
     object[QStringLiteral("y")] = pos.y();
@@ -708,17 +706,6 @@ Item Item::fromJson(const QJsonObject &object)
     item.hidden=object.value("hidden").toBool();
     item.locked=object.value("locked").toBool();
     item.id = object.value(QStringLiteral("id")).toString();
-    const auto source=object.value("constraintSource").toString();
-    const auto rules=object.value("constraints").toArray();
-    if (!source.isEmpty() && source!=item.id && rules.size()<=2) {
-        for (const auto &rule:rules) {
-            const auto mode=rule.toString();
-            if (mode=="parallel" || mode=="perpendicular" || mode=="equalLength" ||
-                mode=="collinear" || mode=="equalRadius" || mode=="concentric")
-                item.constraints.append(mode);
-        }
-        if (!item.constraints.isEmpty()) item.constraintSource=source;
-    }
     const QString type = object.value(QStringLiteral("type")).toString();
     if (masters().contains(type)) {
         item.kind = Kind::Symbol;
@@ -754,6 +741,8 @@ Item Item::fromJson(const QJsonObject &object)
     item.text = object.value(QStringLiteral("text")).toString();
     item.fontKey = object.value(QStringLiteral("font")).toString(QStringLiteral("sans"));
     item.fontSize = object.value(QStringLiteral("size")).toDouble(20.0);
+    item.bold=object.value("bold").toBool();
+    item.objectOpacity=qBound(0.,object.value("objectOpacity").toDouble(1),1.);
     item.italic = object.value(QStringLiteral("italic")).toBool();
     item.spacing = object.value(QStringLiteral("spacing")).toDouble();
     if (object.contains(QStringLiteral("stroke")))

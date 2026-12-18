@@ -34,7 +34,6 @@
 #include "core/pathjoin.h"
 #include "core/pathedit.h"
 #include "geometry/array.h"
-#include "geometry/constraints.h"
 #include "services/library.h"
 #include "geometry/boolean.h"
 #include <QKeyEvent>
@@ -83,7 +82,17 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
     #include "pathjoin_checks.inc"
     #include "join_checks.inc"
     #include "array_checks.inc"
-    #include "constraint_checks.inc"
+    {
+        trace::Item path;
+        path.id="follower";
+        path.points={{10,20},{110,20}};
+        auto legacy=path.toJson();
+        legacy["constraintSource"]="source";
+        legacy["constraints"]=QJsonArray{"equalLength"};
+        const auto restored=trace::Item::fromJson(legacy);
+        check("旧工程保留路径几何并移除联动数据", restored.points==path.points &&
+              !restored.toJson().contains("constraintSource") && !restored.toJson().contains("constraints"));
+    }
     #include "library_checks.inc"
     #include "pathedit_checks.inc"
     {
@@ -1116,7 +1125,8 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         key(Qt::Key_Escape,Qt::NoModifier);
         const auto blank = viewport->mapToScene(QPointF(44,255));
         drag(Qt::RightButton,blank,blank);
-        check("右键空白保留选区",!menuOpen() && backend.selectedCount()==2);
+        check("右键空白打开画布菜单并保留选区",menuOpen() && backend.selectedCount()==2);
+        key(Qt::Key_Escape,Qt::NoModifier);
     }
     auto *projectMenu = root->findChild<QObject *>("projectMenu");
     auto *projectPrompt = root->findChild<QObject *>("projectChangePrompt");
@@ -2274,28 +2284,6 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
             backend.command({{"op","library"},{"action","delete"},{"name","预览测试"},{"confirm",true}});
         } else check("本机元件预览入口",false);
         if (viewport->fineTune()) clickItem("coarseMode");
-    }
-    {
-        backend.newDocument();
-        trace::Item seed;
-        seed.points={{0,0},{100,0}};
-        backend.addDrawnItem(seed);
-        seed.pos={40,30};
-        backend.addDrawnItem(seed);
-        const auto a=backend.document().items.at(0).id, b=backend.document().items.at(1).id;
-        backend.selectCanvasItems({a,b});
-        const auto ok=backend.command({{"op","constraint"},{"mode","collinear"}}).value("ok").toBool();
-        const auto before=backend.document().find(b)->geometryCenter();
-        backend.selectPart(a,-1,1);
-        const bool moved=backend.previewPart({{"x",0},{"y",100}});
-        const auto vertical=backend.document().find(b)->geometryCenter();
-        const bool back=backend.previewPart({{"x",100},{"y",0}});
-        check("共线预览往返不漂移",ok && moved && back && QLineF(before,vertical).length()>5 &&
-              QLineF(before,backend.document().find(b)->geometryCenter()).length()<1e-6);
-        backend.finishPreview(false);
-        check("取消恢复从动对象",QLineF(before,backend.document().find(b)->geometryCenter()).length()<1e-6);
-        backend.command({{"op","path.edit"},{"id",a},{"action","curve"},{"edge",0}});
-        check("直线转曲线解除无效约束",backend.document().find(b)->constraintSource.isEmpty());
     }
     backend.newDocument();
     root->setProperty("currentTool","line");

@@ -42,7 +42,10 @@ QVariantMap Backend::projectCommand(const QVariantMap &request)
     }
     if (op == QLatin1String("save")) {
         const QString path = request.value(QStringLiteral("path")).toString();
-        if (!saveTo(path))
+        const bool confirmed=request["confirmMigration"].typeId()==QMetaType::Bool && request["confirmMigration"].toBool();
+        if (needsMigration(QUrl::fromLocalFile(path)) && !confirmed)
+            return {{"ok",false},{"code","MIGRATION_REQUIRED"},{"error","覆盖将移除旧几何约束，请另存或指定 confirmMigration:true"}};
+        if (!saveTo(path,confirmed))
             return QVariantMap{{QStringLiteral("ok"), false},
                                {QStringLiteral("error"), QStringLiteral("保存失败：%1").arg(path)}};
         m_project.m_saved = projectJson(false);
