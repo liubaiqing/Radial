@@ -51,6 +51,12 @@ bool closedContour(const Item &shape)
     return !shape.edges.isEmpty();
 }
 
+bool booleanCandidate(const Document &doc,const Item &item)
+{
+    return doc.isEditable(item) && item.group.isEmpty() && item.clip.isEmpty() &&
+           item.kind!=Kind::Symbol && item.kind!=Kind::Text && item.kind!=Kind::Formula;
+}
+
 QString booleanSelection(Document &doc,const QString &mode)
 {
     if (!QStringList{"union","subtract","intersect","xor","divide"}.contains(mode))
@@ -59,8 +65,7 @@ QString booleanSelection(Document &doc,const QString &mode)
     QVector<QString> ids;
     for (const auto &item:doc.items) {
         if (!item.selected) continue;
-        if (!doc.isEditable(item) || !item.group.isEmpty() || !item.clip.isEmpty() ||
-            item.kind==Kind::Symbol || item.kind==Kind::Text || item.kind==Kind::Formula)
+        if (!booleanCandidate(doc,item))
             return "请先选择未编组的可编辑闭合轮廓";
         auto shape=item;
         if (!shape.ensureEdges()) return "无法读取轮廓";

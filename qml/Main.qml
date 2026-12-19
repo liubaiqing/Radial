@@ -145,6 +145,7 @@ Window {
         }
         function onPartPreviewChanged() { window.partSelection = editor.partInfo() }
         function onChanged() {
+            window.shapePreviewActive=false
             window.partSelection = editor.partInfo()
             const selection = editor.selectionInfo()
             if (window.objectSelection.id !== selection.id || window.objectSelection.count !== selection.count)
@@ -166,7 +167,12 @@ Window {
     readonly property bool arrayOpen: arrayDialog.visible
     readonly property bool savingLocal: localDialog.visible
     readonly property string pathNodeOperation: nodeAction.request.op || ""
-    readonly property bool editingActive: localPlacement.visible || boardBusy || pathCount>0 || croppingExport ||
+    property bool shapePreviewActive: false
+    function previewShape(mode) {
+        const error=boardItem.previewBoolean(mode)
+        shapePreviewActive=!!mode && !error
+    }
+    readonly property bool editingActive: shapePreviewActive || localPlacement.visible || boardBusy || pathCount>0 || croppingExport ||
         deleteLocal.visible || localDialog.visible || arrayDialog.visible || pendingPrompt.visible || preferences.visible || fileMenu.confirming || deletePrompt.visible || polygonPrompt.visible ||
         layersPanel.deleteDialog.visible || (activeFocusItem !== null &&
         activeFocusItem.cursorPosition !== undefined && !activeFocusItem.readOnly)
@@ -473,6 +479,11 @@ Window {
                 ringHost.digit(event.key - Qt.Key_1);
                 event.accepted = true;
                 return;
+            }
+            if (k===Qt.Key_F6 && stylePanel.visible && !event.modifiers) {
+                stylePanel.focusFirstAction()
+                event.accepted=true
+                return
             }
             if ((k === Qt.Key_Tab || k === Qt.Key_Backtab) && !(event.modifiers & ~Qt.ShiftModifier)) {
                 if (ringHost.activeRing === "library") ringHost.cycleSubject(k === Qt.Key_Backtab || shift)
@@ -1018,7 +1029,7 @@ Window {
             anchors.right: parent.right; anchors.rightMargin: 23
             anchors.top: parent.top; anchors.topMargin: 116
             anchors.bottom: parent.bottom; anchors.bottomMargin: 123
-            width: 348; radius: 22; stroke: Theme.divider
+            width: Math.round(Math.min(parent.width*0.345, 348*Theme.textScale)); radius: 22; stroke: Theme.divider
             Row {
                 x: 16; y: 14; spacing: 8
                 Repeater {
@@ -1026,9 +1037,9 @@ Window {
                     delegate: Rectangle {
                         readonly property string key: index===0?"style":"layers"
                         objectName: "inspectorTab-" + key
-                        width: 154; height: 34; radius: 17
+                        width: (inspector.width-40)/2; height: 34; radius: 17
                         color: window.inspectorTab===key?Theme.inkToolbar:Theme.sector
-                        Text { anchors.centerIn: parent; text:modelData; font.family:Theme.sans; font.pixelSize:14; color:window.inspectorTab===parent.key?Theme.surface:Theme.ink }
+                        Text { anchors.centerIn: parent; text:modelData; font.family:Theme.sans; font.pixelSize:Math.round(14*Theme.textScale); color:window.inspectorTab===parent.key?Theme.surface:Theme.ink }
                         TapHandler {
                             onTapped: {
                                 if (parent.key !== "layers") layersPanel.resetInteraction()
@@ -1041,11 +1052,12 @@ Window {
                     }
                 }
             }
-            Rectangle { x:16;y:61;width:316;height:1;color:Theme.divider }
+            Rectangle { x:16;y:61;width:parent.width-32;height:1;color:Theme.divider }
             Flickable {
                 visible: window.inspectorTab==="style"
                 x: 13; y: 72
-                width: 322; height: inspector.height-88
+                id: propertyScroll
+                width: inspector.width-26; height: inspector.height-88
                 contentWidth:width
                 contentHeight: stack.height
                 clip:true
@@ -1054,10 +1066,20 @@ Window {
                     width: parent.width
                     spacing: 12
                     StylePanel {
+                        onRevealGroup: groupId=>{
+                            window.inspectorTab="layers"
+                            layersPanel.revealGroup(groupId)
+                        }
                         onRepeatRequested: arrayDialog.open()
                         onWholeRequested: { boardItem.fineTune=false; editor.clearPartSelection() }
-                        onOperationPreview: mode=>boardItem.previewBoolean(mode)
+                        onOperationPreview: mode=>window.previewShape(mode)
                         id: stylePanel
+                        onRevealAction: item=>{
+                            const top=item.mapToItem(stack,0,0).y
+                            if (top<propertyScroll.contentY) propertyScroll.contentY=top
+                            else if (top+item.height>propertyScroll.contentY+propertyScroll.height)
+                                propertyScroll.contentY=top+item.height-propertyScroll.height
+                        }
                         objectName: "objectPropertiesPanel"
                         width: stack.width
                         backend: editor
@@ -1217,9 +1239,12 @@ Window {
             canBoolean: !!window.objectSelection.canBoolean
             canAlign: !!window.objectSelection.canAlign
             canDistribute: !!window.objectSelection.canDistribute
-            useLast: stylePanel.useLast
+            useLast: editor.alignLast && canAlign && !!window.objectSelection.anchorId
+            canGroup: !!window.objectSelection.canGroup
+            canUngroup: !!window.objectSelection.canUngroup
+            canDivide: !!window.objectSelection.canDivide
             part: boardItem.fineTune ? window.partSelection : ({})
-            onPreviewBoolean: mode=>boardItem.previewBoolean(mode)
+            onPreviewBoolean: mode=>window.previewShape(mode)
             parent: root
             backend: editor
             shortcutLabel: id => window.shortcutLabel(id)
@@ -1232,7 +1257,7 @@ Window {
                 case "resetCenter": window.centerOrigin(); break
                 case "array": arrayDialog.open(); break
                 case "boolean": editor.command({op:"boolean",mode:option}); break
-                case "align": editor.command({op:"align", axis:option,reference:stylePanel.useLast?"last":"selection"}); break
+                case "align": editor.command({op:"align", axis:option}); break
                 case "flip": editor.command({op:"flip",axis:option || "horizontal"}); break
                 case "export":
                     window.openPanel = "export"
@@ -1351,6 +1376,7 @@ Window {
             id: ringHost
             backend: editor
             objectsSelected: editor.hasSelection
+            alignIssue: window.objectSelection.alignIssue || ""
             busy: window.boardBusy
             onToolPicked: function (tool) { localPlacement.componentName=""; window.currentTool = tool }
             onLocalRequested: function(name) {
@@ -1364,7 +1390,7 @@ Window {
             }
             onObjectRequested: function (action) {
                 if (action === "left" || action === "center")
-                    editor.command({ op: "align", axis: action, reference:stylePanel.useLast?"last":"selection" });
+                    editor.command({ op: "align", axis: action });
                 else if (action === "copy")
                     editor.command({ op:"selection.duplicate" });
                 else if (action === "flip")

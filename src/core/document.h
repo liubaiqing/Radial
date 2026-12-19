@@ -38,6 +38,16 @@ public:
     QVector<Item *> selectedItems();
     QRectF selectionBounds() const;
     QRectF selectionGeometry() const;
+    bool canGroupSelection() const {
+        if (selection.size()<2) return false;
+        return m_groups.isEmpty() || selectedLayers({}).size()>1;
+    }
+    QString alignmentIssue(bool distribute) const {
+        if (selection.size()<(distribute?3:2)) return distribute?"至少选三个图形":"至少选两个图形";
+        for (const auto &item:items)
+            if (item.selected && !item.group.isEmpty()) return "请先取消编组";
+        return {};
+    }
     QString alignmentAnchor() const { return selection.contains(m_lastSelected) ? m_lastSelected : QString{}; }
     bool applySelectionFrame(const QVariantMap &frame);
     QRectF contentBounds() const;

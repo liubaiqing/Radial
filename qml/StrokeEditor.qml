@@ -18,6 +18,8 @@ Card {
     implicitHeight: mode === 1 ? 372 : 478
     height: implicitHeight
 
+    function differs(key) { return !!config.mixed?.[key] }
+    readonly property string widthText: differs("width") ? "多种" : widthPt.toFixed(2)
     readonly property string side: mode === 0 ? "start" : "end"
     readonly property var headStyles: ["none","stealth","latex","triangle","triangleOpen","hook","diamond","diamondOpen","square","squareOpen","circle","circleOpen","bar"]
     readonly property var dashStyles: ["none","solid","dot","dense","dash","loose","dashdot","dashdotdot","double"]
@@ -132,7 +134,7 @@ Card {
                         anchors.fill: parent; anchors.leftMargin: 9; anchors.rightMargin: 9
                         verticalAlignment: TextInput.AlignVCenter
                         selectByMouse: true
-                        text: root.widthPt.toFixed(2)
+                        text: root.widthText
                         color: Theme.ink
                         font.family: Theme.mono
                         font.pixelSize: 13
@@ -140,9 +142,9 @@ Card {
                         scrubValue: root.widthPt
                         scrubStep: .05; scrubMinimum: 0; scrubMaximum: 192
                         onEditingFinished: {
-                            if (acceptableInput && text !== root.widthPt.toFixed(2))
+                            if (acceptableInput && text !== root.widthText)
                                 root.commit({width:Number(text)/.75})
-                            text = Qt.binding(() => root.widthPt.toFixed(2))
+                            text = Qt.binding(() => root.widthText)
                         }
                         onScrubStarted: root.adjustmentStarted()
                         onScrubbed: value => root.adjustmentPreview({width:value/.75})
@@ -172,14 +174,14 @@ Card {
                     }
                 }
                 background: Rectangle { x: slider.leftPadding; y: slider.height/2-2; width: slider.availableWidth; height: 4; radius: 2; color: Theme.divider }
-                handle: Rectangle { width: 14; height: 14; radius: 7; x: slider.leftPadding+slider.visualPosition*(slider.availableWidth-width); y:(slider.height-height)/2; color: Theme.accent }
+                handle: Rectangle { opacity: root.differs("width") ? 0 : 1; width: 14; height: 14; radius: 7; x: slider.leftPadding+slider.visualPosition*(slider.availableWidth-width); y:(slider.height-height)/2; color: Theme.accent }
             }
             Grid {
                 columns: 3
                 spacing: 7
                 Repeater {
                     model: root.dashStyles
-                    Sample { width: 123; height: 36; kind: "dash"; value: modelData; chosen: (root.config.pattern || "solid")===value; onPicked: root.commit({pattern:value}) }
+                    Sample { width: 123; height: 36; kind: "dash"; value: modelData; chosen: !root.differs("pattern") && (root.config.pattern || "solid")===value; onPicked: root.commit({pattern:value}) }
                 }
             }
             Rectangle { width: parent.width; height: 1; color: Theme.divider }
@@ -187,7 +189,7 @@ Card {
                 spacing: 7
                 Repeater {
                     model: ["butt","round","square"]
-                    Sample { width: 123; height: 36; kind: "cap"; value: modelData; chosen: (root.config.cap || "butt")===value; onPicked: root.commit({cap:value}) }
+                    Sample { width: 123; height: 36; kind: "cap"; value: modelData; chosen: !root.differs("cap") && (root.config.cap || "butt")===value; onPicked: root.commit({cap:value}) }
                 }
             }
         }
@@ -202,7 +204,7 @@ Card {
                     model: root.headStyles
                     Sample {
                         width: 50; height: 38; kind: "arrow"; value: modelData; mirrored:root.mode===0
-                        chosen: (root.config[root.side] || "none")===value
+                        chosen: !root.differs(root.side) && (root.config[root.side] || "none")===value
                         onPicked: { const fields={};fields[root.side]=value;root.commit(fields) }
                     }
                 }
@@ -221,7 +223,7 @@ Card {
                         value: length+" × "+breadth
                         sw: 8+index%6*6
                         sh: 5+Math.floor(index/6)*3
-                        chosen: (root.config[root.side+"Length"] ?? 10)===length && (root.config[root.side+"Width"] ?? 7)===breadth
+                        chosen: !root.differs(root.side+"Length") && !root.differs(root.side+"Width") && (root.config[root.side+"Length"] ?? 10)===length && (root.config[root.side+"Width"] ?? 7)===breadth
                         onPicked: {
                             const fields={}
                             if ((root.config[root.side] || "none")==="none") fields[root.side]="triangle"

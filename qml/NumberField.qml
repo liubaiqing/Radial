@@ -4,6 +4,7 @@ import QtQuick.Controls as C
 C.SpinBox {
     id: control
     property string fieldLabel
+    property bool mixedValue:false
     signal scrubStarted()
     signal scrubValue(int value)
     signal scrubFinished(bool commit)
@@ -19,7 +20,7 @@ C.SpinBox {
     }
     contentItem: NumericInput {
         id: field
-        text: control.displayText; readOnly: !control.editable
+        text: control.mixedValue && !activeFocus ? "多种" : control.displayText; readOnly: !control.editable
         selectByMouse: true; validator: control.validator
         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         font.family: Theme.mono; font.pixelSize: Theme.labelSize; color: Theme.ink

@@ -212,3 +212,7 @@ Invoke-TraceRequest @{ op="export"; scope="selection"; transparent=$true; path=$
 - 打开含旧几何关系的工程时保留已保存的形状。覆盖来源文件时，若 `save` 返回 `MIGRATION_REQUIRED`，请另存新文件，或在用户确认移除旧关系后发送 `confirmMigration:true`。仅接受布尔真值，字符串不生效。
 - `library` 使用 action。list 只读并返回 names。save 保存当前选区，需要 name，重名拒绝。place 传 name、x、y，将副本包围框中心放到画布指定位置，返回 ids。delete 传 name 和布尔值 confirm=true。名称 1 至 80 字，禁止路径分隔符和控制字符。
 - 新命令通过共享工程执行，均不在 batch 许可列表中。自定义元件可通过 `ring` 的 library 环和「我的」分类访问。
+
+## 属性与菜单专项补充 · 2026-12-19
+
+selection 返回的 selection 对象含 mixedFields、mixedFillOpacity、canGroup、canUngroup、canBoolean、canDivide、canAlign、canDistribute 和 alignmentReference。selection.update 的 fields.fillColor 只替换填充颜色，保留各自透明度。array 成功返回 overlap 布尔提示。普通 align 保留空选区空操作和单选相对原点的旧行为。自动化脚本可显式传 reference 为 selection 或 last。

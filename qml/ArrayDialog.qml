@@ -30,7 +30,7 @@ TraceDialog {
         const selected=backend.selectionInfo()
         const px=board.viewOrigin.x+board.viewScale*((selected.x || 0)+(selected.w || 0)/2)
         leftSide=px>parent.width/2
-        board.previewArray(proposal)
+        overlaps=board.previewArray(proposal)
     }
     cancellable: true
     property bool radial: false
@@ -39,14 +39,7 @@ TraceDialog {
     readonly property var fields: radial ? [degree,cx,cy] : [dx,dy]
     readonly property bool valid: fields.every(f=>f.valid) &&
         (radial ? Math.abs(degree.number%360)>1e-9 : dx.number!==0 || dy.number!==0)
-    readonly property bool overlaps: {
-        if (!radial || !valid || single) return false
-        for (let i=1; i<total.value; ++i) {
-            const turns=degree.number*i/360
-            if (Math.abs(turns-Math.round(turns))<1e-8) return true
-        }
-        return false
-    }
+    property bool overlaps: false
     readonly property var proposal: {
         const request={op:"array",mode:radial?"radial":"linear",count:total.value}
         if(radial) {
@@ -59,7 +52,7 @@ TraceDialog {
         }
         return valid ? request : {}
     }
-    onProposalChanged: if (visible && board) board.previewArray(proposal)
+    onProposalChanged: if (visible && board) overlaps=board.previewArray(proposal)
     onAboutToHide: { picking=false; board.previewArray({}) }
     onAccepted: {
         const response=valid ? backend.command(proposal) : {ok:false,error:"请指定有效的位移或旋转角度"}
@@ -175,7 +168,7 @@ TraceDialog {
             wrapMode: Text.Wrap
             color: dialog.valid && !dialog.overlaps ? Theme.inkMuted : Theme.danger
             text: !dialog.valid ? "请指定有效的位移或旋转角度" :
-                dialog.overlaps ? "部分副本会重合，可点击均分整圈重新排布。" :
+                dialog.overlaps ? "排列范围有重叠，可调整间距或旋转中心。" :
                 (dialog.single ? "只变换原件" : "新增 "+(total.value-1)+" 组选区副本")+
                 (dialog.radial ? " · 正角度逆时针，中心为画布坐标" : " · 正值向右、向下")
         }

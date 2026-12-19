@@ -16,13 +16,18 @@ TraceMenu {
     readonly property bool multiple: whole && backend.selectedCount>1
     readonly property var edges: part.edges || []
     readonly property bool closedPath: edges.length>0 && edges[0].from===edges[edges.length-1].to
+    property bool canGroup:false
+    property bool canUngroup:false
+    property bool canDivide:false
     property bool canBoolean: false
     property bool canAlign:false
     property bool canDistribute:false
     property bool useLast:false
     signal requested(string operation, string option)
     signal previewBoolean(string mode)
-    width: 236
+    width: Math.round(236*Theme.textScale)
+    height: Math.min(implicitHeight, Math.max(1,(parent ? parent.height : 720)-2*margins))
+    onAboutToShow: contentItem.contentY=0
 
     function openAt(point, empty=false, at=null) {
         insertionPoint=at
@@ -31,7 +36,8 @@ TraceMenu {
         const below = point.y + 4
         let h = topPadding + bottomPadding
         for(let i=0;i<count;i++) h+=(itemAt(i)?.height ?? 0)
-        const top = below + h <= parent.height - margins ? below : Math.max(margins, point.y - h - 4)
+        const top = below + h <= parent.height - margins ? below :
+                    Math.max(margins, Math.min(point.y-h-4,parent.height-h-margins))
         popup(parent, Qt.point(left, top))
     }
     function edit(action) {
@@ -150,17 +156,17 @@ TraceMenu {
         submenu: true
         objectName: "contextBooleanMenu"
         title: "形状运算"
-        width: 210
+        width: Math.round(210*Theme.textScale)
         onAboutToHide: menu.previewBoolean("")
         BooleanEntry { diagram:"union"; text:"合并成一个"; shortcut:"联集" }
         BooleanEntry { diagram:"subtract"; text:"减去上层"; detail:"从底层挖去上层覆盖区域"; shortcut:"差集" }
         BooleanEntry { diagram:"intersect"; text:"只留重叠"; shortcut:"交集" }
         BooleanEntry { diagram:"xor"; text:"去掉重叠"; shortcut:"排除" }
-        BooleanEntry { diagram:"divide"; text:"分成小块"; shortcut:"分割"; shown: menu.backend.selectedCount===2 }
+        BooleanEntry { diagram:"divide"; text:"分成小块"; shortcut:"分割"; shown: menu.canDivide }
     }
     TraceMenu {
         submenu: true
-        width: 180
+        width: Math.round(180*Theme.textScale)
         objectName: "contextAlignMenu"
         title: menu.useLast ? "对齐到最后选中项" : "对齐与分布"
         symbol: "align-start-vertical"
@@ -176,12 +182,12 @@ TraceMenu {
         Entry { shown: menu.canDistribute; text:"水平等间距"; onTriggered:menu.requested("align","spaceX") }
         Entry { shown: menu.canDistribute; text:"垂直等间距"; onTriggered:menu.requested("align","spaceY") }
     }
-    Entry { shown:menu.multiple; text:"编组"; symbol:"group"; shortcut:menu.shortcutLabel("group"); onTriggered:menu.requested("group","") }
-    Entry { shown:menu.whole && menu.backend.selectionHasGroup; text:"取消编组"; symbol:"group"; shortcut:menu.shortcutLabel("ungroup"); onTriggered:menu.requested("ungroup","") }
-    Rule { shown: menu.multiple || (menu.whole && menu.backend.selectionHasGroup) }
+    Entry { shown:menu.whole && menu.canGroup; text:"编组"; symbol:"group"; shortcut:menu.shortcutLabel("group"); onTriggered:menu.requested("group","") }
+    Entry { shown:menu.whole && menu.canUngroup; text:"取消编组"; symbol:"group"; shortcut:menu.shortcutLabel("ungroup"); onTriggered:menu.requested("ungroup","") }
+    Rule { shown: menu.multiple || (menu.whole && menu.canUngroup) }
     TraceMenu {
         submenu: true
-        width: 158
+        width: Math.round(158*Theme.textScale)
         objectName: "contextOrderMenu"
         title: "叠放顺序"
         symbol: "layers"
@@ -192,7 +198,7 @@ TraceMenu {
     }
     TraceMenu {
         submenu:true
-        width:158
+        width: Math.round(158*Theme.textScale)
         objectName:"contextFlipMenu"
         title:"翻转"
         symbol:"flip-horizontal-2"

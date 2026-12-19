@@ -32,7 +32,8 @@ QVariantMap Backend::geometryCommand(const QVariantMap &request)
     if (op=="path.join" || op=="path.open" || op=="boolean" || op=="array" || op=="path.edit") {
         auto &doc=m_project.m_document;
         QString error;
-        if (op=="array") error=arraySelection(doc,request);
+        bool overlap=false;
+        if (op=="array") error=arraySelection(doc,request,&overlap);
         else if (op=="path.edit") error=editPath(doc,request);
         else if (op=="boolean") error=booleanSelection(doc,request.value("mode").toString());
         else {
@@ -56,6 +57,7 @@ QVariantMap Backend::geometryCommand(const QVariantMap &request)
         m_selectedEdge=m_selectedNode=-1;
         auto result=finishOk(op=="array" ? "已应用变换" : op=="path.edit" ? "已修改路径" :
                              op=="boolean" ? "形状运算完成" : op=="path.open" ? "已断开路径" : "已连接路径");
+        if (op=="array") result["overlap"]=overlap;
         result["ids"]=doc.selection.values();
         return result;
     }
@@ -87,16 +89,18 @@ QVariantMap Backend::geometryCommand(const QVariantMap &request)
 
     if (op == QLatin1String("align")) {
         const QString axis = request.value(QStringLiteral("axis"), QStringLiteral("left")).toString();
-        if (axis=="spaceX" || axis=="spaceY") {
+        const bool distributing=axis=="spaceX" || axis=="spaceY";
+        const auto issue=m_project.m_document.alignmentIssue(distributing);
+        // Legacy CLI single-item alignment uses the scene origin.
+        if (!issue.isEmpty() && (distributing || selectedCount()>1)) return invalid(issue);
+        if (distributing) {
             const bool x=axis=="spaceX";
             struct Slot { Item *item; double start,extent; };
             QVector<Slot> slotsToPlace;
             for (auto &item:m_project.m_document.items) if (item.selected) {
-                if (!item.group.isEmpty()) return invalid("请先取消编组再分布");
                 const auto b=item.selectionBounds();
                 slotsToPlace.append(Slot{&item,x?b.left():b.top(),x?b.width():b.height()});
             }
-            if (slotsToPlace.size()<3) return invalid("等间距至少需要三个图形");
             std::stable_sort(slotsToPlace.begin(),slotsToPlace.end(),[](auto a,auto b){return a.start<b.start;});
             double freeSpace=slotsToPlace.last().start-slotsToPlace.first().start;
             for (int i=0;i<slotsToPlace.size()-1;++i) freeSpace-=slotsToPlace[i].extent;
@@ -110,7 +114,8 @@ QVariantMap Backend::geometryCommand(const QVariantMap &request)
             return finishOk("已按等间距排列");
         }
         if (!QStringList{"top","middle","bottom","right","center","left"}.contains(axis)) return invalid("未知对齐方式");
-        const auto ref=request.value("reference","selection").toString();
+        const auto ref=request.value("reference",alignLast() && issue.isEmpty() &&
+            !m_project.m_document.alignmentAnchor().isEmpty() ? "last":"selection").toString();
         if (ref!="last" && ref!="selection") return invalid("未知对齐基准");
         const auto &doc=m_project.m_document;
         const auto *anchor=ref=="last" ? doc.find(doc.alignmentAnchor()) : nullptr;

@@ -768,7 +768,12 @@ QVariantMap Backend::selectionInfo() const
             continue;
         QVariantMap info = item.toJson(true).toVariantMap();
         bool canFill=true,canBoolean=selectedCount()>1,anyStroke=false,missingStroke=false;
-        bool mixedStroke=false,mixedFill=false;
+        bool mixedFill=false, mixedFillOpacity=false, allFilled=true;
+        bool allOutline=true, allText=true;
+        QVariantMap firstStyle,mixedFields;
+        static const QJsonObject defaults{{"opacity",1},{"pattern","solid"},{"cap","butt"},
+            {"start","none"},{"end","none"},{"startLength",10},{"endLength",10},
+            {"startWidth",7},{"endWidth",7}};
         for (const auto &selected:m_project.m_document.items) {
             if (!selected.selected) continue;
             auto shape=selected;
@@ -780,9 +785,13 @@ QVariantMap Backend::selectionInfo() const
                     info["pathNodeCount"]=shape.nodes.size();
             }
             canFill &= closed || selected.hasFill();
-            canBoolean &= closed && selected.group.isEmpty() && selected.clip.isEmpty()
-                          && m_project.m_document.isEditable(selected);
-            mixedFill |= selected.fill!=item.fill || selected.hasFill()!=item.hasFill();
+            canBoolean &= closed && booleanCandidate(document,selected);
+            mixedFill |= selected.fill.rgb()!=item.fill.rgb() || selected.hasFill()!=item.hasFill();
+            mixedFillOpacity |= selected.fill.alpha()!=item.fill.alpha();
+            allFilled &= selected.hasFill();
+            const bool text=selected.kind==Kind::Text || selected.kind==Kind::Formula;
+            allOutline &= !text;
+            allText &= text;
             auto inspect=[&](const QJsonObject &style){
                 const double width=style.value("width").toDouble(selected.width);
                 const auto pattern=style.value("pattern").toString(selected.lineStyle.value("pattern").toString());
@@ -790,8 +799,17 @@ QVariantMap Backend::selectionInfo() const
                 const bool painted=width>0 && pattern!="none";
                 anyStroke |= painted;
                 missingStroke |= !painted;
-                mixedStroke |= width!=item.width || color!=item.stroke ||
-                               pattern!=item.lineStyle.value("pattern").toString();
+                QVariantMap current{{"width",width},{"stroke",color.name(QColor::HexArgb)}};
+                for (auto it=defaults.constBegin();it!=defaults.constEnd();++it) {
+                    auto v=style.value(it.key());
+                    if (v.isUndefined()) v=shape.lineStyle.value(it.key());
+                    current[it.key()]=(v.isUndefined()?it.value():v).toVariant();
+                }
+                current["join"]=style.value("join").toString(shape.lineStyle.value("join").toString(
+                    current["cap"]=="round" ? "round" : "miter"));
+                if (firstStyle.isEmpty()) firstStyle=current;
+                else for (auto it=current.cbegin();it!=current.cend();++it)
+                    if (it.value()!=firstStyle.value(it.key())) mixedFields[it.key()]=true;
             };
             if (shape.edges.isEmpty()) inspect({});
             else for (const auto &edge:shape.edges) inspect(edge.style);
@@ -808,22 +826,33 @@ QVariantMap Backend::selectionInfo() const
         info["partialStroke"]=anyStroke && missingStroke;
         info["canFill"]=canFill;
         info["canBoolean"]=canBoolean;
+        info["canDivide"]=canBoolean && selectedCount()==2;
+        info["canGroup"]=document.canGroupSelection();
+        info["canUngroup"]=selectionHasGroup();
+        const auto alignIssue=document.alignmentIssue(false);
+        const auto distributeIssue=document.alignmentIssue(true);
+        info["canAlign"]=alignIssue.isEmpty();
+        info["canDistribute"]=distributeIssue.isEmpty();
+        info["alignIssue"]=alignIssue;
+        info["distributeIssue"]=distributeIssue;
+        info["alignmentReference"]=alignLast() && alignIssue.isEmpty() && !document.alignmentAnchor().isEmpty() ? "last" : "selection";
         if (selectedCount()>1) {
             const auto &doc=m_project.m_document;
             const auto frame=doc.selectionGeometry();
             info["frame"]=QVariantMap{{"x",frame.x()},{"y",frame.y()},{"w",frame.width()},{"h",frame.height()}};
             info["anchorId"]=doc.alignmentAnchor();
             if (const auto *anchor=doc.find(doc.alignmentAnchor())) info["anchorLabel"]=anchor->label();
-            bool grouped=false, mixedOpacity=false;
+            bool mixedOpacity=false;
             for (const auto &other:doc.items) if (other.selected) {
-                grouped |= !other.group.isEmpty();
                 mixedOpacity |= other.objectOpacity!=item.objectOpacity;
             }
             info["mixedOpacity"]=mixedOpacity;
-            info["canDistribute"]=!grouped && selectedCount()>=3;
-            info["canAlign"]=!grouped;
         }
-        info["mixedStroke"]=mixedStroke;
+        info["mixedStroke"]=!mixedFields.isEmpty();
+        info["mixedFields"]=mixedFields;
+        info["mixedFillOpacity"]=mixedFillOpacity;
+        info["allFilled"]=allFilled;
+        info["commonStroke"]=allOutline || allText;
         info["mixedFill"]=mixedFill;
         info["rotation"]=item.rotationDegrees();
         info["proportional"]=item.preservesProportions();
@@ -836,18 +865,19 @@ QVariantMap Backend::selectionInfo() const
             info["w"]=item.w*std::hypot(item.linear.m11(),item.linear.m12());
             info["h"]=item.h*std::hypot(item.linear.m21(),item.linear.m22());
         }
-        if (item.kind!=Kind::Text && item.kind!=Kind::Formula) {
-            auto copy=item;
-            if (copy.kind==Kind::Arrow) copy.ensureEdges();
-            auto style=copy.lineStyle.toVariantMap();
-            style["width"]=item.width;
-            style["stroke"]=item.stroke.name(QColor::HexArgb);
-            info["outlineStyle"]=style;
+        if (allOutline) {
+            firstStyle["mixed"]=mixedFields;
+            info["outlineStyle"]=firstStyle;
         }
         info[QStringLiteral("label")] = item.label();
         info[QStringLiteral("size")] = item.kind == Kind::Text || item.kind == Kind::Formula
                                            ? item.fontSize : item.size;
         info[QStringLiteral("strokeName")] = item.stroke.name(QColor::HexArgb);
+        if (item.kind==Kind::Symbol && item.clip.isEmpty() && item.size>0) {
+            const auto box=item.localPath().boundingRect();
+            info["symbolWidth"]=box.width()*std::hypot(item.linear.m11(),item.linear.m12());
+            info["symbolHeight"]=box.height()*std::hypot(item.linear.m21(),item.linear.m22());
+        }
         info["canRound"]=item.canRound();
         info["fillOpacity"]=item.fill.alphaF();
         info[QStringLiteral("fillName")] = item.hasFill() ? item.fill.name(QColor::HexArgb)

@@ -105,7 +105,12 @@ def check():
     style=need("selection")["selection"]
     assert style["hasFill"] and style["fillOpacity"]==0 and style["cornerRadius"]==6,style
     need("select",ids=["f0","f1"])
-    before=need("selection")["selection"]["frame"]
+    capabilities=need("selection")["selection"]
+    assert capabilities["canAlign"] and capabilities["canGroup"] and capabilities["canDivide"]
+    assert not capabilities["canDistribute"] and capabilities["distributeIssue"]
+    assert not command("align",axis="spaceX")["ok"]
+    assert capabilities["alignmentReference"]=="selection"
+    before=capabilities["frame"]
     need("selection.update",fields={"frame":{"w":before["w"]*2,"lockRatio":True}})
     after=need("selection")["selection"]["frame"]
     assert abs(after["h"]-2*before["h"])<1e-5,(before,after)
@@ -123,6 +128,12 @@ def check():
     need("add",type="text",id="title",text="A\nBB",textAlign="right",lineHeight=1.5)
     title=need("get",id="title")["item"]
     assert title["lineHeight"]==1.5 and title["textAlign"]=="right"
+    need("select",ids=["f0","f1"])
+    need("group")
+    grouped=need("selection")["selection"]
+    assert grouped["canUngroup"] and not grouped["canGroup"] and not grouped["canBoolean"],grouped
+    assert not grouped["canAlign"] and not command("align",axis="left")["ok"]
+    need("ungroup")
     print("PASS array, library, distribution, flip, nodes, boolean undo, stroke visibility and style persistence")
 
 

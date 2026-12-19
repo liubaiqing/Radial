@@ -48,7 +48,7 @@ public:
 
     Q_INVOKABLE void previewLocal(const QString &name,QPointF point);
     Q_INVOKABLE QString previewBoolean(const QString &mode);
-    Q_INVOKABLE void previewArray(const QVariantMap &request);
+    Q_INVOKABLE bool previewArray(const QVariantMap &request);
     void paint(QPainter *painter) override;
     bool contains(const QPointF &point) const override;
     QPointF viewOrigin() const { return m_viewOrigin; }

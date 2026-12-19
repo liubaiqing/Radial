@@ -95,6 +95,9 @@ QtObject {
     readonly property real dialogRadius: 22
     readonly property real dialogPadding: 24
     readonly property real controlHeight: 32
+    // Logical pixels already include monitor scaling. Only grow for larger UI fonts.
+    readonly property FontMetrics uiMetrics: FontMetrics {}
+    readonly property real textScale: Math.max(1,Math.min(1.4,uiMetrics.font.pixelSize/14))
     readonly property int labelSize: 14
     readonly property int captionSize: 12
     readonly property int headingSize: 22

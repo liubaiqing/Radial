@@ -10,6 +10,7 @@ Item {
     anchors.fill: parent
 
     property QtObject backend
+    property string alignIssue: ""
     property bool objectsSelected: false
     property bool busy: false                 // 拖动或未完成的多点路径期间不启动手势
     property bool inputActive: false          // 输入框/输入法组合期间不启动手势
@@ -144,8 +145,8 @@ Item {
     readonly property var objectEntries: [
         { label: "置于顶层", icon: "bring-to-front", action: "front" },
         { label: "上移一层", icon: "layers-2", action: "up" },
-        { label: "左对齐", icon: "align-start-vertical", action: "left" },
-        { label: "水平居中", icon: "align-center-vertical", action: "center" },
+        { label: "左对齐", icon: "align-start-vertical", action: "left", reason:alignIssue },
+        { label: "水平居中", icon: "align-center-vertical", action: "center", reason:alignIssue },
         { label: "置于底层", icon: "send-to-back", action: "back" },
         { label: "下移一层", icon: "layers", action: "down" },
         { label: "复制", icon: "copy", action: "copy" },
@@ -338,7 +339,7 @@ Item {
             objectRejected();
             return;
         }
-        if (!entry) return;
+        if (!entry || entry.reason) return;
         if (entry.action === subAction)
             openSubmenu();
         else if (name === "object")

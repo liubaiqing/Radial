@@ -20,6 +20,7 @@ class Backend : public QObject
     friend class EditBatch;
     Q_PROPERTY(int itemCount READ itemCount NOTIFY changed)
     Q_PROPERTY(bool hasCutTarget READ hasCutTarget NOTIFY changed)
+    Q_PROPERTY(bool alignLast READ alignLast WRITE setAlignLast NOTIFY alignLastChanged)
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY changed)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY changed)
     Q_PROPERTY(bool selectionHasGroup READ selectionHasGroup NOTIFY changed)
@@ -39,6 +40,13 @@ public:
     explicit Backend(QObject *parent = nullptr);
     const QUuid sessionId=QUuid::createUuid();
     quint64 revision=0;
+    bool alignLast() const { return m_alignLast; }
+    void setAlignLast(bool value) {
+        if (m_alignLast==value) return;
+        m_alignLast=value;
+        workspaceChanged();
+        emit alignLastChanged();
+    }
     Q_INVOKABLE void workspaceChanged() { ++revision; }
     QVariantMap identity() const {
         return {{"sessionId",sessionId.toString(QUuid::WithoutBraces)},
@@ -164,12 +172,14 @@ public:
 signals:
     void libraryChanged();
     void changed();
+    void alignLastChanged();
     void documentMetaChanged();
     void documentReplaced();
     void boardsChanged();
     void hintChanged();
 
 private:
+    bool m_alignLast=false;
     QString m_partObjectId;
     int m_selectedEdge = -1;
     int m_selectedNode = -1;

@@ -10,7 +10,7 @@ ARCH-1.0 · Draft 2 · Trace 0.3.0 基线 fd0f9d8。本文定义目标与验收�
 
 ## 当前程序架构图
 
-2026-12-19 · 核对基准 d8ab9ab 加属性与菜单第二轮实现。形状运算预览和正式提交共用几何算法。旧工程按已保存位置恢复，覆盖来源文件前检查迁移确认。
+2026-12-19 · 核对基准 e1a46a5 加属性与菜单专项完善。形状运算预览和正式提交共用几何算法。旧工程按已保存位置恢复，覆盖来源文件前检查迁移确认。
 
 2026-12-17 · PTR-03（基于 95554c3）。src/tools/precision.h 负责读数、锁定字段和几何换算。BoardItem 持有临时输入，向 Main.qml 提供 measurements，鼠标释放与键盘确认共用 finishGesture。等待确认仍占用画布，预览不单独写入工程或历史。
 
@@ -80,6 +80,8 @@ flowchart TB
         areas -->|正式命令| doc
         cmd --> array["arraySelection · 复制与变换"]
         array --> doc
+        array --> overlap["arrayOverlaps · 重复排列重叠提示"]
+        board --> overlap
         array --> transforms["arrayTransforms · 生成变换矩阵"]
         board -->|重复排列预览| transforms
         backend -->|查询连接候选| paths
@@ -107,6 +109,9 @@ flowchart TB
     board -->|previewBoolean| candidate["Document 临时副本"]
     board -->|传入临时副本| areas
     candidate -->|预览绘制| renderer
+    shapeInfo -->|逐字段混合值与命令可用性| targets
+    shapeInfo -->|选区能力| objectRing["对象环"]
+    targets -->|形状预览期间占用交互| gatePreview["Main.editingActive · 外部写入保护"]
     targets -->|确认操作| backend
     dialog -->|确认| backend
     dialog -->|临时预览| board

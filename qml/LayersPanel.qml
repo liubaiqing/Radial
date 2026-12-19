@@ -70,6 +70,21 @@ Item {
             effectivelyHidden: row.effectivelyHidden, effectivelyLocked: row.effectivelyLocked }
     }
 
+    function revealGroup(id) {
+        const layers = backend.layerList()
+        const byId = new Map(layers.map(row => [row.id,row]))
+        const ancestors = []
+        for (let row=byId.get(id); row && row.group; row=byId.get(row.parent)) {
+            if (!row.expanded) ancestors.unshift(row.id)
+        }
+        ancestors.forEach(key=>backend.setLayerFlag(key,"expanded",true))
+        refresh()
+        for (let i=0;i<layerModel.count;i++) {
+            if (layerModel.get(i).layerId!==id) continue
+            list.positionViewAtIndex(i,ListView.Beginning)
+            break
+        }
+    }
     function selectRow(index, modifiers) {
         const id = layerModel.get(index).layerId
         let ids = [id]

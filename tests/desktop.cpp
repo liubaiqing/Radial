@@ -3,6 +3,8 @@
 #include <QStyleHints>
 #include "tools/selectiondrag.h"
 #include <QQmlEngine>
+#include <QQmlExpression>
+#include <QFont>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include "rendering/artwork.h"
@@ -1118,6 +1120,79 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
               qAbs(firstItem->selectionBounds().bottom()-secondItem->selectionBounds().bottom()) < 0.001);
         key(Qt::Key_Escape,Qt::NoModifier);
         backend.command({{"op","select"},{"ids",QStringList{first,second}}});
+        // Use the menu's actual open path even where floating controls cover the canvas.
+        const auto oldSize=testWindow->size();
+        testWindow->resize(1100,720);
+        const bool inspectorWasOpen=root->property("inspectorOpen").toBool();
+        const auto previousTab=root->property("inspectorTab");
+        root->setProperty("inspectorOpen",true);
+        root->setProperty("inspectorTab","style");
+        QQmlExpression metricsExpression(QQmlEngine::contextForObject(root),root,"Theme.uiMetrics");
+        auto *metrics=metricsExpression.evaluate().value<QObject*>();
+        const QFont normalFont=metrics ? metrics->property("font").value<QFont>() : QFont();
+        auto largeFont=normalFont;
+        largeFont.setPixelSize(21);
+        if (metrics) metrics->setProperty("font",largeFont);
+        auto settlePanel=[] {
+            QEventLoop loop;
+            QTimer::singleShot(80,&loop,&QEventLoop::quit);
+            loop.exec();
+        };
+        settlePanel();
+        auto *stylePanel=root->findChild<QQuickItem*>("objectPropertiesPanel");
+        auto *unionAction=findVisualItem(findVisualItem,testWindow->contentItem(),"inspectorBoolean-union");
+        auto *divideAction=findVisualItem(findVisualItem,testWindow->contentItem(),"inspectorBoolean-divide");
+        bool actionsFit=metrics && stylePanel && unionAction && divideAction && unionAction->isVisible() &&
+                        divideAction->isVisible() && stylePanel->property("narrow").toBool();
+        for (const auto &name:{"union","subtract","intersect","xor","divide"}) {
+            auto *action=findVisualItem(findVisualItem,testWindow->contentItem(),"inspectorBoolean-"+QString::fromLatin1(name));
+            actionsFit=actionsFit && action && action->mapToItem(stylePanel,{0,0}).x()>=-1 &&
+                action->mapToItem(stylePanel,{action->width(),0}).x()<=stylePanel->width()+1;
+        }
+        check("最小窗口 21 px 字体下形状运算换行且没有横向溢出",actionsFit &&
+              divideAction->mapToScene({0,0}).y()>unionAction->mapToScene({0,0}).y());
+        if (stylePanel) stylePanel->forceActiveFocus();
+        key(Qt::Key_F6,Qt::NoModifier);
+        for(int n=0;n<32 && unionAction && !unionAction->hasActiveFocus();++n)
+            key(Qt::Key_Right,Qt::NoModifier);
+        check("键盘导航形状运算只预览不修改",unionAction && unionAction->hasActiveFocus() &&
+            unionAction->property("previewing").toBool() && backend.itemCount()==2);
+        key(Qt::Key_Escape,Qt::NoModifier);
+        check("Esc 退出按钮键盘预览",unionAction && !unionAction->hasActiveFocus() && backend.itemCount()==2);
+        root->setProperty("inspectorTab",previousTab);
+        root->setProperty("inspectorOpen",inspectorWasOpen);
+        QCoreApplication::processEvents();
+        for (const QPointF &corner : {QPointF(2,2),QPointF(1098,2),QPointF(2,718),QPointF(1098,718)}) {
+            const bool opened=menu && QMetaObject::invokeMethod(menu,"openAt",
+                Q_ARG(QVariant,QVariant(corner)),Q_ARG(QVariant,QVariant(false)),Q_ARG(QVariant,QVariant()));
+            settlePanel();
+            QString diagnostic;
+            const auto inside=[&](const QString &name) {
+                auto *entry=findVisualItem(findVisualItem,testWindow->contentItem(),name);
+                if (!entry || !entry->isVisible()) {
+                    diagnostic=name+" hidden";
+                    return false;
+                }
+                const QRectF area(entry->mapToScene(QPointF()),QSizeF(entry->width(),entry->height()));
+                if (QRectF(0,0,testWindow->width(),testWindow->height()).contains(area)) return true;
+                diagnostic=QString("%1 (%2,%3) %4x%5").arg(name).arg(area.x()).arg(area.y())
+                    .arg(area.width()).arg(area.height());
+                return false;
+            };
+            const bool primary=opened && inside("contextAlignMenuEntry");
+            if (primary && clickItem("contextAlignMenuEntry")) {
+                QEventLoop wait;
+                QTimer::singleShot(300,&wait,&QEventLoop::quit);
+                wait.exec();
+            }
+            const bool bothInside=primary && inside("contextAlignBottom");
+            check(QStringLiteral("最小窗口右键及对齐子菜单可见 %1,%2 ").arg(corner.x()).arg(corner.y())+diagnostic,
+                  bothInside);
+            for (int i=0;i<2 && menuOpen();++i) key(Qt::Key_Escape,Qt::NoModifier);
+        }
+        if (metrics) metrics->setProperty("font",normalFont);
+        testWindow->resize(oldSize);
+        settlePanel();
         backend.command({{"op","group"}});
         backend.command({{"op","select"},{"clear",true}});
         drag(Qt::RightButton,secondPoint,secondPoint);

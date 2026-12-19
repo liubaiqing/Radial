@@ -107,6 +107,13 @@ bool applyFields(Item &item, const QVariantMap &request)
     }
     if (request.contains("fill"))
         item.transparentFill=item.fill.isValid() && !item.isFilled() && request["fill"].toString().startsWith('#');
+    if (request.contains("fillColor")) {
+        QColor rgb(request["fillColor"].toString());
+        if (!rgb.isValid()) return false;
+        rgb.setAlphaF(item.hasFill()?item.fill.alphaF():1.);
+        item.fill=rgb;
+        item.transparentFill=!item.isFilled();
+    }
     if (request.contains("fillOpacity")) {
         bool ok=false;
         const double v=request["fillOpacity"].toDouble(&ok);

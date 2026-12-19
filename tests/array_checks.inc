@@ -6,6 +6,8 @@
     const auto original=arrayDoc.add(seed).id;
     arrayDoc.setSelection({original});
     const auto before=arrayDoc.state();
+    check("直线副本重合与平行错开", trace::arrayOverlaps(arrayDoc,{QTransform::fromTranslate(4,0)}) &&
+          !trace::arrayOverlaps(arrayDoc,{QTransform::fromTranslate(4,12)}));
     check("无效阵列不改变工程和选区",!trace::arraySelection(arrayDoc,{{"mode","linear"},{"count",2.5},{"dx",1}}).isEmpty() &&
           !trace::arraySelection(arrayDoc,{{"mode","radial"},{"count",12},{"degrees",360}}).isEmpty() &&
           arrayDoc.state()==before);

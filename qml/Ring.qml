@@ -155,7 +155,7 @@ Item {
             readonly property point iconPos: root.pointAt(root.pieceAngle(index), Theme.ringIconRadius)
             readonly property point digitPos: root.pointAt(root.pieceAngle(index), Theme.ringDigitRadius)
 
-            opacity: root.pieceOpacity(index)
+            opacity: root.pieceOpacity(index) * (entry?.reason ? 0.4 : 1)
 
             // 元件实体预览：母版路径（60 单位）按 26 px 长边缩放
             Item {
@@ -332,7 +332,7 @@ Item {
         y: root.scrollable ? 164 : 165 + 1
         width: 108
         horizontalAlignment: Text.AlignHCenter
-        text: root.actionHint || (root.hot >= 0 ? (!root.commandsEnabled ? "请先选择图形" : root.pinned ? "点击执行" : "松 R 确认")
+        text: root.actionHint || root.entries[root.hot]?.reason || (root.hot >= 0 ? (!root.commandsEnabled ? "请先选择图形" : root.pinned ? "点击执行" : "松 R 确认")
                             : root.pinned ? root.centerHint : root.scrollable ? "滚轮浏览" : root.centerHint)
         font.family: Theme.sans
         font.pixelSize: 11

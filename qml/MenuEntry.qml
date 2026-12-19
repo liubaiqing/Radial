@@ -11,12 +11,16 @@ Controls.MenuItem {
     property bool selectionHeading: false
     property bool currentChoice: false
     property string detail: ""
-    implicitHeight: detail.length > 0 ? 48 : Theme.controlHeight
+    implicitHeight: Math.ceil((detail.length > 0 ? 48 : Theme.controlHeight)*Theme.textScale)
+    Accessible.description: detail || shortcut
+    Controls.ToolTip.text: detail || text
+    Controls.ToolTip.delay: 500
+    Controls.ToolTip.visible: highlighted && !!detail && visible
     padding: 6
     leftPadding: 9
     rightPadding: 9
     font.family: Theme.sans
-    font.pixelSize: 13
+    font.pixelSize: Math.round(13*Theme.textScale)
     background: Rectangle {
         radius: 7
         color: row.enabled && row.highlighted ? Theme.helpChipBg
@@ -47,7 +51,7 @@ Controls.MenuItem {
                 visible: text.length > 0
                 text: row.detail
                 font.family: Theme.sans
-                font.pixelSize: 11
+                font.pixelSize: Math.round(11*Theme.textScale)
                 color: Theme.inkSoft
                 elide: Text.ElideMiddle
             }

@@ -492,12 +492,14 @@ QString BoardItem::previewBoolean(const QString &mode)
     return error;
 }
 
-void BoardItem::previewArray(const QVariantMap &request)
+bool BoardItem::previewArray(const QVariantMap &request)
 {
     m_arrayTransforms.clear();
     if(m_backend && !request.isEmpty())
         arrayTransforms(m_backend->document(),request,m_arrayTransforms);
     update();
+    return m_backend && request.value("count").toInt()>1 && !m_arrayTransforms.isEmpty() &&
+           arrayOverlaps(m_backend->document(),m_arrayTransforms);
 }
 
 void BoardItem::paint(QPainter *painter)

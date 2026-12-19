@@ -6,5 +6,6 @@
 namespace trace {
 class Document;
 QString arrayTransforms(const Document &doc,const QVariantMap &request,QVector<QTransform> &transforms);
-QString arraySelection(Document &doc,const QVariantMap &request);
+bool arrayOverlaps(const Document &doc,const QVector<QTransform> &steps);
+QString arraySelection(Document &doc,const QVariantMap &request,bool *overlap=nullptr);
 }
