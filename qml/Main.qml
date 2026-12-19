@@ -7,6 +7,7 @@ import QtQuick.Controls as Controls
 
 Window {
     id: window
+    readonly property bool panPressed: panArea.pressed
     readonly property var pointerOptions: ({size:prefs.cursorSize,contrast:prefs.cursorContrast,accent:Theme.cursorAccent})
     width: 1600
     height: 1000
@@ -893,12 +894,13 @@ Window {
 
         MouseArea {
             anchors.fill: parent
+            id: panArea
             z: -0.5
             enabled: (!ringHost.opened || ringHost.pinned) && !window.croppingExport
             property point origin
             property bool grabbing: window.spaceDown || window.currentTool === "hand"
             acceptedButtons: Qt.MiddleButton | (grabbing ? Qt.LeftButton : Qt.NoButton)
-            cursorShape: pressed ? Qt.ClosedHandCursor : grabbing ? Qt.OpenHandCursor : undefined
+            cursorShape: grabbing ? Qt.OpenHandCursor : undefined
             onPressed: mouse => { origin = Qt.point(mouse.x-window.panX, mouse.y-window.panY) }
             onPositionChanged: mouse => {
                 if (pressed) { window.panX = mouse.x-origin.x; window.panY = mouse.y-origin.y }

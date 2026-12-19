@@ -4,7 +4,7 @@
 
 namespace trace {
 struct ToolCursor {
-    enum Shape { Pointer, Text, Scissors, Stretch, Move, Node, Edge, Tangent, Rod };
+    enum Shape { Pointer, Text, Scissors, Stretch, Move, Node, Edge, Tangent, Rod, Grab, Grabbing };
     enum Badge { None, Add, Remove, Snap, Constraint, Forbidden };
     Shape shape=Pointer;
     Badge badge=None;
