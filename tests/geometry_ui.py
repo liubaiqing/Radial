@@ -97,6 +97,32 @@ def check():
         need("open",path=target)
         caption=need("get",id="caption")["item"]
         assert caption["bold"] and caption["spacing"]==2.5 and caption["objectOpacity"]==.45
+    need("new")
+    for i in range(2):
+        need("add",type="rect",id=f"f{i}",x=80*i,y=20*i,w=40,h=30,fill="#123456")
+    need("update",id="f0",cornerRadius=6,fillOpacity=0)
+    need("select",ids=["f0"])
+    style=need("selection")["selection"]
+    assert style["hasFill"] and style["fillOpacity"]==0 and style["cornerRadius"]==6,style
+    need("select",ids=["f0","f1"])
+    before=need("selection")["selection"]["frame"]
+    need("selection.update",fields={"frame":{"w":before["w"]*2,"lockRatio":True}})
+    after=need("selection")["selection"]["frame"]
+    assert abs(after["h"]-2*before["h"])<1e-5,(before,after)
+    need("undo")
+    need("select",ids=["f1","f0"])
+    need("align",axis="left",reference="last")
+    assert abs(need("get",id="f1")["item"]["x"])<1e-5
+    need("layers",action="flag",id="f0",flag="locked",value=True)
+    need("layers",action="select",ids=["f0","f1"])
+    locked=need("selection")
+    assert not locked["ids"] and locked["selection"]["lockOwner"]=="f0",locked
+    assert not command("selection.update",fields={"frame":{"x":42}})["ok"]
+    need("layers",action="flag",id="f0",flag="locked",value=False)
+    assert len(need("selection")["ids"])==2
+    need("add",type="text",id="title",text="A\nBB",textAlign="right",lineHeight=1.5)
+    title=need("get",id="title")["item"]
+    assert title["lineHeight"]==1.5 and title["textAlign"]=="right"
     print("PASS array, library, distribution, flip, nodes, boolean undo, stroke visibility and style persistence")
 
 

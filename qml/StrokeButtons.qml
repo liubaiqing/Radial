@@ -3,6 +3,7 @@ import QtQuick.Controls as C
 
 Rectangle {
     id: root
+    property bool bodyOnly: false
     property int active: -1
     signal picked(int part)
     height: 38
@@ -15,7 +16,8 @@ Rectangle {
         Repeater {
             model: ["线头","线体","线尾"]
             Rectangle {
-                width: (root.width-12)/3
+                visible: !root.bodyOnly || index===1
+                width: root.bodyOnly ? root.width-6 : (root.width-12)/3
                 height: root.height-6
                 radius: 7
                 color: root.active===index ? Theme.sectorHot : hover.hovered ? Theme.helpChipBg : "transparent"

@@ -430,7 +430,8 @@ QPainterPath Item::localPath() const
         break;
     }
     case Kind::Rect:
-        path.addRect(QRectF(0, 0, w, h));
+        if (cornerRadius>0) path.addRoundedRect(QRectF(0,0,w,h),cornerRadius,cornerRadius);
+        else path.addRect(QRectF(0, 0, w, h));
         break;
     case Kind::Ellipse:
         path.addEllipse(QRectF(0, 0, w, h));
@@ -496,6 +497,12 @@ QRectF Item::localBounds() const
     }
     if (kind == Kind::Text || kind == Kind::Formula) {
         const QFontMetricsF metrics(resolvedFont());
+        if (kind==Kind::Text) {
+            const auto lines=text.split('\n');
+            double widest=1;
+            for (const auto &line:lines) widest=qMax(widest,metrics.horizontalAdvance(line));
+            return QRectF(0,0,widest,metrics.height()+(lines.size()-1)*metrics.lineSpacing()*lineHeight);
+        }
         const QRectF rect = metrics.boundingRect(QRectF(0, 0, 100000, 100000), Qt::AlignLeft | Qt::AlignTop, text.isEmpty() ? QStringLiteral(" ") : text);
         return QRectF(0, 0, qMax(1.0, rect.width()), qMax(1.0, metrics.height()));
     }
@@ -602,6 +609,9 @@ QJsonObject Item::toJson(bool withSelection) const
 {
     QJsonObject object;
     object[QStringLiteral("id")] = id;
+    if (cornerRadius>0) object["cornerRadius"]=cornerRadius;
+    if (lineHeight!=1) object["lineHeight"]=lineHeight;
+    if (textAlign!="left") object["textAlign"]=textAlign;
     if (objectOpacity<1) object["objectOpacity"]=objectOpacity;
     if (bold) object["bold"]=true;
     object[QStringLiteral("type")] = kindName(kind);
@@ -665,7 +675,7 @@ QJsonObject Item::toJson(bool withSelection) const
         if (!nodeModes.isEmpty()) object["nodeModes"]=nodeModes;
         object["edges"]=segments;
     }
-    if (isFilled())
+    if (hasFill())
         object[QStringLiteral("fill")] = fill.name(QColor::HexArgb);
     object[QStringLiteral("width")] = width;
     if (flipX)
@@ -743,12 +753,16 @@ Item Item::fromJson(const QJsonObject &object)
     item.fontSize = object.value(QStringLiteral("size")).toDouble(20.0);
     item.bold=object.value("bold").toBool();
     item.objectOpacity=qBound(0.,object.value("objectOpacity").toDouble(1),1.);
+    item.cornerRadius=qMax(0.,object["cornerRadius"].toDouble());
+    item.lineHeight=qBound(0.5,object["lineHeight"].toDouble(1),10.);
+    item.textAlign=object["textAlign"].toString("left");
     item.italic = object.value(QStringLiteral("italic")).toBool();
     item.spacing = object.value(QStringLiteral("spacing")).toDouble();
     if (object.contains(QStringLiteral("stroke")))
         item.stroke = QColor(object.value(QStringLiteral("stroke")).toString());
     if (object.contains(QStringLiteral("fill")))
         item.fill = QColor(object.value(QStringLiteral("fill")).toString());
+    item.transparentFill=object.contains("fill") && item.fill.isValid() && !item.isFilled();
     item.width = object.value(QStringLiteral("width")).toDouble(1.7);
     item.flipX = object.value(QStringLiteral("flip")).toBool();
     item.z = object.value(QStringLiteral("z")).toInt();

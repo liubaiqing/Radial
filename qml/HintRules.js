@@ -7,6 +7,13 @@ function hover(h,item) {
     const direct={
         saveLocalComponent:["H278","本机元件","跨工程取用 · 放置后可独立编辑"],
         "ringSubject-我的":["H279","我的元件","选取已保存在本机的图形"],
+        cornerRadius:["H295","圆角半径","最大为短边的一半 · 设为 0 恢复直角"],
+        lineHeight:["H296","行距","调整多行文字的行距倍数"],
+        fillOpacity:["H297","填充不透明度","设为 0 保留填充色，不改变描边"],
+        "frame-w":["H298","联合宽度","锁定比例后同步调整高度"],
+        "frame-h":["H299","联合高度","锁定比例后同步调整宽度"],
+        arrayEven:["H300","均分整圈","按含原件的总数计算相邻角度"],
+        arrayPickCenter:["H301","旋转中心","点击画布指定中心"],
         contextArray:["H280","重复排列","总数含原件 · 设为 1 只变换原件"],
         contextBooleanMenuEntry:["H283","形状运算","选择未编组、未裁切的闭合轮廓"],
         "boolean-union":["H284","联集","保留所有图形覆盖的区域"],
@@ -80,6 +87,7 @@ function resolve(h) {
         if(a.showHint && /同名|请输入|超出|无法|失败|无效|请指定|最多|正忙|错误/.test(a.showHint))
             return ["result","",a.showHint]
         if(a.savingLocal) return ["H290","本机保存","取一个新名称 · 在元件环「我的」取用"]
+        if (over && (over[0]==="H300" || over[0]==="H301")) return over
         return ["H291","排列预览","总数含原件 · 设为 1 只变换原件\n确认后应用 · Esc 取消"]
     }
     if(h.confirmation) return ["H260","请确认","核对操作范围 · Esc 返回"]

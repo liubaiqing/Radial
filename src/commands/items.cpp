@@ -11,6 +11,15 @@ namespace trace {
 namespace {
 bool applyFields(Item &item, const QVariantMap &request)
 {
+    if (request.contains("textAlign")) {
+        item.textAlign=request["textAlign"].toString();
+        if (!QStringList{"left","center","right"}.contains(item.textAlign)) return false;
+    }
+    if (request.contains("lineHeight")) {
+        bool ok=false;
+        item.lineHeight=request["lineHeight"].toDouble(&ok);
+        if (!ok || !qIsFinite(item.lineHeight) || item.lineHeight<0.5 || item.lineHeight>10) return false;
+    }
     if (request.contains("bold")) {
         if (request["bold"].typeId()!=QMetaType::Bool) return false;
         item.bold=request["bold"].toBool();
@@ -43,6 +52,15 @@ bool applyFields(Item &item, const QVariantMap &request)
         item.w = request.value(QStringLiteral("w")).toDouble();
     if (request.contains(QStringLiteral("h")))
         item.h = request.value(QStringLiteral("h")).toDouble();
+    if (request.contains("cornerRadius") || (item.cornerRadius>0 && item.canRound() &&
+            (request.contains("w") || request.contains("h")))) {
+        bool ok=false;
+        const double radius=request.value("cornerRadius",item.cornerRadius).toDouble(&ok);
+        if (!item.canRound() || !ok || !qIsFinite(radius) || radius<0) return false;
+        item.cornerRadius=qMin(radius,qMin(item.w,item.h)/2);
+        item.edges.clear();
+        item.nodes.clear();
+    }
     if (request.contains(QStringLiteral("points"))) {
         item.points.clear();
         for (const QVariant &value : request.value(QStringLiteral("points")).toList()) {
@@ -86,6 +104,15 @@ bool applyFields(Item &item, const QVariantMap &request)
     if (request.contains(QStringLiteral("fill"))) {
         const QString fill = request.value(QStringLiteral("fill")).toString();
         item.fill = (fill.isEmpty() || fill == QLatin1String("none")) ? QColor(Qt::transparent) : QColor(fill);
+    }
+    if (request.contains("fill"))
+        item.transparentFill=item.fill.isValid() && !item.isFilled() && request["fill"].toString().startsWith('#');
+    if (request.contains("fillOpacity")) {
+        bool ok=false;
+        const double v=request["fillOpacity"].toDouble(&ok);
+        if (!item.hasFill() || !ok || !qIsFinite(v) || v<0 || v>1) return false;
+        item.fill.setAlphaF(v);
+        item.transparentFill=!item.isFilled();
     }
     if (request.contains(QStringLiteral("width")))
         item.setOutlineField("width",qBound(0.0, request.value(QStringLiteral("width")).toDouble(), 40.0));
@@ -266,7 +293,7 @@ QVariantMap Backend::applyUpdate(const QVariantMap &request)
             if (fields.contains("w")) fields["w"]=fields.value("w").toDouble()/scaleX;
             if (fields.contains("h")) fields["h"]=fields.value("h").toDouble()/scaleY;
         }
-        if (next.preservesProportions()) {
+        if (next.preservesProportions() || fields.value("lockRatio").toBool()) {
             const double ratio=fields.contains("w") ? fields.value("w").toDouble()/next.w
                                                    : fields.value("h").toDouble()/next.h;
             if (!qIsFinite(ratio) || ratio<=0) return {{"ok",false},{"error",QStringLiteral("尺寸必须大于零")}};

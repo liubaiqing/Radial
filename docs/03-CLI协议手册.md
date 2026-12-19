@@ -186,7 +186,14 @@ Invoke-TraceRequest @{ op="export"; scope="selection"; transparent=$true; path=$
 
 图形整体不透明度 `objectOpacity` 的范围为 0 到 1，默认 1。它与填充和描边自身的透明度相乘。普通文字支持 `bold`、`italic` 和字距 `spacing`（px）。省略新字段的旧工程按原始默认值加载。
 
+多选通过 `selection.update` 提交 `fields.frame`，可指定 x、y、w、h 和布尔值 lockRatio。坐标指联合框左上角。对齐可传 `reference:"last"`，以最后选中的图形为基准。锁定混选时 `selection` 返回只读摘要，可编辑 ids 为空。
+
+矩形圆角使用 cornerRadius，填充不透明度 fillOpacity 范围为 0 到 1。文字行距 lineHeight 取 0.5 至 10，textAlign 支持 left、center、right。描边转角 join 支持 miter、round、bevel。
+
 ## 路径、形状运算与重复排列
+
+`path.edit` 的 insert 可传 `at:[x,y]` 指定画布上的点击位置，省略时插入中点。`path.open` 在开放路径的内部节点将路径拆成两段，不接受开放端点。
+
 
 以下命令直接发往桌面实例，遵循用户占用和版本校验。节点和边用从零开始的当前索引，拓扑改变后需重新查询。当前不纳入 batch。
 

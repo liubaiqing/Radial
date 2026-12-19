@@ -10,7 +10,7 @@ ARCH-1.0 · Draft 2 · Trace 0.3.0 基线 fd0f9d8。本文定义目标与验收�
 
 ## 当前程序架构图
 
-2026-12-19 · 核对基准 1c2bcc7 加本次属性与菜单改版。形状运算预览和正式提交共用几何算法。旧工程按已保存位置恢复，覆盖来源文件前检查迁移确认。
+2026-12-19 · 核对基准 d8ab9ab 加属性与菜单第二轮实现。形状运算预览和正式提交共用几何算法。旧工程按已保存位置恢复，覆盖来源文件前检查迁移确认。
 
 2026-12-17 · PTR-03（基于 95554c3）。src/tools/precision.h 负责读数、锁定字段和几何换算。BoardItem 持有临时输入，向 Main.qml 提供 measurements，鼠标释放与键盘确认共用 finishGesture。等待确认仍占用画布，预览不单独写入工程或历史。
 
@@ -83,6 +83,9 @@ flowchart TB
         array --> transforms["arrayTransforms · 生成变换矩阵"]
         board -->|重复排列预览| transforms
         backend -->|查询连接候选| paths
+        doc -->|选区位置尺寸、比例与基准| frame["Document.applySelectionFrame / alignmentAnchor"]
+        doc -->|保留图层目标，阻止锁定混选部分写入| layerScope["Document.selectLayers"]
+        doc -->|局部路径与外观| shapeInfo["Backend.selectionInfo · 面板只读摘要"]
         doc --> edgePolicy["Item.setOutlineField · 按字段统一描边"]
         cmd -->|单对象更新| edgePolicy
         backend -->|选区描边与预览| edgePolicy

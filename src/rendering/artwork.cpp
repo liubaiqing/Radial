@@ -134,7 +134,8 @@ void paintStroke(QPainter *painter,const Item &item,const QPainterPath &path,con
     const QString pattern=style.value("pattern").toString();
     const QString cap=style.value("cap").toString();
     QPen pen(color,width,Qt::SolidLine,cap=="round"?Qt::RoundCap:cap=="square"?Qt::SquareCap:Qt::FlatCap);
-    pen.setJoinStyle(cap=="round" ? Qt::RoundJoin : Qt::MiterJoin);
+    const auto join=style.value("join").toString(cap=="round"?"round":"miter");
+    pen.setJoinStyle(join=="round"?Qt::RoundJoin:join=="bevel"?Qt::BevelJoin:Qt::MiterJoin);
     const QMap<QString,QList<qreal>> rhythms{
         {"dash",{6,4}},{"dense",{3,2}},{"loose",{6,9}},{"dot",{0.15,3}},
         {"dashdot",{7,3,1,3}},{"dashdotdot",{7,3,1,3,1,3}}};
@@ -353,7 +354,14 @@ void ArtworkRenderer::paintItem(QPainter *painter, const Item &item)
         painter->setPen(QPen(item.stroke));
         painter->setFont(item.resolvedFont());
         const QFontMetricsF metrics(item.resolvedFont());
-        painter->drawText(QPointF(0, metrics.ascent()), item.text);
+        const auto lines=item.text.split('\n');
+        const double align=item.textAlign=="center"?.5:item.textAlign=="right"?1.:0.;
+        const double widest=align>0?item.localBounds().width():0;
+        double y=metrics.ascent();
+        for (const auto &line:lines) {
+            painter->drawText(QPointF(align*(widest-metrics.horizontalAdvance(line)),y),line);
+            y+=metrics.lineSpacing()*item.lineHeight;
+        }
         painter->restore();
         return;
     }

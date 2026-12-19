@@ -164,10 +164,32 @@ QString openPath(Document &doc,QString id,int node)
 {
     Item a;
     auto *src=doc.find(id);
-    if(!src || !chain(doc,*src,a) || !closed(a)) return QStringLiteral("请选择闭合路径");
+    if(!src || !chain(doc,*src,a) || endpoint(a,node)) return QStringLiteral("请选择路径内部节点");
     freezeSplines(a);
     const auto start=std::find_if(a.edges.begin(),a.edges.end(),[node](const Edge &e){return e.from==node;});
     if(start==a.edges.end()) return QStringLiteral("节点无效");
+    if (!closed(a)) {
+        const auto index=start-a.edges.begin();
+        auto fragment=[&](int first,int count) {
+            Item source=a, out=a;
+            source.edges=a.edges.mid(first,count);
+            out.nodes.clear(); out.edges.clear(); out.nodeModes={};
+            append(out,source,{},false);
+            out.kind=Kind::Path;
+            out.geometryEdited=true;
+            out.points=QPolygonF(out.nodes);
+            return out;
+        };
+        auto left=fragment(0,index);
+        auto right=fragment(index,a.edges.size()-index);
+        left.edges.last().style["end"]="none";
+        right.edges.first().style["start"]="none";
+        right.id.clear();
+        *src=left;
+        const auto second=doc.add(right).id;
+        doc.setSelection({id,second});
+        return {};
+    }
     std::rotate(a.edges.begin(),start,a.edges.end());
     auto out=a;
     out.nodes.clear();out.edges.clear();out.nodeModes={};

@@ -566,6 +566,21 @@ void BoardItem::paint(QPainter *painter)
         QVector<QRectF> bounds;
         for (const auto &item:m_booleanPreview->items) bounds.append(item.sceneBounds().adjusted(-2,-2,2,2));
         ArtworkRenderer::paint(*m_booleanPreview,painter,visible,bounds);
+        const auto ink=overlay("selectionOutline");
+        auto wash=ink;
+        wash.setAlphaF(0.22);
+        QPen resultPen(ink,1);
+        resultPen.setCosmetic(true);
+        painter->setPen(resultPen);
+        painter->setBrush(wash);
+        for (const auto &item:m_booleanPreview->items)
+            if (item.selected) painter->drawPath(item.scenePath());
+        resultPen.setStyle(Qt::DashLine);
+        resultPen.setColor(overlay("controlAlternate"));
+        painter->setPen(resultPen);
+        painter->setBrush(Qt::NoBrush);
+        for (const auto &item:document.items)
+            if (item.selected) painter->drawPath(item.scenePath());
         painter->restore();
         return;
     }

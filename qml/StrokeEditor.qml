@@ -10,6 +10,8 @@ Card {
     signal adjustmentFinished(bool keep)
     readonly property real widthPt: (config.width ?? 1.0666667)*0.75
     property int mode: 1
+    property bool bodyOnly: false
+    onBodyOnlyChanged: if(bodyOnly) mode=1
     radius: 18
     stroke: Theme.divider
     width: 412
@@ -107,6 +109,7 @@ Card {
         anchors.margins: 14
         spacing: 9
         StrokeButtons {
+            bodyOnly: root.bodyOnly
             width: parent.width
             active: root.mode
             onPicked: i => root.mode=i

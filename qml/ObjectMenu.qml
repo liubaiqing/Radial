@@ -8,6 +8,7 @@ TraceMenu {
     required property var shortcutLabel
     property var part: ({})
     property bool blank: false
+    property var insertionPoint: null
     readonly property bool nodeTarget: !blank && (part.node ?? -1)>=0
     readonly property bool edgeTarget: !blank && !nodeTarget && (part.edge ?? -1)>=0
     readonly property bool localTarget: nodeTarget || edgeTarget
@@ -16,11 +17,15 @@ TraceMenu {
     readonly property var edges: part.edges || []
     readonly property bool closedPath: edges.length>0 && edges[0].from===edges[edges.length-1].to
     property bool canBoolean: false
+    property bool canAlign:false
+    property bool canDistribute:false
+    property bool useLast:false
     signal requested(string operation, string option)
     signal previewBoolean(string mode)
     width: 236
 
-    function openAt(point, empty=false) {
+    function openAt(point, empty=false, at=null) {
+        insertionPoint=at
         blank = empty
         const left = Math.max(margins, Math.min(point.x, parent.width - width - margins))
         const below = point.y + 4
@@ -54,7 +59,7 @@ TraceMenu {
     }
     delegate: Entry {
         shown: subMenu && (objectName==="contextBooleanMenuEntry" ? menu.multiple && menu.canBoolean :
-                           objectName==="contextAlignMenuEntry" ? menu.multiple : menu.whole)
+                           objectName==="contextAlignMenuEntry" ? menu.multiple && menu.canAlign : menu.whole)
     }
 
     Entry {
@@ -87,7 +92,7 @@ TraceMenu {
         onTriggered: menu.requested("inspect","")
     }
     Entry {
-        shown: menu.nodeTarget && !!menu.part.editablePath && menu.closedPath
+        shown: menu.nodeTarget && !!menu.part.canBreak
         objectName: "contextBreakNode"
         text: "在此断开"
         onTriggered: menu.backend.command({op:"path.open",id:menu.part.id,node:menu.part.node})
@@ -100,6 +105,12 @@ TraceMenu {
         text: "删除节点"
         detail: shown && !enabled ? "需保留足够的路径节点" : ""
         onTriggered: menu.edit("remove")
+    }
+    Entry {
+        shown: menu.edgeTarget && !!menu.part.editablePath && !!menu.insertionPoint
+        objectName: "contextInsertAt"
+        text:"在点击处插入节点"
+        onTriggered: menu.backend.command({op:"path.edit",id:menu.part.id,action:"insert",edge:menu.part.edge,at:menu.insertionPoint})
     }
     Entry {
         shown: menu.edgeTarget && !!menu.part.editablePath
@@ -151,7 +162,7 @@ TraceMenu {
         submenu: true
         width: 180
         objectName: "contextAlignMenu"
-        title: "对齐与分布"
+        title: menu.useLast ? "对齐到最后选中项" : "对齐与分布"
         symbol: "align-start-vertical"
         enabled: menu.backend.selectedCount > 1
         MenuEntry { text: "左对齐"; onTriggered: menu.requested("align", "left") }
@@ -161,9 +172,9 @@ TraceMenu {
         MenuEntry { text: "顶端对齐"; onTriggered: menu.requested("align", "top") }
         MenuEntry { text: "垂直居中"; onTriggered: menu.requested("align", "middle") }
         MenuEntry { objectName: "contextAlignBottom"; text: "底端对齐"; onTriggered: menu.requested("align", "bottom") }
-        Rule { shown:menu.backend.selectedCount>=3 }
-        Entry { shown: menu.backend.selectedCount>=3; text:"水平等间距"; onTriggered:menu.requested("align","spaceX") }
-        Entry { shown: menu.backend.selectedCount>=3; text:"垂直等间距"; onTriggered:menu.requested("align","spaceY") }
+        Rule { shown:menu.canDistribute }
+        Entry { shown: menu.canDistribute; text:"水平等间距"; onTriggered:menu.requested("align","spaceX") }
+        Entry { shown: menu.canDistribute; text:"垂直等间距"; onTriggered:menu.requested("align","spaceY") }
     }
     Entry { shown:menu.multiple; text:"编组"; symbol:"group"; shortcut:menu.shortcutLabel("group"); onTriggered:menu.requested("group","") }
     Entry { shown:menu.whole && menu.backend.selectionHasGroup; text:"取消编组"; symbol:"group"; shortcut:menu.shortcutLabel("ungroup"); onTriggered:menu.requested("ungroup","") }

@@ -9,6 +9,14 @@ Item {
     required property Item pickerHost
     readonly property alias colorPopup: picker
     property var info: ({})
+    property bool ratioLocked: false
+    property bool alignLast: false
+    readonly property bool useLast: alignLast && !!info.anchorId && !!info.canAlign
+    function resizeFields(axis,v) {
+        const f={sceneDimensions:true,lockRatio:ratioLocked}
+        f[axis]=Math.max(1,v)
+        return f
+    }
     property var part: ({})
     property var stroke
     property int activeStrokePart: -1
@@ -55,6 +63,10 @@ Item {
         width: parent.width
         spacing: 9
 
+        Label {
+            visible: root.whole && root.single && (root.info.pathNodeCount || 0)>2
+            text:(root.info.closedContour ? "闭合路径" : "开放路径")+" · "+(root.info.pathNodeCount || 0)+" 个节点"
+        }
         Text {
             Layout.fillWidth: true
             text: root.single ? root.info.label || "" : (root.info.count || 0) + " 个图形"
@@ -62,6 +74,44 @@ Item {
             color: Theme.ink; elide: Text.ElideRight
         }
 
+        Label {
+            visible: root.whole && root.multiple
+            heading:true
+            text:"选区位置与大小"
+        }
+        GridLayout {
+            visible:root.whole && root.multiple
+            columns:2
+            Layout.fillWidth:true
+            Repeater {
+                model:[["X","x"],["Y","y"],["宽","w"],["高","h"]]
+                RowLayout {
+                    id: frameRow
+                    Layout.fillWidth:true
+                    readonly property string fieldKey:modelData[1]
+                    function fields(v) {
+                        const f={lockRatio:root.ratioLocked}
+                        f[fieldKey]=v
+                        return {frame:f}
+                    }
+                    Label { text:modelData[0] }
+                    Field {
+                        inputName:"frame-"+frameRow.fieldKey
+                        value:Number(root.info.frame?.[frameRow.fieldKey] ?? 0).toFixed(2)
+                        scrubMinimum:index>=2 ? 0.01 : -100000000
+                        onCommitted:v=>root.commit(frameRow.fields(v))
+                        onPreviewed:v=>root.adjust("object",frameRow.fields(v))
+                    }
+                }
+            }
+        }
+        Action {
+            visible:root.whole && (root.multiple || (root.box && !root.info.proportional))
+            Layout.fillWidth:true
+            text:root.ratioLocked ? "宽高比例已锁定" : "锁定宽高比例"
+            selected:root.ratioLocked
+            onClicked:root.ratioLocked=!root.ratioLocked
+        }
         Label {
             visible: root.whole && root.single
             heading: true
@@ -122,16 +172,16 @@ Item {
             Field {
                 inputName: "objectWidthInput"
                 visible: root.box; value: Number(root.info.w ?? 0).toFixed(1)
-                onCommitted: v => root.commit({w:Math.max(1,v),sceneDimensions:true})
+                onCommitted: v => root.commit(root.resizeFields("w",v))
                 scrubMinimum: 1
-                onPreviewed: v => root.adjust("object",{w:v,sceneDimensions:true})
+                onPreviewed: v => root.adjust("object",root.resizeFields("w",v))
             }
             Label { visible: root.box; text: root.circle ? "半径" : "高" }
             Field {
                 visible: root.box; value: Number((root.info.h ?? 0)/(root.circle ? 2 : 1)).toFixed(1)
-                onCommitted: v => root.commit({h:Math.max(1,root.circle ? 2*v : v),sceneDimensions:true})
+                onCommitted: v => root.commit(root.resizeFields("h",root.circle ? 2*v : v))
                 scrubMinimum: 1
-                onPreviewed: v => root.adjust("object",{h:root.circle ? 2*v : v,sceneDimensions:true})
+                onPreviewed: v => root.adjust("object",root.resizeFields("h",root.circle ? 2*v : v))
             }
 
             Label { text: "旋转（°）" }
@@ -171,6 +221,20 @@ Item {
         }
 
         RowLayout {
+            visible:root.whole && root.single && !!root.info.canRound
+            Layout.fillWidth:true
+            Label { text:"圆角半径 (px)" }
+            Field {
+                inputName:"cornerRadius"
+                value:Number(((root.info.cornerRadius ?? 0)*1).toFixed(2))
+                scrubMinimum:0
+                scrubMaximum:1000000
+                scrubStep:1
+                onCommitted:v=>root.commit({cornerRadius:v/1})
+                onPreviewed:v=>root.adjust("object",{cornerRadius:v/1})
+            }
+        }
+        RowLayout {
             visible: root.whole && root.single && root.textObject
             Layout.fillWidth: true
             Label { text: "内容" }
@@ -204,6 +268,33 @@ Item {
                 onClicked:root.commit({italic:!selected})
             }
         }
+        RowLayout {
+            visible:root.whole && root.single && root.info.type==="text"
+            Layout.fillWidth:true
+            Label { text:"行距 (倍)" }
+            Field {
+                inputName:"lineHeight"
+                value:Number(((root.info.lineHeight ?? 1)*1).toFixed(2))
+                scrubMinimum:0.5
+                scrubMaximum:10
+                scrubStep:0.05
+                onCommitted:v=>root.commit({lineHeight:v/1})
+                onPreviewed:v=>root.adjust("object",{lineHeight:v/1})
+            }
+        }
+        RowLayout {
+            visible:root.whole && root.single && root.info.type==="text"
+            Layout.fillWidth:true
+            Repeater {
+                model:[["左对齐","left"],["居中","center"],["右对齐","right"]]
+                Action {
+                    Layout.fillWidth:true
+                    text:modelData[0]
+                    selected:(root.info.textAlign || "left")===modelData[1]
+                    onClicked:root.commit({textAlign:modelData[1]})
+                }
+            }
+        }
         Rule {}
         RowLayout {
             visible: root.whole && root.single && root.info.type==="text"
@@ -224,12 +315,12 @@ Item {
             }
         }
         RowLayout {
-            visible: root.whole && root.single
+            visible:root.whole
             Layout.fillWidth:true
             Label { text:"整体不透明度 (%)" }
             Field {
                 inputName:"objectOpacity"
-                value: Math.round((root.info.objectOpacity ?? 1)*100)
+                value: root.info.mixedOpacity ? "多种" : Math.round((root.info.objectOpacity ?? 1)*100)
                 scrubMinimum:0
                 scrubMaximum:100
                 onCommitted:v=>root.commit({objectOpacity:v/100})
@@ -297,6 +388,7 @@ Item {
                   root.mixed ? "描边 · 多种" : root.info.partialStroke ? "描边 · 部分边" : root.textObject ? "文字颜色" : "描边"
         }
         StrokeButtons {
+            bodyOnly: root.partStroke ? !!root.part.closedContour : !!root.info.closedContour
             id: strokePresets
             objectName: "propertyStrokeSelector"
             visible: root.showStroke && !!root.stroke
@@ -369,6 +461,20 @@ Item {
             }
         }
 
+        RowLayout {
+            visible:root.showStroke && !!root.stroke && root.whole && !!root.info.canFill
+            Layout.fillWidth:true
+            Label { text:"转角" }
+            Repeater {
+                model:[["尖角","miter"],["圆角","round"],["斜角","bevel"]]
+                Action {
+                    Layout.fillWidth:true
+                    text:modelData[0]
+                    selected:(root.stroke?.join ?? (root.stroke?.cap==="round"?"round":"miter"))===modelData[1]
+                    onClicked:root.strokeEdited({join:modelData[1]})
+                }
+            }
+        }
         Rule { visible: root.whole && !!root.info.canFill }
         RowLayout {
             visible: root.whole && !!root.info.canFill
@@ -394,6 +500,20 @@ Item {
                 Layout.fillWidth: !fillSwatch.visible
                 text:fillSwatch.visible ? "移除填充" : "＋ 添加填充"
                 onClicked:root.commit({fill:fillSwatch.visible ? "none" : Theme.artFill.toString()})
+            }
+        }
+        RowLayout {
+            visible:root.whole && root.single && !!root.info.canFill && !!root.info.hasFill
+            Layout.fillWidth:true
+            Label { text:"填充不透明度 (%)" }
+            Field {
+                inputName:"fillOpacity"
+                value:Number(((root.info.fillOpacity ?? 1)*100).toFixed(2))
+                scrubMinimum:0
+                scrubMaximum:100
+                scrubStep:1
+                onCommitted:v=>root.commit({fillOpacity:v/100})
+                onPreviewed:v=>root.adjust("object",{fillOpacity:v/100})
             }
         }
         Rule {}
@@ -427,7 +547,7 @@ Item {
                 onClicked: parent.edit("reverse")
             }
             Action {
-                visible: root.hasNode && parent.closed
+                visible: root.hasNode && !!root.part.canBreak
                 Layout.fillWidth:true
                 text:"在此断开"
                 onClicked:root.backend.command({op:"path.open",id:root.part.id,node:root.part.node})
@@ -448,9 +568,20 @@ Item {
             onClicked: root.wholeRequested()
         }
 
-        Label { visible:root.multiple; heading:true; text:"对齐到选区" }
+        RowLayout {
+            visible:root.whole && !!root.info.canAlign
+            Layout.fillWidth:true
+            Label { heading:true; text:"对齐到" }
+            Action { text:"选区"; selected:!root.useLast; onClicked:root.alignLast=false }
+            Action {
+                visible: !!root.info.anchorId
+                text:"最后选中项"
+                selected:root.useLast
+                onClicked:root.alignLast=true
+            }
+        }
         GridLayout {
-            visible:root.multiple
+            visible:root.whole && !!root.info.canAlign
             Layout.fillWidth:true
             columns:3
             Repeater {
@@ -459,12 +590,12 @@ Item {
                 Action {
                     Layout.fillWidth:true
                     text:modelData[0]
-                    onClicked:root.backend.command({op:"align",axis:modelData[1]})
+                    onClicked:root.backend.command({op:"align",axis:modelData[1],reference:root.useLast?"last":"selection"})
                 }
             }
         }
         RowLayout {
-            visible:root.info.count>=3
+            visible:root.whole && !!root.info.canDistribute
             Layout.fillWidth:true
             Action { Layout.fillWidth:true; text:"水平等间距"; onClicked:root.backend.command({op:"align",axis:"spaceX"}) }
             Action { Layout.fillWidth:true; text:"垂直等间距"; onClicked:root.backend.command({op:"align",axis:"spaceY"}) }

@@ -169,6 +169,15 @@ def main():
             need("path.join",id="a",node=0,otherId="a",otherNode=3)
             need("path.open",id="a",node=0)
             need("new")
+            need("add",type="path",id="chain",x=0,y=0,points=[[0,0],[100,0]])
+            assert not command("path.open",id="chain",node=0)["ok"]
+            need("path.edit",id="chain",action="insert",edge=0,at=[27,2])
+            assert abs(need("part",id="chain",node=1)["part"]["nodes"][1][0]-27)<1e-5
+            need("path.open",id="chain",node=1)
+            assert need("info")["count"]==2
+            need("undo")
+            assert need("info")["count"]==1
+            need("new")
             for i in range(2):
                 need("add",type="rect",id=f"box{i}",x=30*i,y=0,w=50,h=50)
             need("select",ids=["box0","box1"])

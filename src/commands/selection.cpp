@@ -33,6 +33,11 @@ QVariantMap Backend::selectionCommand(const QVariantMap &request)
     const auto target=request.value("id").toString();
     const auto fields=request.value("fields").toMap();
     if (op=="selection.update") {
+        if (fields.contains("frame")) {
+            if (fields.size()!=1 || !m_project.m_document.applySelectionFrame(fields["frame"].toMap()))
+                return invalid("请提供有效的多选位置或尺寸");
+            return finishOk("已调整选区");
+        }
         QVariantList edits;
         for (const auto &item : std::as_const(m_project.m_document.items)) {
             if (!item.selected) continue;

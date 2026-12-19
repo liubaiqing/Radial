@@ -41,24 +41,51 @@ void renumber(Item &a)
     }
     a.points=QPolygonF(a.nodes);
 }
-QString split(Item &a,int i)
+// Locate the clicked point in scene space even under non-uniform scaling.
+double nearestParameter(const Item &item,const Edge &edge,QPointF target)
+{
+    const auto path=item.localToScene().map(item.edgePath(edge));
+    auto dist=[&](double t){ return QLineF(path.pointAtPercent(t),target).length(); };
+    constexpr int samples=96;
+    int best=0;
+    double minimum=dist(0);
+    for(int i=1;i<=samples;++i) {
+        const double d=dist(double(i)/samples);
+        if(d<minimum) { minimum=d;best=i; }
+    }
+    double lo=qMax(0,best-1)/double(samples),hi=qMin(samples,best+1)/double(samples);
+    for(int n=0;n<55;++n) {
+        const auto third=(hi-lo)/3;
+        if(dist(lo+third)<dist(hi-third)) hi-=third;
+        else lo+=third;
+    }
+    return (lo+hi)/2;
+}
+QString split(Item &a,int i,double t)
 {
     Edge left=a.edges.at(i), right=left;
     const QPointF p=a.nodes.at(left.from), q=a.nodes.at(left.to);
-    QPointF middle=(p+q)/2;
+    if(t<1e-8 || t>1-1e-8) return QStringLiteral("请选择边的内部位置");
+    auto mix=[t](QPointF x,QPointF y){return x+(y-x)*t;};
+    QPointF middle=mix(p,q);
     if(left.curved) {
-        if(left.form==CurveForm::Arc) return QStringLiteral("圆弧暂不支持插点");
-        // de Casteljau subdivision at t=1/2 preserves the original curve.
-        left.c1=(p+right.c1)/2;
-        if(left.form==CurveForm::Quadratic) {
-            right.c1=(right.c1+q)/2;
-            middle=(left.c1+right.c1)/2;
+        if(left.form==CurveForm::Arc) {
+            const auto arc=a.edgePath(left);
+            middle=arc.pointAtPercent(t);
+            left.c1=arc.pointAtPercent(t/2);
+            right.c1=arc.pointAtPercent((1+t)/2);
         } else {
-            const auto inner=(right.c1+right.c2)/2;
-            right.c2=(right.c2+q)/2;
-            left.c2=(left.c1+inner)/2;
-            right.c1=(inner+right.c2)/2;
-            middle=(left.c2+right.c1)/2;
+            left.c1=mix(p,right.c1);
+            if(left.form==CurveForm::Quadratic) {
+                right.c1=mix(right.c1,q);
+                middle=mix(left.c1,right.c1);
+            } else {
+                const auto inner=mix(right.c1,right.c2);
+                right.c2=mix(right.c2,q);
+                left.c2=mix(left.c1,inner);
+                right.c1=mix(inner,right.c2);
+                middle=mix(left.c2,right.c1);
+            }
         }
     }
     if(middle==p || middle==q) return QStringLiteral("无法插入重合节点");
@@ -136,7 +163,16 @@ QString editPath(Document &doc,const QVariantMap &request)
         const int i=indexFor(request.value("edge"),a.edges.size());
         if(i<0) return QStringLiteral("边索引无效");
         if(action=="insert") {
-            if(auto error=split(a,i);!error.isEmpty()) return error;
+            double t=0.5;
+            if(request.contains("at")) {
+                const auto at=request.value("at").toList();
+                bool okX=false,okY=false;
+                const QPointF point(at.value(0).toDouble(&okX),at.value(1).toDouble(&okY));
+                if(at.size()!=2 || !okX || !okY || !qIsFinite(point.x()) || !qIsFinite(point.y()))
+                    return QStringLiteral("插点位置需要两个画布坐标");
+                t=nearestParameter(a,a.edges.at(i),point);
+            }
+            if(auto error=split(a,i,t);!error.isEmpty()) return error;
         } else if(action=="line" || action=="curve") {
             auto &e=a.edges[i];
             const auto p=a.nodes.at(e.from),q=a.nodes.at(e.to);

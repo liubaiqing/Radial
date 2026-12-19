@@ -1735,7 +1735,7 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
                               rotationInput->hasActiveFocus();
         if (editInside) {
             rotationInput->setProperty("text",QStringLiteral("24"));
-            const auto blank=objectProperties->mapToScene({objectProperties->width()/2,objectProperties->height()-7});
+            const auto blank=objectProperties->mapToScene({objectProperties->width()/2,2});
             drag(Qt::LeftButton,blank,blank);
         }
         check("点击属性内容区空白提交旋转角度并退出输入",
@@ -1747,7 +1747,7 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
               clickItem("objectRotationInput") && rotationInput->hasActiveFocus();
         if (editForLowerBlank) {
             rotationInput->setProperty("text",QStringLiteral("27"));
-            const auto blank=inspector->mapToScene({inspector->width()/2,inspector->height()-20});
+            const auto blank=inspector->mapToScene({inspector->width()/2,inspector->height()-8});
             drag(Qt::LeftButton,blank,blank);
         }
         check("点击属性栏底部大块空白提交角度并退出编辑",
@@ -1909,6 +1909,13 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         backend.selectPart(outlineBox.id,0);
         backend.editPart({{"stroke","#ff0000"},{"width",7},{"opacity",0.35},{"pattern","dot"}});
         backend.clearPartSelection();
+        // Editing one edge removes the rectangle radius row. Resolve its new layout
+        // before looking up the swatch's screen coordinates.
+        QCoreApplication::processEvents();
+        if (auto *swatch=visual("propertyStrokeColor")) {
+            swatch->parentItem()->parentItem()->ensurePolished();
+            swatch->parentItem()->ensurePolished();
+        }
         const auto colorBefore=current().toJson();
         const auto edgeBefore=current().edges.at(0).style;
         const bool chose=clickItem("propertyStrokeColor") && clickItem("pickerSwatch-3") && clickItem("pickerApply");

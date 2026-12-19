@@ -1,4 +1,5 @@
 #pragma once
+#include <QVariantMap>
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -36,6 +37,9 @@ public:
     const Item *find(const QString &id) const;
     QVector<Item *> selectedItems();
     QRectF selectionBounds() const;
+    QRectF selectionGeometry() const;
+    QString alignmentAnchor() const { return selection.contains(m_lastSelected) ? m_lastSelected : QString{}; }
+    bool applySelectionFrame(const QVariantMap &frame);
     QRectF contentBounds() const;
     static bool hitsItem(const Item &item,const QPointF &point,double tolerance);
     const Item *hitTest(const QPointF &point, double tolerance = 6.0) const;
@@ -63,6 +67,7 @@ public:
         bool hidden=false, locked=false, effectivelyHidden=false, effectivelyLocked=false;
     };
     QVector<LayerRow> layerRows() const;
+    bool hasLayerTargets() const { return !m_layerSelection.isEmpty(); }
     bool hasLayer(const QString &id) const { return m_groups.contains(id) || find(id); }
     bool isVisible(const Item &item) const;
     bool isEditable(const Item &item) const;
@@ -103,6 +108,7 @@ private:
     };
     QHash<QString,LayerGroup> m_groups;
     QHash<QString,QStringList> m_layerOrder;
+    QString m_lastSelected;
     QSet<QString> m_layerSelection;
     bool m_cutSelection=false;
     QString layerParent(const QString &id) const;

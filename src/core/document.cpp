@@ -53,6 +53,56 @@ QVector<Item *> Document::selectedItems()
     return result;
 }
 
+// Numeric dimensions exclude fixed stroke and hit-test padding.
+QRectF Document::selectionGeometry() const
+{
+    QRectF box;
+    bool first=true;
+    for (const auto &item:items) if (item.selected) {
+        auto rect=item.scenePath().boundingRect();
+        if (rect.isNull() || item.kind==Kind::Text || item.kind==Kind::Formula)
+            rect=item.localToScene().mapRect(item.localBounds());
+        if (!item.clip.isEmpty())
+            rect=rect.intersected(item.localToScene().map(QPolygonF(item.clip)).boundingRect());
+        box=first ? rect : box.united(rect);
+        first=false;
+    }
+    return box;
+}
+
+bool Document::applySelectionFrame(const QVariantMap &frame)
+{
+    if (selection.isEmpty() || frame.isEmpty()) return false;
+    const auto bounds=selectionGeometry();
+    double x=bounds.left(),y=bounds.top(),sx=1,sy=1;
+    bool lock=false;
+    for (auto it=frame.cbegin();it!=frame.cend();++it) {
+        if (it.key()=="lockRatio") {
+            if (it.value().typeId()!=QMetaType::Bool) return false;
+            lock=it.value().toBool();
+            continue;
+        }
+        bool ok=false;
+        const auto v=it.value().toDouble(&ok);
+        if (!ok || !qIsFinite(v) || it.value().typeId()==QMetaType::Bool) return false;
+        if (it.key()=="x") x=v;
+        else if (it.key()=="y") y=v;
+        else if (it.key()=="w" && bounds.width()>0 && v>0) sx=v/bounds.width();
+        else if (it.key()=="h" && bounds.height()>0 && v>0) sy=v/bounds.height();
+        else return false;
+    }
+    if (lock) {
+        if (frame.size()==1 || (frame.contains("w") && frame.contains("h") && !qFuzzyCompare(sx,sy))) return false;
+        if (frame.contains("w")) sy=sx;
+        else sx=sy;
+    }
+    if (selection.size()<2 || !qIsFinite(sx) || !qIsFinite(sy)) return false;
+    const QTransform map(sx,0,0,sy,x-bounds.left()*sx,y-bounds.top()*sy);
+    if (!map.isInvertible() || !qIsFinite(map.dx()) || !qIsFinite(map.dy())) return false;
+    for (auto &item:items) if (item.selected) item.transformInScene(map);
+    return true;
+}
+
 QRectF Document::selectionBounds() const
 {
     QRectF box;
@@ -183,6 +233,7 @@ void Document::remove(const QString &id)
 void Document::setSelection(const QVector<QString> &ids)
 {
     m_cutSelection=false;
+    m_lastSelected=ids.isEmpty()?QString{}:ids.constLast();
     const QSet<QString> requested(ids.cbegin(),ids.cend());
     selection.clear();
     m_layerSelection.clear();
@@ -201,6 +252,7 @@ void Document::toggleSelection(const QString &id)
         if (item.id != id || !isEditable(item))
             continue;
         item.selected = !item.selected;
+        if (item.selected) m_lastSelected=id;
         if (item.selected)
             selection.insert(id);
         else
@@ -210,6 +262,7 @@ void Document::toggleSelection(const QString &id)
 
 void Document::clearSelection()
 {
+    m_lastSelected.clear();
     m_cutSelection=false;
     for (Item &item : items)
         item.selected = false;

@@ -236,7 +236,7 @@ Window {
     function showStroke(part, source) {
         if (!strokeConfig) return
         const p=source.mapToItem(root,0,source.height+7)
-        strokeEditor.mode=part
+        strokeEditor.mode=strokeEditor.bodyOnly ? 1 : part
         strokePopup.x=Math.min(root.width-strokePopup.width-12,Math.max(12,p.x))
         strokePopup.y=Math.min(root.height-strokePopup.height-14,p.y)
         strokePopup.open()
@@ -794,7 +794,9 @@ Window {
                 onObjectMenuRequested: function(localPoint,blank) {
                     window.openPanel = ""
                     strokePopup.close()
-                    objectMenu.openAt(boardItem.mapToItem(root, localPoint.x, localPoint.y),blank)
+                    const origin=boardItem.viewOrigin
+                    objectMenu.openAt(boardItem.mapToItem(root, localPoint.x, localPoint.y),blank,
+                        [(localPoint.x-origin.x)/boardItem.viewScale,(localPoint.y-origin.y)/boardItem.viewScale])
                 }
                 onTextRequested: function (point) {
                     window.pendingTextPoint = point;
@@ -838,6 +840,7 @@ Window {
                         font.pixelSize: 14; font.bold: true; color: Theme.ink
                     }
                     StrokeButtons {
+                        bodyOnly: !!window.partSelection.closedContour
                         id: quickStroke
                         Layout.preferredWidth: 220
                         Layout.preferredHeight: 38
@@ -1062,16 +1065,48 @@ Window {
                         part: boardItem.fineTune ? window.partSelection : ({})
                         stroke: window.strokeConfig
                         activeStrokePart: strokePopup.visible ? strokeEditor.mode : -1
-                        visible: editor.hasSelection
+                        visible: editor.hasSelection && !window.objectSelection.readOnly
                         onStrokeEdited: fields => window.editStroke(fields)
                         onStrokePresetRequested: part => window.showStroke(part,strokeButtons)
                         onStrokeColorRequested: lineColor.begin(Qt.color(window.strokeConfig.stroke || "#000000"),
                                                                  window.strokeConfig.opacity ?? 1)
                     }
-                    Text {
-                        visible: window.inspectorTab==="style" && !editor.hasSelection
-                        text: "选择画板上的图形以查看属性"
-                        color:Theme.inkSoft;font.family:Theme.sans;font.pixelSize:14
+                    Column {
+                        width:stack.width
+                        spacing:14
+                        readonly property bool locked: !!window.objectSelection.readOnly
+                        visible: locked || !editor.hasSelection
+                        Text {
+                            width:parent.width
+                            color:Theme.ink; font.family:Theme.sans; font.pixelSize:16; font.weight:Font.DemiBold
+                            text: parent.locked ? "已锁定 · 只读" : "画板 " + (editor.activeBoard+1)
+                        }
+                        Text {
+                            width:parent.width; wrapMode:Text.WrapAnywhere
+                            color:Theme.inkSoft; font.family:Theme.sans; font.pixelSize:14
+                            text: parent.locked ? "选区包含锁定图层，解锁后可编辑。\n"+(window.objectSelection.lockedNames || []).join("、")
+                                                : "无限画布   ·   单位 px   ·   缩放 "+Math.round(window.zoomPercent)+"%"
+                        }
+                        Row {
+                            spacing:10
+                            Repeater {
+                                model: parent.parent.locked ? (window.objectSelection.lockOwner ? ["解锁 "+window.objectSelection.lockLabel,"查看图层"] : ["查看图层"]) : ["适应窗口","重回中心"]
+                                Rectangle {
+                                    width:150; height:36; radius:12; color:Theme.sector
+                                    objectName: "summaryAction-"+index
+                                    Text { anchors.centerIn:parent; width:130; horizontalAlignment:Text.AlignHCenter; elide:Text.ElideRight
+                                        text:modelData; font.family:Theme.sans; font.pixelSize:14; color:Theme.ink }
+                                    TapHandler { onTapped:{
+                                        if (!window.objectSelection.readOnly) {
+                                            if (index===0) window.fitWindow()
+                                            else window.centerOrigin()
+                                        } else if (index===0 && window.objectSelection.lockOwner)
+                                            editor.setLayerFlag(window.objectSelection.lockOwner,"locked",false)
+                                        else { window.inspectorTab="layers"; layersPanel.refresh() }
+                                    } }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1114,6 +1149,7 @@ Window {
             background: Rectangle { color:"transparent" }
             contentItem: StrokeEditor {
                 id: strokeEditor
+                bodyOnly: window.editingEdge ? !!window.partSelection.closedContour : !!window.objectSelection.closedContour
                 config: window.strokeConfig || ({})
                 onCommit: fields => window.editStroke(fields)
                 onAdjustmentStarted: editor.beginPropertyAdjustment()
@@ -1179,6 +1215,9 @@ Window {
         ObjectMenu {
             id: objectMenu
             canBoolean: !!window.objectSelection.canBoolean
+            canAlign: !!window.objectSelection.canAlign
+            canDistribute: !!window.objectSelection.canDistribute
+            useLast: stylePanel.useLast
             part: boardItem.fineTune ? window.partSelection : ({})
             onPreviewBoolean: mode=>boardItem.previewBoolean(mode)
             parent: root
@@ -1193,7 +1232,7 @@ Window {
                 case "resetCenter": window.centerOrigin(); break
                 case "array": arrayDialog.open(); break
                 case "boolean": editor.command({op:"boolean",mode:option}); break
-                case "align": editor.command({op:"align", axis:option}); break
+                case "align": editor.command({op:"align", axis:option,reference:stylePanel.useLast?"last":"selection"}); break
                 case "flip": editor.command({op:"flip",axis:option || "horizontal"}); break
                 case "export":
                     window.openPanel = "export"
@@ -1325,7 +1364,7 @@ Window {
             }
             onObjectRequested: function (action) {
                 if (action === "left" || action === "center")
-                    editor.command({ op: "align", axis: action });
+                    editor.command({ op: "align", axis: action, reference:stylePanel.useLast?"last":"selection" });
                 else if (action === "copy")
                     editor.command({ op:"selection.duplicate" });
                 else if (action === "flip")

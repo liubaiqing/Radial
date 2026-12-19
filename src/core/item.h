@@ -79,6 +79,16 @@ struct Item {
     QString fontKey = QStringLiteral("sans");
     double fontSize = 20;
     bool italic = false;
+    double lineHeight = 1;
+    QString textAlign = "left";
+    double cornerRadius = 0;
+    bool transparentFill = false;
+    bool hasFill() const { return transparentFill || isFilled(); }
+    bool canRound() const {
+        if (kind!=Kind::Rect || !clip.isEmpty() || geometryEdited || !nodeModes.isEmpty()) return false;
+        for (const auto &edge:edges) if (!edge.style.isEmpty()) return false;
+        return true;
+    }
     bool bold = false;
     double objectOpacity = 1;
     double spacing = 0;

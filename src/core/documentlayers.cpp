@@ -104,7 +104,21 @@ void Document::selectLayers(const QStringList &ids)
             break;
         }
     }
+    // Preserve the layer targets for inspection, but never edit a partial selection.
+    for (const auto &item:items) {
+        if (!item.locked && item.group.isEmpty()) continue;
+        bool targeted=requested.contains(item.id), locked=item.locked;
+        for (auto group=m_groups.constFind(item.group);group!=m_groups.cend();group=m_groups.constFind(group->parent)) {
+            targeted |= requested.contains(group.key());
+            locked |= group->locked;
+        }
+        if (targeted && locked) {
+            selectedItems.clear();
+            break;
+        }
+    }
     setSelection(selectedItems);
+    if (!ids.isEmpty() && selection.contains(ids.last())) m_lastSelected=ids.last();
     m_layerSelection=std::move(valid);
 }
 

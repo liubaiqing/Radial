@@ -50,6 +50,7 @@ bool applyStrokeFields(QJsonObject &style,const QVariantMap &fields)
         } else {
             static const QMap<QString,QStringList> choices{
                 {"pattern",{"none","solid","dash","dense","loose","dot","dashdot","dashdotdot","double"}},
+                {"join",{"miter","round","bevel"}},
                 {"cap",{"butt","round","square"}},
                 {"start",{"none","stealth","latex","triangle","triangleOpen","hook","bar","diamond","diamondOpen","square","squareOpen","circle","circleOpen"}}};
             const auto value=it.value().toString();
@@ -493,7 +494,12 @@ QVariantMap Backend::partInfo() const
         edges.append(QVariantMap{{"from",edge.from},{"to",edge.to},{"curved",edge.curved}});
     for (const auto &node : local.nodes) nodes.append(local.localToScene().map(node));
     out["edges"]=edges;out["nodes"]=nodes;
-    out["editablePath"]=local.isLinework() && local.clip.isEmpty() && !local.edges.isEmpty();
+    const bool editable=local.isLinework() && local.clip.isEmpty() && !local.edges.isEmpty()
+        && local.startId.isEmpty() && local.endId.isEmpty();
+    out["editablePath"]=editable;
+    out["closedContour"]=closedContour(local);
+    out["canBreak"]=editable && part.node>=0 && (closedContour(local) ||
+        (local.edges.first().from!=part.node && local.edges.last().to!=part.node));
     if (part.node>=0 && part.node<nodes.size()) {
         const auto point=nodes.at(part.node).toPointF();
         out["x"]=point.x();out["y"]=point.y();
@@ -581,6 +587,7 @@ bool Backend::previewPropertyAdjustment(const QString &target,const QVariantMap 
     bool ok=true;
     if (target=="part") ok=applyPart(fields,false);
     else if (target=="outline") ok=applyObjectStroke(fields,false);
+    else if (fields.contains("frame")) ok=m_project.m_document.applySelectionFrame(fields["frame"].toMap());
     else {
         for (const auto &original:m_adjustmentOriginals) {
             auto request=fields;
@@ -732,6 +739,30 @@ bool Backend::applyPart(const QVariantMap &fields, bool record)
 
 QVariantMap Backend::selectionInfo() const
 {
+    const auto &document=m_project.m_document;
+    if (document.hasLayerTargets()) {
+        const auto rows=document.layerRows();
+        QHash<QString,QString> locks;
+        QSet<QString> scope;
+        QStringList blocked;
+        QString unlockId,unlockName;
+        bool severalLocks=false;
+        for (const auto &row:rows) {
+            if (row.selected || scope.contains(row.parent)) scope.insert(row.id);
+            const auto origin=row.locked ? row.id : locks.value(row.parent);
+            if (!origin.isEmpty()) locks.insert(row.id,origin);
+            if (!scope.contains(row.id) || origin.isEmpty()) continue;
+            if (row.selected || row.locked) blocked.append(row.label);
+            if (!unlockId.isEmpty() && unlockId!=origin) severalLocks=true;
+            unlockId=origin;
+        }
+        if (!blocked.isEmpty()) {
+            for (const auto &row:rows) if (row.id==unlockId) unlockName=row.label;
+            return {{"count",document.selection.size()},{"readOnly",true},
+                    {"lockedNames",blocked},{"lockOwner",severalLocks?QString():unlockId},
+                    {"lockLabel",unlockName}};
+        }
+    }
     for (const Item &item : m_project.m_document.items) {
         if (!item.selected)
             continue;
@@ -743,10 +774,15 @@ QVariantMap Backend::selectionInfo() const
             auto shape=selected;
             const bool closed=shape.kind!=Kind::Text && shape.kind!=Kind::Formula &&
                 shape.kind!=Kind::Symbol && shape.ensureEdges() && closedContour(shape);
-            canFill &= closed || selected.isFilled();
+            if (selectedCount()==1) {
+                info["closedContour"]=closed;
+                if (shape.isLinework() && !shape.edges.isEmpty())
+                    info["pathNodeCount"]=shape.nodes.size();
+            }
+            canFill &= closed || selected.hasFill();
             canBoolean &= closed && selected.group.isEmpty() && selected.clip.isEmpty()
                           && m_project.m_document.isEditable(selected);
-            mixedFill |= selected.fill!=item.fill;
+            mixedFill |= selected.fill!=item.fill || selected.hasFill()!=item.hasFill();
             auto inspect=[&](const QJsonObject &style){
                 const double width=style.value("width").toDouble(selected.width);
                 const auto pattern=style.value("pattern").toString(selected.lineStyle.value("pattern").toString());
@@ -772,6 +808,21 @@ QVariantMap Backend::selectionInfo() const
         info["partialStroke"]=anyStroke && missingStroke;
         info["canFill"]=canFill;
         info["canBoolean"]=canBoolean;
+        if (selectedCount()>1) {
+            const auto &doc=m_project.m_document;
+            const auto frame=doc.selectionGeometry();
+            info["frame"]=QVariantMap{{"x",frame.x()},{"y",frame.y()},{"w",frame.width()},{"h",frame.height()}};
+            info["anchorId"]=doc.alignmentAnchor();
+            if (const auto *anchor=doc.find(doc.alignmentAnchor())) info["anchorLabel"]=anchor->label();
+            bool grouped=false, mixedOpacity=false;
+            for (const auto &other:doc.items) if (other.selected) {
+                grouped |= !other.group.isEmpty();
+                mixedOpacity |= other.objectOpacity!=item.objectOpacity;
+            }
+            info["mixedOpacity"]=mixedOpacity;
+            info["canDistribute"]=!grouped && selectedCount()>=3;
+            info["canAlign"]=!grouped;
+        }
         info["mixedStroke"]=mixedStroke;
         info["mixedFill"]=mixedFill;
         info["rotation"]=item.rotationDegrees();
@@ -797,9 +848,11 @@ QVariantMap Backend::selectionInfo() const
         info[QStringLiteral("size")] = item.kind == Kind::Text || item.kind == Kind::Formula
                                            ? item.fontSize : item.size;
         info[QStringLiteral("strokeName")] = item.stroke.name(QColor::HexArgb);
-        info[QStringLiteral("fillName")] = item.isFilled() ? item.fill.name(QColor::HexArgb)
+        info["canRound"]=item.canRound();
+        info["fillOpacity"]=item.fill.alphaF();
+        info[QStringLiteral("fillName")] = item.hasFill() ? item.fill.name(QColor::HexArgb)
                                                            : QStringLiteral("none");
-        info[QStringLiteral("hasFill")] = item.isFilled();
+        info[QStringLiteral("hasFill")] = item.hasFill();
         info[QStringLiteral("count")] = m_project.m_document.selection.size();
         return info;
     }

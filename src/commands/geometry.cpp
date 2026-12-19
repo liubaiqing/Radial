@@ -110,7 +110,13 @@ QVariantMap Backend::geometryCommand(const QVariantMap &request)
             return finishOk("已按等间距排列");
         }
         if (!QStringList{"top","middle","bottom","right","center","left"}.contains(axis)) return invalid("未知对齐方式");
-        const auto reference = selectedCount() > 1 ? m_project.m_document.selectionBounds() : QRectF{};
+        const auto ref=request.value("reference","selection").toString();
+        if (ref!="last" && ref!="selection") return invalid("未知对齐基准");
+        const auto &doc=m_project.m_document;
+        const auto *anchor=ref=="last" ? doc.find(doc.alignmentAnchor()) : nullptr;
+        if (ref=="last" && (!anchor || selectedCount()<2)) return invalid("请重新选择基准对象");
+        const auto reference = anchor ? anchor->selectionBounds() :
+                               selectedCount()>1 ? doc.selectionBounds() : QRectF{};
         for (Item &item : m_project.m_document.items) {
             if (!item.selected)
                 continue;
