@@ -9,11 +9,20 @@ from live_cli import command, need, PIPE, ROOT
 
 
 def control(name, visible=True):
+    previous = None
     for _ in range(50):
         controls = need("ui", action="inspect")["controls"]
         match = next((item for item in controls if item["name"] == name), None)
-        if bool(match) == visible:
-            return match
+        if not visible and not match:
+            return None
+        # Popup positioning and polish can occur after the first inspect.
+        if visible and match:
+            point = (match["x"], match["y"])
+            if point == previous:
+                return match
+            previous = point
+        else:
+            previous = None
         time.sleep(.04)
     raise AssertionError((name, visible))
 

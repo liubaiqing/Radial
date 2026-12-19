@@ -1,5 +1,6 @@
 #include "rendering/artwork.h"
 #include <QCache>
+#include <QPaintEngine>
 #include "core/document.h"
 
 #include <QJsonDocument>
@@ -11,6 +12,7 @@
 #include "services/formula.h"
 #include <QTransform>
 #include <algorithm>
+#include <cmath>
 #include <optional>
 
 namespace trace {
@@ -127,7 +129,28 @@ QColor strokeColor(const Item &item,const QJsonObject &style)
     return color;
 }
 
-void paintStroke(QPainter *painter,const Item &item,const QPainterPath &path,const QJsonObject &style)
+void paintMarkers(QPainter *painter,const QPainterPath &path,const QJsonObject &style,QColor color,double width)
+{
+    for (bool start : {false,true}) {
+        const auto marker=Item::markerPath(path,start,style);
+        if (marker.isEmpty()) continue;
+        const auto key=style.value(start?"start":"end").toString();
+        if (key.endsWith("Open") || key=="bar" || key=="hook") {
+            painter->setPen(QPen(color,qMax(0.75,width),Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+            painter->drawPath(marker);
+        } else painter->fillPath(marker,color);
+    }
+}
+
+const QMap<QString,QList<qreal>> &dashPresets()
+{
+    static const QMap<QString,QList<qreal>> rhythms{
+        {"dash",{6,4}},{"dense",{3,2}},{"loose",{6,9}},{"dot",{0.15,3}},
+        {"dashdot",{7,3,1,3}},{"dashdotdot",{7,3,1,3,1,3}}};
+    return rhythms;
+}
+
+void paintStroke(QPainter *painter,const Item &item,const QPainterPath &path,const QJsonObject &style,double phase=0)
 {
     const auto color=strokeColor(item,style);
     const double width=style.value("width").toDouble(item.width);
@@ -136,9 +159,7 @@ void paintStroke(QPainter *painter,const Item &item,const QPainterPath &path,con
     QPen pen(color,width,Qt::SolidLine,cap=="round"?Qt::RoundCap:cap=="square"?Qt::SquareCap:Qt::FlatCap);
     const auto join=style.value("join").toString(cap=="round"?"round":"miter");
     pen.setJoinStyle(join=="round"?Qt::RoundJoin:join=="bevel"?Qt::BevelJoin:Qt::MiterJoin);
-    const QMap<QString,QList<qreal>> rhythms{
-        {"dash",{6,4}},{"dense",{3,2}},{"loose",{6,9}},{"dot",{0.15,3}},
-        {"dashdot",{7,3,1,3}},{"dashdotdot",{7,3,1,3,1,3}}};
+    const auto &rhythms=dashPresets();
     if (width>0 && rhythms.contains(pattern)) {
         auto rhythm=rhythms.value(pattern);
         for (auto &v : rhythm) v *= (96./72.)/width;
@@ -149,6 +170,7 @@ void paintStroke(QPainter *painter,const Item &item,const QPainterPath &path,con
         for (auto value : style.value("absoluteDash").toArray()) rhythm.append(value.toDouble()/width);
         if (!rhythm.isEmpty()) pen.setDashPattern(rhythm);
     }
+    if (phase>0 && width>0 && pen.style()==Qt::CustomDashLine) pen.setDashOffset(phase/width);
     const double capExtension=pen.capStyle()==Qt::FlatCap?0:width*(pattern=="double"?1.35:0.5);
     const auto shaft=shortenShaft(path,markerSetback(style,"start",capExtension),markerSetback(style,"end",capExtension));
     painter->setBrush(Qt::NoBrush);
@@ -163,15 +185,7 @@ void paintStroke(QPainter *painter,const Item &item,const QPainterPath &path,con
             painter->setPen(pen); painter->drawPath(shaft);
         }
     }
-    for (bool start : {false,true}) {
-        const auto marker=Item::markerPath(path,start,style);
-        if (marker.isEmpty()) continue;
-        const auto key=style.value(start?"start":"end").toString();
-        if (key.endsWith("Open") || key=="bar" || key=="hook") {
-            painter->setPen(QPen(color,qMax(0.75,width),Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
-            painter->drawPath(marker);
-        } else painter->fillPath(marker,color);
-    }
+    paintMarkers(painter,path,style,color,width);
 }
 
 void paintCutBorders(QPainter *painter,const Item &item,const QTransform &map)
@@ -246,30 +260,48 @@ QPainterPath curveInk(const Strip &s)
     return outline;
 }
 
-QRectF mixedStroke(const Item &item,const QTransform &map,QPainter *painter)
+QJsonObject resolvedStyle(const Item &item,const Edge &edge)
 {
-    if (item.edges.size()<2 || item.kind==Kind::Symbol) return {};
-    const auto &first=item.edges.first();
-    if (std::all_of(item.edges.cbegin(),item.edges.cend(),
-                    [&](const Edge &e){return e.style==first.style;})) return {};
+    auto style=item.lineStyle;
+    for (auto it=edge.style.begin();it!=edge.style.end();++it) style[it.key()]=it.value();
+    return style;
+}
+
+bool marked(const QJsonObject &style,const QString &key)
+{
+    const auto name=style.value(key).toString();
+    return !name.isEmpty() && name!="none";
+}
+
+QRectF mixedStroke(const Item &item,const QTransform &map,QPainter *painter,qsizetype begin,qsizetype end)
+{
+    if (end-begin<2) return {};
+    const auto &first=item.edges.at(begin);
+    const auto initial=resolvedStyle(item,first);
+    if (std::all_of(item.edges.cbegin()+begin+1,item.edges.cbegin()+end,
+                    [&](const Edge &e){return resolvedStyle(item,e)==initial;})) return {};
     QVector<Strip> strips;
-    strips.reserve(item.edges.size());
+    strips.reserve(end-begin);
     int last=first.from;
-    for (const auto &edge:item.edges) {
-        if (last!=edge.from) return {};
+    for (auto i=begin;i<end;++i) {
+        const auto &edge=item.edges.at(i);
         last=edge.to;
-        auto style=item.lineStyle;
-        for (auto it=edge.style.begin();it!=edge.style.end();++it) style[it.key()]=it.value();
+        const auto style=resolvedStyle(item,edge);
         const auto pattern=style.value("pattern").toString();
         if ((!pattern.isEmpty() && pattern!="solid") || style.contains("absoluteDash") ||
             style.value("cap")=="round" || style.value("cap")=="square") return {};
-        for (auto marker:{"start","end"}) {
-            const auto name=style.value(marker).toString();
-            if (!name.isEmpty() && name!="none") return {};
-        }
         const double r=style.value("width").toDouble(item.width)/2;
-        const QPointF p=map.map(item.nodes.at(edge.from)),q=map.map(item.nodes.at(edge.to));
-        const auto curve=edge.curved ? map.map(item.edgePath(edge)) : QPainterPath();
+        auto p=map.map(item.nodes.at(edge.from)),q=map.map(item.nodes.at(edge.to));
+        auto curve=edge.curved ? map.map(item.edgePath(edge)) : QPainterPath();
+        if (marked(style,"start") || marked(style,"end")) {
+            const auto path=map.map(item.edgePath(edge));
+            if (edge.curved && path.elementCount()!=4) return {};
+            const auto shaft=shortenShaft(path,markerSetback(style,"start",0),markerSetback(style,"end",0));
+            if (shaft.isEmpty()) return {};
+            p=shaft.pointAtPercent(0);
+            q=shaft.pointAtPercent(1);
+            if (edge.curved) curve=shaft;
+        }
         const double length=edge.curved ? curve.length() : QLineF(p,q).length();
         const auto ink=strokeColor(item,style);
         if (length<1e-8 || r<=0 || !ink.alpha()) return {};
@@ -289,7 +321,31 @@ QRectF mixedStroke(const Item &item,const QTransform &map,QPainter *painter)
         strips.append(Strip{u,v,p+n,p-n,q+m,q-m,curve,r,length,ink,{}});
         if (strips.size()>1) joinStrips(strips[strips.size()-2],strips.last(),p);
     }
-    if (last==first.from) joinStrips(strips.last(),strips.first(),map.map(item.nodes.at(last)));
+    if (last==first.from && !marked(initial,"start") && !marked(resolvedStyle(item,item.edges.at(end-1)),"end")) joinStrips(strips.last(),strips.first(),map.map(item.nodes.at(last)));
+    // Raster alpha is applied once over a shared boundary. Keep vector
+    // output as separate paths, and never extend a colour plane across a fold.
+    if (painter && strips.size()==2 && painter->paintEngine()->type()==QPaintEngine::Raster &&
+        painter->testRenderHint(QPainter::Antialiasing)) {
+        const auto &a=strips.first(),&b=strips.last();
+        if (a.curve.isEmpty() && b.curve.isEmpty() && !a.bevel && !b.bevel &&
+            a.c==b.a && a.e==b.b && !marked(initial,"start") &&
+            !marked(resolvedStyle(item,item.edges.at(end-1)),"end")) {
+            const auto pivot=(a.c+a.e)/2;
+            QPointF normal(a.e.y()-a.c.y(),a.c.x()-a.e.x());
+            const auto side=[&](QPointF p){return QPointF::dotProduct(p-pivot,normal);};
+            if (side(a.a)>0) normal=-normal;
+            if (side(a.a)<0 && side(a.b)<0 && side(b.c)>0 && side(b.e)>0) {
+                QPainterPath outline;
+                outline.addPolygon(QPolygonF{a.a,a.c,b.c,b.e,a.e,a.b});
+                outline.closeSubpath();
+                QLinearGradient split(pivot-normal,pivot+normal);
+                split.setColorAt(0.499999,a.ink);
+                split.setColorAt(0.500001,b.ink);
+                painter->fillPath(outline,split);
+                return outline.boundingRect();
+            }
+        }
+    }
     QRectF bounds;
     QPainterPath run;
     run.setFillRule(Qt::WindingFill);
@@ -318,14 +374,146 @@ QRectF mixedStroke(const Item &item,const QTransform &map,QPainter *painter)
         if (painter) painter->fillPath(run,s.ink);
         run.clear();
     }
+    if (painter) for (auto index:{begin,end-1}) {
+        const auto &edge=item.edges.at(index);
+        const auto style=resolvedStyle(item,edge);
+        if (marked(style,"start") || marked(style,"end"))
+            paintMarkers(painter,map.map(item.edgePath(edge)),style,strokeColor(item,style),style.value("width").toDouble(item.width));
+    }
     return bounds;
 }
 
+// Use a temporary, disconnected chain of ink spans. Original anchor indices
+// stay intact so two neighbouring half-dashes meet at their shared vertex.
+bool dashSpans(const Item &source,const QTransform &map,Item &ink)
+{
+    ink.kind=source.kind;
+    ink.stroke=source.stroke;
+    ink.width=source.width;
+    ink.nodes=map.map(QPolygonF(source.nodes));
+    for (const auto &edge:source.edges) {
+        auto style=resolvedStyle(source,edge);
+        const auto pattern=style.value("pattern").toString();
+        const auto rhythm=dashPresets().value(pattern);
+        const auto curve=map.map(source.edgePath(edge));
+        const auto length=curve.length();
+        if (curve.elementCount()!=2 && curve.elementCount()!=4) return false;
+        const bool fit=style.value("fitDashCorners").toBool() && !rhythm.isEmpty() &&
+                       !style.contains("absoluteDash") && !marked(style,"start") && !marked(style,"end");
+        auto append=[&](double lo,double hi) {
+            const auto segment=shortenShaft(curve,lo,length-hi);
+            if (segment.isEmpty()) return;
+            auto node=[&](QPointF p) {ink.nodes.append(p);return int(ink.nodes.size()-1);};
+            Edge span;
+            span.from=lo<=0?edge.from:node(segment.pointAtPercent(0));
+            span.to=hi>=length?edge.to:node(segment.pointAtPercent(1));
+            span.style=style;
+            if (segment.elementCount()==4) {
+                span.curved=true;
+                span.form=CurveForm::Cubic;
+                span.c1=segment.elementAt(1);
+                span.c2=segment.elementAt(2);
+            }
+            ink.edges.append(span);
+        };
+        if (!fit) {append(0,length);continue;}
+        style["pattern"]="solid";
+        style.remove("fitDashCorners");
+        double period=0;
+        for (auto v:rhythm) period+=v;
+        const double nominal=period*96/72;
+        // Short edges cannot carry a legible gap and two ends.
+        if (length<nominal*.65) {append(0,length);continue;}
+        const double cycles=qMax(1.,std::round(length/nominal));
+        if (ink.edges.size()+cycles*rhythm.size()/2>16384) return false;
+        const double unit=length/(cycles*period);
+        for (int k=0;k<=int(cycles);++k) {
+            double at=(k*period-rhythm.first()/2)*unit;
+            for (int j=0;j<rhythm.size() && at<length;j+=2) {
+                append(qMax(0.,at),qMin(length,at+rhythm[j]*unit));
+                at+=(rhythm[j]+rhythm[j+1])*unit;
+            }
+        }
+    }
+    // A closed loop starts in the middle of an ink span. Put the seam in
+    // an actual blank so the renderer joins both halves of the first corner.
+    if (ink.edges.size()>1 && ink.edges.last().to==ink.edges.first().from) {
+        auto first=ink.edges.begin();
+        while (first+1!=ink.edges.end() && first->to==(first+1)->from) ++first;
+        std::rotate(ink.edges.begin(),first+1,ink.edges.end());
+    }
+    return true;
+}
+
+// A part boundary or a marker at the shared node ends the contour.
+// An arrow at a free end does not break the joins farther down the path.
+QRectF paintContours(const Item &item,const QTransform &map,QPainter *painter,bool fit=true)
+{
+    QRectF bounds;
+    if (item.edges.isEmpty()) return bounds;
+    if (fit && item.edges.size()>1 && (item.lineStyle.value("fitDashCorners").toBool() ||
+        std::any_of(item.edges.cbegin(),item.edges.cend(),[](const Edge &e){
+            return !e.style.isEmpty() && e.style.value("fitDashCorners").toBool();
+        }))) {
+        Item ink;
+        if (dashSpans(item,map,ink)) return paintContours(ink,{},painter,false);
+    }
+    // Uniform outlines need no per-edge style resolution or join construction.
+    const auto &firstEdge=item.edges.first();
+    if (item.kind!=Kind::Symbol &&
+        std::all_of(item.edges.cbegin()+1,item.edges.cend(),
+                    [&](const Edge &edge){return edge.style==firstEdge.style;})) {
+        if (!painter) return bounds;
+        const auto style=resolvedStyle(item,firstEdge);
+        if (!marked(style,"start") && !marked(style,"end")) {
+            paintStroke(painter,item,map.map(item.localPath()),style);
+            return bounds;
+        }
+    }
+    for (qsizetype begin=0;begin<item.edges.size();) {
+        auto end=begin+1;
+        while (end<item.edges.size()) {
+            const auto &a=item.edges.at(end-1),&b=item.edges.at(end);
+            if (a.to!=b.from || a.to==item.edges.at(begin).from ||
+                a.style.value("part")!=b.style.value("part") ||
+                marked(resolvedStyle(item,a),"end") || marked(resolvedStyle(item,b),"start")) break;
+            ++end;
+        }
+        const auto mixed=mixedStroke(item,map,painter,begin,end);
+        if (!mixed.isEmpty()) bounds=bounds.united(mixed);
+        else if (painter) {
+            double phase=0;
+            QJsonObject previous;
+            for (auto i=begin;i<end;) {
+                const auto &first=item.edges.at(i);
+                const auto style=resolvedStyle(item,first);
+                const bool join=!marked(style,"start") && !marked(style,"end");
+                auto path=item.edgePath(first);
+                ++i;
+                while (join && i<end && resolvedStyle(item,item.edges.at(i))==style) {
+                    path.connectPath(item.edgePath(item.edges.at(i)));
+                    ++i;
+                }
+                if (join && item.edges.at(i-1).to==first.from) path.closeSubpath();
+                if (previous.value("pattern")!=style.value("pattern") ||
+                    previous.value("absoluteDash")!=style.value("absoluteDash")) phase=0;
+                path=map.map(path);
+                paintStroke(painter,item,path,style,phase);
+                if (style.contains("absoluteDash") || style.value("pattern").toString().contains("dash") ||
+                    style.value("pattern")=="dot" || style.value("pattern")=="dense" || style.value("pattern")=="loose")
+                    phase+=path.length();
+                previous=style;
+            }
+        }
+        begin=end;
+    }
+    return bounds;
+}
 }
 
 QRectF ArtworkRenderer::mixedStrokeBounds(const Item &item)
 {
-    return mixedStroke(item,item.localToScene(),nullptr);
+    return paintContours(item,item.localToScene(),nullptr);
 }
 
 void ArtworkRenderer::paintItem(QPainter *painter, const Item &item)
@@ -401,42 +589,14 @@ void ArtworkRenderer::paintItem(QPainter *painter, const Item &item)
                     partFill=QColor(edge.style.value("partFill").toString());
                     fillPath={};previous=-1;
                 }
-                if (previous!=edge.from) fillPath.moveTo(item.nodes.at(edge.from));
                 const auto segment = item.edgePath(edge);
-                if (!segment.isEmpty()) fillPath.connectPath(segment);
+                if (previous!=edge.from) fillPath.addPath(segment);
+                else if (!segment.isEmpty()) fillPath.connectPath(segment);
                 previous=edge.to;
             }
             if (partFill.isValid())painter->fillPath(map.map(fillPath),partFill);
         } else if (item.isFilled()) painter->fillPath(map.map(item.localPath()),item.fill);
-        if (!mixedStroke(item,map,painter).isEmpty()) {
-            paintCutBorders(painter,item,map);
-            painter->restore();
-            return;
-        }
-        // Join consecutive edges only within a single contour and style.
-        // Explicit markers belong to each edge and must keep their endpoints.
-        for (qsizetype i=0;i<item.edges.size();) {
-            const auto &first=item.edges.at(i);
-            auto style=item.lineStyle;
-            for (auto it=first.style.begin();it!=first.style.end();++it) style[it.key()]=it.value();
-            const auto marker=[&](const QString &key) {
-                const auto name=style.value(key).toString();
-                return !name.isEmpty() && name!="none";
-            };
-            const bool join=!marker("start") && !marker("end");
-            auto path=item.edgePath(first);
-            int last=first.to;
-            ++i;
-            while (join && last!=first.from && i<item.edges.size()) {
-                const auto &next=item.edges.at(i);
-                if (next.from!=last || next.style!=first.style) break;
-                path.connectPath(item.edgePath(next));
-                last=next.to;
-                ++i;
-            }
-            if (join && last==first.from) path.closeSubpath();
-            paintStroke(painter,item,map.map(path),style);
-        }
+        paintContours(item,map,painter);
         paintCutBorders(painter,item,map);
         painter->restore();
         return;

@@ -55,6 +55,10 @@ bool applyStrokeFields(QJsonObject &style,const QVariantMap &fields)
                 {"start",{"none","stealth","latex","triangle","triangleOpen","hook","bar","diamond","diamondOpen","square","squareOpen","circle","circleOpen"}}};
             const auto value=it.value().toString();
             if (!choices.value(key=="end"?"start":key).contains(value)) return false;
+            // Only an explicit preset choice opts into fitted corners. Loading
+            // old lines or changing unrelated fields never changes dash spacing.
+            if (key=="pattern")
+                style["fitDashCorners"]=value!="solid" && value!="none" && value!="double";
             style[key]=value;
         }
     }

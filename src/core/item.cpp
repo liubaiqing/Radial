@@ -401,9 +401,12 @@ QPainterPath Item::localPath() const
         int previous = -1;
         int first = -1;
         for (const auto &e : edges) {
-            if (previous != e.from) { path.moveTo(nodes.at(e.from)); first=e.from; }
             const auto segment = edgePath(e);
-            if (!segment.isEmpty()) path.connectPath(segment);
+            if (previous != e.from) {
+                // connectPath replaces a lone moveTo and would bridge a real gap.
+                path.addPath(segment);
+                first=e.from;
+            } else if (!segment.isEmpty()) path.connectPath(segment);
             if (e.to == first) { path.closeSubpath();previous=-1; }
             else previous=e.to;
         }

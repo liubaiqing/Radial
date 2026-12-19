@@ -2,7 +2,7 @@
 #include "core/document.h"
 #include <cmath>
 #include <algorithm>
-#include <QPainterPathStroker>
+
 
 namespace trace {
 QString arrayTransforms(const Document &doc,const QVariantMap &request,QVector<QTransform> &transforms)
@@ -40,66 +40,7 @@ QString arrayTransforms(const Document &doc,const QVariantMap &request,QVector<Q
     return {};
 }
 
-// Every step is rigid. For copies i and j we only need to test the
-// original against step j-i. Ignore overlap internal to one selection.
-bool arrayOverlaps(const Document &doc,const QVector<QTransform> &steps)
-{
-    struct Footprint { QPainterPath area; QRectF bounds; };
-    QVector<Footprint> originals;
-    QRectF extent;
-    for (const auto &item:doc.items) {
-        if (!item.selected || item.objectOpacity<=0) continue;
-        auto path=item.scenePath();
-        QPainterPath area;
-        if (item.kind==Kind::Text || item.kind==Kind::Formula || item.kind==Kind::Symbol) {
-            area.addRect(item.localBounds());
-            area=item.localToScene().map(area);
-        } else {
-            if (item.isFilled()) area=path;
-            if (item.width>0 && item.lineStyle.value("pattern").toString()!="none") {
-                QPainterPathStroker pen;
-                pen.setWidth(item.width);
-                pen.setCapStyle(Qt::FlatCap);
-                auto outline=pen.createStroke(path);
-                area=area.isEmpty()?outline:area.united(outline);
-            }
-        }
-        if (!item.clip.isEmpty()) {
-            QPainterPath clip;
-            clip.addPolygon(item.localToScene().map(QPolygonF(item.clip)));
-            area=area.intersected(clip);
-        }
-        if (area.isEmpty()) continue;
-        const auto box=area.boundingRect();
-        extent=extent.united(box);
-        originals.append(Footprint{area,box});
-    }
-    std::sort(originals.begin(),originals.end(),[](const auto &a,const auto &b){
-        return a.bounds.left()<b.bounds.left();
-    });
-    QVector<double> right;
-    for (const auto &a:originals)
-        right.append(right.isEmpty()?a.bounds.right():qMax(right.last(),a.bounds.right()));
-    for (const auto &step:steps) {
-        if (!extent.intersects(step.mapRect(extent))) continue;
-        for (const auto &source:originals) {
-            const auto box=step.mapRect(source.bounds);
-            auto i=std::upper_bound(right.cbegin(),right.cend(),box.left())-right.cbegin();
-            QPainterPath moved;
-            for (;i<originals.size() && originals[i].bounds.left()<box.right();++i) {
-                const auto &candidate=originals[i];
-                if (!candidate.bounds.intersects(box)) continue;
-                if (moved.isEmpty()) moved=step.map(source.area);
-                if (!moved.intersects(candidate.area)) continue;
-                const auto common=moved.intersected(candidate.area).boundingRect();
-                if (common.width()>1e-7 && common.height()>1e-7) return true;
-            }
-        }
-    }
-    return false;
-}
-
-QString arraySelection(Document &doc,const QVariantMap &request,bool *overlap)
+QString arraySelection(Document &doc,const QVariantMap &request,bool *overlap,OverlapCheck check)
 {
     QVector<QTransform> transforms;
     const auto error=arrayTransforms(doc,request,transforms);
@@ -109,7 +50,7 @@ QString arraySelection(Document &doc,const QVariantMap &request,bool *overlap)
         for(auto *item:doc.selectedItems()) item->transformInScene(transforms.first());
         return {};
     }
-    if (overlap) *overlap=arrayOverlaps(doc,transforms);
+    if (overlap && check) *overlap=check(doc,transforms);
     // Always copy the initial selection, avoiding chained transforms and nested copies.
     const Document source=doc;
     QStringList created;

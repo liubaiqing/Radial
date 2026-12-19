@@ -16,9 +16,57 @@
     const auto mixed=drawJoin(corner);
     check("异宽转角沿轮廓交点分色",mixed.pixelColor(31,38)==Qt::blue &&
           mixed.pixelColor(37,36)==Qt::red && mixed.pixelColor(29,38).alpha()==0);
+    {
+        auto arrow=corner;
+        arrow.edges.last().style["end"]="triangle";
+        const auto result=drawJoin(arrow);
+        check("外端箭头保留内侧异宽分界",result.pixelColor(31,38)==Qt::blue &&
+              result.pixelColor(37,36)==Qt::red && !result.pixelColor(113,40).alpha());
+        auto part=corner;
+        part.kind=trace::Kind::Symbol;
+        for (auto &edge:part.edges) edge.style["part"]=0;
+        check("元件内部连续轮廓接缝",drawJoin(part).pixelColor(31,38)==Qt::blue);
+        part.edges.last().style["part"]=1;
+        check("不同元件部件不桥接",!drawJoin(part).pixelColor(31,38).alpha());
+        auto dash=corner;
+        dash.nodes={{10,50},{20,50},{90,50}};
+        dash.width=2;
+        dash.lineStyle["pattern"]="dash";
+        dash.edges.last().style.remove("width");
+        const auto split=drawJoin(dash);
+        dash.edges.last().style={};
+        const auto whole=drawJoin(dash);
+        bool same=true;
+        for (int x=11;x<89;++x)
+            same &= split.pixelColor(x,50).alpha()==whole.pixelColor(x,50).alpha();
+        check("虚线仅改色不重启节距",same && !split.pixelColor(21,50).alpha());
+        dash.nodes={{10,50},{20,50},{20,90}};
+        const auto oldCorner=drawJoin(dash);
+        dash.lineStyle["fitDashCorners"]=true;
+        const auto fitted=drawJoin(dash);
+        check("新虚线转角保留着墨，旧线保持节距",!oldCorner.pixelColor(19,50).alpha() &&
+              fitted.pixelColor(19,50).alpha() && fitted.pixelColor(20,49).alpha() &&
+              !fitted.pixelColor(15,50).alpha());
+        dash.lineStyle["absoluteDash"]=QJsonArray{8,5};
+        check("指定节距不参与转角调整",!drawJoin(dash).pixelColor(19,50).alpha());
+    }
     corner.lineStyle["opacity"]=0.5;
     const auto translucent=drawJoin(corner);
     check("异色转角内侧不重复叠色",qAbs(translucent.pixelColor(44,43).alpha()-128)<=1);
+    for (auto bg:{QColor(Qt::transparent),QColor(Qt::white),QColor("#101020")}) {
+        QImage tile(150,150,QImage::Format_ARGB32_Premultiplied);
+        tile.fill(bg);
+        QPainter brush(&tile);
+        brush.setRenderHint(QPainter::Antialiasing);
+        trace::ArtworkRenderer::paintItem(&brush,corner);
+        brush.end();
+        bool even=true;
+        for(int x=33;x<48;++x) {
+            const auto px=tile.pixelColor(x,40+(x-40)/2);
+            even &= bg.alpha() ? qAbs(px.green()-bg.green()/2)<=2 : qAbs(px.alpha()-128)<=1;
+        }
+        check("半透明分界单次覆盖 "+bg.name(QColor::HexArgb),even);
+    }
     corner.pos={10,13};
     check("异宽墨迹边界跟随图层平移",
           trace::ArtworkRenderer::mixedStrokeBounds(corner)==QRectF(40,48,82,70));

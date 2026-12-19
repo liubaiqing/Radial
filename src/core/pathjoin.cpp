@@ -25,6 +25,14 @@ bool chain(const Document &doc,const Item &item,Item &a)
     }
     return next>=0 && next<a.nodes.size() && (closed(a) || !seen.contains(next));
 }
+bool markedEndpoint(const Item &item,int node)
+{
+    const bool start=item.edges.first().from==node;
+    const auto &edge=start?item.edges.first():item.edges.last();
+    const QString key=start?"start":"end";
+    const auto value=edge.style.value(key).toString(item.lineStyle.value(key).toString());
+    return !value.isEmpty() && value!="none";
+}
 bool compatible(const Item &a,const Item &b)
 {
     if(a.group!=b.group || a.fill!=b.fill || !a.localToScene().isInvertible()) return false;
@@ -103,18 +111,21 @@ QVariantMap pathAction(const Document &doc,QString id,int node)
     const auto *src=doc.find(id);
     if(!src || node<0 || !chain(doc,*src,a) || node>=a.nodes.size()) return {};
     if(closed(a)) return {{"op","path.open"},{"id",id},{"node",node}};
-    if(!endpoint(a,node)) return {};
+    if(!endpoint(a,node) || markedEndpoint(a,node)) return {};
+    QVariantMap candidate;
     const auto here=scene(a,node);
     for(auto it=doc.items.crbegin();it!=doc.items.crend();++it) {
         Item b;
         if(!chain(doc,*it,b) || closed(b) || !compatible(a,b)) continue;
         for(int n:{b.edges.first().from,b.edges.last().to}) {
             if(it->id==id && n==node) continue;
-            if(QLineF(here,scene(b,n)).length()<=epsilon)
-                return {{"op","path.join"},{"id",id},{"node",node},{"otherId",b.id},{"otherNode",n}};
+            if(QLineF(here,scene(b,n)).length()>epsilon || markedEndpoint(b,n)) continue;
+            // Three-way junctions are alignment only. Never pick by layer order.
+            if(!candidate.isEmpty()) return {};
+            candidate={{"op","path.join"},{"id",id},{"node",node},{"otherId",b.id},{"otherNode",n}};
         }
     }
-    return {};
+    return candidate;
 }
 QString joinPaths(Document &doc,QString id,int node,QString otherId,int otherNode)
 {
@@ -122,6 +133,8 @@ QString joinPaths(Document &doc,QString id,int node,QString otherId,int otherNod
     const auto *first=doc.find(id),*second=doc.find(otherId);
     if(!first || !second || !chain(doc,*first,a) || !chain(doc,*second,b)
         || !endpoint(a,node) || !endpoint(b,otherNode)) return QStringLiteral("请选择可编辑的开放路径端点");
+    if(id!=otherId && (markedEndpoint(a,node) || markedEndpoint(b,otherNode)))
+        return QStringLiteral("请先移除连接处的箭头");
     const bool touching=QLineF(scene(a,node),scene(b,otherNode)).length()<=epsilon;
     freezeSplines(a);
     auto out=a;

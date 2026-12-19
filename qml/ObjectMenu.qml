@@ -98,6 +98,15 @@ TraceMenu {
         onTriggered: menu.requested("inspect","")
     }
     Entry {
+        objectName: "contextJoinNode"
+        shown: menu.nodeTarget && menu.backend.selectedPathAction().op==="path.join"
+        text: "连接重合端点"
+        onTriggered: {
+            const request=menu.backend.selectedPathAction()
+            if (request.op==="path.join") menu.backend.command(request)
+        }
+    }
+    Entry {
         shown: menu.nodeTarget && !!menu.part.canBreak
         objectName: "contextBreakNode"
         text: "在此断开"

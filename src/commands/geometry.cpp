@@ -2,6 +2,7 @@
 #include "core/pathjoin.h"
 #include "core/pathedit.h"
 #include "geometry/array.h"
+#include "rendering/artwork.h"
 #include "services/library.h"
 #include "geometry/boolean.h"
 #include <QJsonArray>
@@ -33,7 +34,7 @@ QVariantMap Backend::geometryCommand(const QVariantMap &request)
         auto &doc=m_project.m_document;
         QString error;
         bool overlap=false;
-        if (op=="array") error=arraySelection(doc,request,&overlap);
+        if (op=="array") error=arraySelection(doc,request,&overlap,arrayOverlaps);
         else if (op=="path.edit") error=editPath(doc,request);
         else if (op=="boolean") error=booleanSelection(doc,request.value("mode").toString());
         else {

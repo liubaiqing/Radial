@@ -19,6 +19,7 @@ qt_add_executable(trace WIN32
     src/services/library.cpp
     src/core/document.cpp
     src/rendering/artwork.cpp
+    src/rendering/ink.cpp
     src/rendering/toolcursor.cpp
     src/tools/drawing.cpp
     src/tools/selectiondrag.cpp

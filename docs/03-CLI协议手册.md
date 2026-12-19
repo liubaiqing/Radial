@@ -216,3 +216,7 @@ Invoke-TraceRequest @{ op="export"; scope="selection"; transparent=$true; path=$
 ## 属性与菜单专项补充 · 2026-12-19
 
 selection 返回的 selection 对象含 mixedFields、mixedFillOpacity、canGroup、canUngroup、canBoolean、canDivide、canAlign、canDistribute 和 alignmentReference。selection.update 的 fields.fillColor 只替换填充颜色，保留各自透明度。array 成功返回 overlap 布尔提示。普通 align 保留空选区空操作和单选相对原点的旧行为。自动化脚本可显式传 reference 为 selection 或 last。
+
+## 图形系统更新 · 2026-12-19
+
+stroke 的 fields.pattern 选择普通虚线时写入 fitDashCorners 样式标记。读取旧工程不补写该标记。path.join 合并两条独立路径时，接点存在箭头将返回失败，保留原路径。array 的 overlap 使用作品轮廓，不含辅助标记。

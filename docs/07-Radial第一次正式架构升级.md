@@ -10,7 +10,7 @@ ARCH-1.0 · Draft 2 · Trace 0.3.0 基线 fd0f9d8。本文定义目标与验收�
 
 ## 当前程序架构图
 
-2026-12-19 · 核对基准 e1a46a5 加属性与菜单专项完善。形状运算预览和正式提交共用几何算法。旧工程按已保存位置恢复，覆盖来源文件前检查迁移确认。
+2026-12-19 · 核对基准 af06331 加图形接缝与排列轮廓更新。形状运算预览和正式提交共用几何算法。旧工程按已保存位置恢复，覆盖来源文件前检查迁移确认。
 
 2026-12-17 · PTR-03（基于 95554c3）。src/tools/precision.h 负责读数、锁定字段和几何换算。BoardItem 持有临时输入，向 Main.qml 提供 measurements，鼠标释放与键盘确认共用 finishGesture。等待确认仍占用画布，预览不单独写入工程或历史。
 
@@ -80,7 +80,10 @@ flowchart TB
         areas -->|正式命令| doc
         cmd --> array["arraySelection · 复制与变换"]
         array --> doc
-        array --> overlap["arrayOverlaps · 重复排列重叠提示"]
+        cmd -->|注入轮廓检测| overlap["arrayOverlaps · 重复排列重叠提示"]
+        array -->|调用检测回调| overlap
+        overlap --> recorder["InkDevice / InkEngine · 记录可见轮廓"]
+        recorder -->|复用作品路径| renderer
         board --> overlap
         array --> transforms["arrayTransforms · 生成变换矩阵"]
         board -->|重复排列预览| transforms
@@ -129,6 +132,9 @@ flowchart TB
     backend --> files["工程文件与自动草稿"]
     backend --> exportSvc["writeArtwork · 只读导出服务"]
     board -->|屏幕作品| renderer["ArtworkRenderer · 作品绘制"]
+    renderer -->|按需调整普通虚线| spans["dashSpans · 临时着墨片段"]
+    spans --> contours["paintContours · 分部件与接缝"]
+    renderer -->|原生节距与实线| contours
     exportSvc -->|导出作品| renderer
     classDef core fill:#EEE9FF,stroke:#7656C9,color:#292043
     classDef boundary fill:#FFF3DB,stroke:#AD7019,color:#533400

@@ -19,6 +19,18 @@
           !trace::joinPaths(paths,left,1,right,1).isEmpty() && paths.items.size()==2);
     paths.find(right)->locked=false;
     check("端点对齐只提示连接",trace::pathAction(paths,left,1).value("otherId")==right && paths.items.size()==2);
+    {
+        auto ambiguous=paths;
+        auto third=a;
+        third.pos={50,0};
+        ambiguous.add(third);
+        check("三端汇聚不按层序猜测目标",trace::pathAction(ambiguous,left,1).isEmpty());
+        auto marked=paths;
+        marked.find(left)->lineStyle["end"]="triangle";
+        const auto saved=marked.state();
+        check("连接处箭头受保护",trace::pathAction(marked,left,1).isEmpty() &&
+              !trace::joinPaths(marked,left,1,right,1).isEmpty() && marked.state()==saved);
+    }
     const bool joined=trace::joinPaths(paths,left,1,right,1).isEmpty();
     const auto combined=paths.items.first();
     check("反向连接共用节点并保留颜色线宽、控制柄和箭头",joined && paths.items.size()==1 &&
