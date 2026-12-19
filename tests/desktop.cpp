@@ -279,14 +279,7 @@ int runDesktopTests(QGuiApplication &app,QObject *root,trace::Backend &backend,c
         if (start!=end) mouse(QEvent::MouseMove,end,button);
         mouse(QEvent::MouseButtonRelease,end,button);
     };
-    const auto beforePan=testWindow->cursor().pixmap().cacheKey();
-    mouse(QEvent::MouseButtonPress,{600,450},Qt::MiddleButton);
-    const auto hand=testWindow->cursor().pixmap().cacheKey();
-    mouse(QEvent::MouseMove,{700,520},Qt::MiddleButton);
-    check("中键按下立即显示自绘抓手，移动时保持",hand && hand!=beforePan &&
-          testWindow->cursor().pixmap().cacheKey()==hand);
-    mouse(QEvent::MouseButtonRelease,{700,520},Qt::MiddleButton);
-    check("松开中键退出抓手",testWindow->cursor().pixmap().cacheKey()!=hand);
+    drag(Qt::MiddleButton);
     check("Middle pan", root->property("panX").toDouble()==100);
     key(Qt::Key_0,Qt::ControlModifier);
     check("Fit recenters", root->property("panX").toDouble()==0);

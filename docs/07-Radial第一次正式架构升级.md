@@ -10,7 +10,7 @@ ARCH-1.0 · Draft 2 · Trace 0.3.0 基线 fd0f9d8。本文定义目标与验收�
 
 ## 当前程序架构图
 
-2026-12-19 · 核对基准 9d32a2a 加画布抓手指针。形状运算预览和正式提交共用几何算法。旧工程按已保存位置恢复，覆盖来源文件前检查迁移确认。
+2026-12-19 · 核对基准 d8ab9ab 加属性与菜单第二轮实现。形状运算预览和正式提交共用几何算法。旧工程按已保存位置恢复，覆盖来源文件前检查迁移确认。
 
 2026-12-17 · PTR-03（基于 95554c3）。src/tools/precision.h 负责读数、锁定字段和几何换算。BoardItem 持有临时输入，向 Main.qml 提供 measurements，鼠标释放与键盘确认共用 finishGesture。等待确认仍占用画布，预览不单独写入工程或历史。
 
@@ -49,7 +49,7 @@ flowchart TB
         board --> cursor["boardcursor · 命中、操作状态与方向"]
         cursor --> native["ToolCursor · 逻辑落点与高 DPI 栅格化"]
         palette -.->|指针强调色| ui
-        ui -.->|平移按压、大小、对比度与强调色| fallback["WindowPointer · 编辑器箭头与平移抓手"]
+        ui -.->|大小、对比度与强调色| fallback["WindowPointer · 编辑器普通箭头"]
         fallback --> native
         board --> snapping["snapping · 目标识别与辅助标记"]
         wc --> board

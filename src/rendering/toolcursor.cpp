@@ -6,10 +6,9 @@
 namespace trace {
 QCursor ToolCursor::render() const
 {
-    const bool hand=shape==Grab || shape==Grabbing;
     const bool cut=shape==Scissors;
     const QPointF tip=cut ? QPointF(3,3) : shape==Text ? QPointF(12,14)
-        : (shape==Stretch || shape==Move || shape==Rod || hand) ? QPointF(14,14) : QPointF(3,2);
+        : (shape==Stretch || shape==Move || shape==Rod) ? QPointF(14,14) : QPointF(3,2);
     // Keep the pivot on an integer logical pixel even at fractional device scales.
     const double scale=size/28.;
     const int pad=cut ? qCeil(size*1.18) : 0;
@@ -43,24 +42,6 @@ QCursor ToolCursor::render() const
         line(25,14,20,9);line(25,14,20,19);
     };
     switch(shape) {
-    case Grab:
-    case Grabbing: {
-        const bool closed=shape==Grabbing;
-        path.moveTo(10,25);
-        path.cubicTo(10,22,4,19,3,14);
-        path.quadTo(3,11,6,13);
-        path.lineTo(9,16);
-        const double tops[]={closed?8.:5.,closed?7.:3.,closed?8.:5.,closed?10.:8.};
-        for (int i=0;i<4;++i) {
-            const double x=9+4*i,y=tops[i];
-            path.lineTo(x,y+2);
-            path.cubicTo(x,y-.7,x+4,y-.7,x+4,y+2);
-            path.lineTo(x+4,closed?14:13);
-        }
-        path.cubicTo(25,20,21,21,21,25);
-        path.closeSubpath();
-        break;
-    }
     case Text:
         path.moveTo(7,3);path.quadTo(12,3,12,6);path.quadTo(12,3,17,3);
         line(12,6,12,22);path.moveTo(7,25);path.quadTo(12,25,12,22);path.quadTo(12,22,17,25);
@@ -84,15 +65,9 @@ QCursor ToolCursor::render() const
     }
     stroke(Qt::white,contrast?6:4.7);p.drawPath(path);
     stroke(ink,contrast?2.7:2.1);
-    if(hand) p.setBrush(shape==Grabbing ? highlight : QColor(Qt::white));
     if(shape==Pointer || shape==Node || shape==Edge || shape==Tangent)
         p.setBrush(fine ? QColor(Qt::white) : ink);
     p.drawPath(path);
-    if(shape==Grabbing){
-        stroke(ink,1.65);
-        p.drawLine(QPointF(9,16),QPointF(16,16));
-        p.drawArc(QRectF(12,16,6,6),0,90*16);
-    }
     if(shape==Pointer && !fine){stroke(highlight,1.5);p.drawLine(QPointF(7,6),QPointF(16,10));}
     if(cut){stroke(Qt::white,1);p.setBrush(accent);p.drawEllipse(QPointF(12,14),2.2,2.2);}
     p.restore();
