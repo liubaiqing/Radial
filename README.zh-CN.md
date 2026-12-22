@@ -1,12 +1,29 @@
-# Radial
+<p align="center">
+  <img src="assets/branding/radial.svg" width="104" height="104" alt="Radial">
+</p>
+<h1 align="center">Radial</h1>
 
 [English](README.md) · [设计资料](docs/design/README.md) · [许可证](LICENSE)
 
 Radial 是一款面向 Windows 的科研矢量绘图软件。你可以直接组合物理、数学和化学元件，用曲线、箭头和 LaTeX 公式补充细节。一个工程可以管理多个无限画板，方便把同一课题的不同示意图放在一起。
 
-![三棱镜色散示意图与元件环的早期设计](docs/design/随手环-新版工作区.png)
+![鸢尾主题下的棱镜色散示意图与路径属性栏](docs/screenshots/optics.png)
 
-*上图为早期交互设计稿，当前版本的轮盘按需展开。*
+**光学插图 · 鸢尾主题**　选中棱镜轮廓后，可在右侧调整位置、尺寸、描边和填充。光路和文字也可以单独编辑。
+
+## 工作区实景
+
+### 在画布上调用科研元件
+
+![暮紫主题下的化学元件环、芳环示意图和图层列表](docs/screenshots/chemistry.png)
+
+轻点一次 R，再按住 R，切换到「化学」即可浏览元件。右侧图层列表用于调整叠放顺序、锁定或隐藏对象。暮紫主题下，画布依然保持白色。
+
+### 细调曲线
+
+![松石主题下的三次贝塞尔曲线与节点编辑](docs/screenshots/bezier.png)
+
+按 Tab 进入分段微调，选择锚点后可在右侧输入坐标，或切换尖角、平滑和对称节点。图中的网格是绘图辅助，不会出现在导出文件中。
 
 ## 画第一张图
 

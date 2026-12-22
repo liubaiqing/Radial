@@ -1,12 +1,29 @@
-# Radial
+<p align="center">
+  <img src="assets/branding/radial.svg" width="104" height="104" alt="Radial">
+</p>
+<h1 align="center">Radial</h1>
 
 [简体中文](README.zh-CN.md) · [Design archive](docs/design/README.md) · [License](LICENSE)
 
 Radial is a Windows vector editor for scientific figures. Combine reusable physics, mathematics and chemistry components with editable paths and LaTeX labels. Keep related diagrams on separate infinite boards in one project.
 
-![Early Radial design showing a prism and the component ring](docs/design/随手环-新版工作区.png)
+![Prism dispersion diagram with the selected path and its properties in the Iris theme](docs/screenshots/optics.png)
 
-*Early interaction concept. In the current editor the rings open on demand.*
+**Optics · Iris theme** — Select the prism outline to adjust its position, dimensions, stroke and fill. The rays and labels are separate editable objects.
+
+## Inside the editor
+
+### Place scientific components
+
+![Aromatic ring, chemistry component menu and layer list in the Dusk theme](docs/screenshots/chemistry.png)
+
+Tap R once, then hold R and choose Chemistry to browse components on the canvas. Use the Layers tab to reorder, lock or hide objects. The canvas stays white even in the Dusk theme.
+
+### Refine a curve
+
+![Cubic Bézier curve and node controls in the Lagoon theme](docs/screenshots/bezier.png)
+
+Press Tab to edit individual segments. Select an anchor to set its coordinates or switch between corner, smooth and symmetric nodes. The grid is a drawing aid and stays out of the exported figure.
 
 ## Draw a figure
 
