@@ -1,0 +1,43 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radial · 图形系统评审</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f2fa;color:#282142;font:15px "Microsoft YaHei",sans-serif}main{max-width:1280px;margin:auto;padding:32px 44px}header,nav,.row,.line{display:flex;align-items:center;justify-content:space-between;gap:14px}header{margin-bottom:24px}h1{font-size:28px;margin:7px 0 0}small{font:bold 13px Consolas;letter-spacing:2px;color:#6544cc}nav{border-radius:30px;padding:5px;background:white;gap:4px}button{cursor:pointer;border:none;border-radius:26px;color:#574a78;background:transparent;font:inherit;padding:11px 21px}button[aria-pressed=true]{color:white;background:#302544}button:hover{box-shadow:inset 0 0 0 2px #ac94ff}
+section{background:white;border-radius:26px;padding:24px 32px;box-shadow:0 4px 20px #38305509}.row{align-items:stretch;position:relative}.row>div{flex:1;border-radius:14px;background:#f4f2fc;padding:15px 18px}.row>div b{font-size:17px;display:block;margin-bottom:6px}.row>div span,.line{color:#665d80;line-height:1.6}.row .new{background:#ebe5ff;color:#4f2db2;border:1px solid #d6c9ff}.row .dark{color:white;background:#302544}.row .dark span{color:#e2dbff}.line{font-size:14px;justify-content:center;padding:8px;gap:10px}.line:before{content:"↓";font:20px Arial;color:#6944cf}.row i{font-style:normal;align-self:center;font-size:20px;color:#8668dd}.note{border-top:1px solid #e4def3;padding-top:15px;margin:20px 0 0;color:#615579;line-height:1.7}b em{font:13px Consolas;float:right;color:#a297be}footer{margin:15px 4px;color:#70658b;font-size:13px}
+.demo{display:grid;grid-template-columns:1fr 1fr 310px;gap:20px}.demo article{background:#f6f5fc;border-radius:17px;padding:20px}svg{width:100%;background:#fff;border-radius:14px}.demo label{display:block;padding-top:23px}.demo input{width:100%;accent-color:#6944cf;margin:16px 0}.demo output{float:right;font-family:Consolas}p{line-height:1.8}h2{margin:0 0 20px;font-size:20px}
+@media(max-width:900px){main{padding:15px}header,.row{flex-direction:column;align-items:stretch}.row i{transform:rotate(90deg)}section{padding:16px}button{padding:10px}.demo{grid-template-columns:1fr}b em{display:none}}
+</style>
+<main><header><div><small>RADIAL　 /　 GRAPHICS　 01</small><h1 id="title"></h1></div>
+<nav><button>现有架构</button><button>建议架构</button><button>试调转角</button></nav></header>
+<section id="graph"></section><footer>设计评审稿　·　代码基线 80f51b7　·　仅展示图形编辑主流程，原生文字、公式和独立资源保留专用绘制路径。</footer></main>
+<script>
+const view=document.querySelector('section'), buttons=[...document.querySelectorAll('nav button')];
+const row=(...cards)=>'<div class="row">'+cards.map(d=>d==='→'?'<i>→</i>':'<div class="'+(d[2]||'')+'"><b>'+(d[3]?'<em>'+d[3]+'</em>':'')+d[0]+'</b><span>'+d[1]+'</span></div>').join('')+'</div>';
+const line=t=>'<div class="line">'+t+'</div>',note=t=>'<p class="note">'+t+'</p>';
+function show(n){
+buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===n));document.querySelector('#title').textContent=['当前实现 · 图形数据如何进入画布','建议架构 · 一份几何，多个用途','两条边的粗细不同，转角怎样分色？'][n];
+const top=row(['桌面交互','三环、画布与属性栏　·　粗调 / 微调'],['AI 与命令行','CLI 请求　·　占用与版本检查'])+line('同一工程实例　·　用户接管优先');
+if(n===1)view.innerHTML=top+row(['编辑与事务','操作校验、隔离预览、撤销与提交。连接两条线只提交一次。','dark','Backend / Document'])+
+line('正式快照供保存、导出和查询　·　画布可叠加本次预览')+
+row(['原始图形','点、边、部件、样式与变换','', 'Item'],'→',['路径关系','子路径顺序、方向、闭合与共享点','new'],'→',['有效样式','逐项继承，独立计算端点与转角','new'])+
+line('只读计算　·　原图保留可编辑的点与线')+
+row(['描边与填充几何','普通路径保留矢量描边　·　复杂接缝计算分色轮廓　·　保留箭头、虚线与裁切语义','new','Geometry'])+
+line('同一套形状与边界规则　·　按用途选择快照')+
+row(['画布与预览','拖动时只更新受影响的图形'],['点击与吸附','可见轮廓 + 操作余量，吸附到真实节点'],['导出与范围','自动范围包含尖角，手动裁切保持原框'])+
+note('深紫为共享编辑入口，浅紫描边标出拟改造部分。工程文件只保存原始数据和已确认的编辑，不保存派生轮廓。');
+if(n===0)view.innerHTML=top+row(['共享工程','Backend 管理编辑和预览，ProjectState 持有各画板的 Document。','dark','80f51b7'])+
+line('读取图形数据')+row(['图形定义','形状参数、局部坐标、变换、描边','', 'Item'],['可编辑图形的边与节点','端点索引、控制柄、局部样式','', 'Edge / nodes'])+
+line('当前由不同使用方计算所需几何')+
+row(['作品绘制','连续同样式边拼接绘制；端点设置同时决定转角。','', 'ArtworkRenderer'],['点击判定','根据路径和线宽扩展点击区，线类两侧各加 15 屏幕像素。'],['自动导出范围','在原有边界上额外估算描边尖角，手动裁切走指定范围。'])+
+line('画布和导出共用作品绘制，命中与范围各有计算')+
+row(['现有局限','单独改一边颜色可能改变拼接结果；部分路径依据坐标推断闭合。特殊接缝的可见区域、点击区和导出边界可能出现差异。'])+
+note('图中为现有实现的职责摘要。切换到「建议架构」查看拟改造范围。');
+if(n===2){view.innerHTML='<div class="demo"><article><h2>独立平头</h2><svg viewBox="0 0 300 300"></svg><p>两端坐标相同，外角留白，内侧重叠。</p></article><article><h2>共享节点</h2><svg viewBox="0 0 300 300"></svg><p>沿内外轮廓交点分界。两条边各自保留颜色和宽度。</p></article><div><h2>分段微调</h2>'+['横边宽度','竖边宽度','不透明度'].map((t,i)=>'<label>'+t+'<output></output><input type="range" min="4" max="'+(i===2?100:72)+'" value="'+[30,60,80][i]+'"></label>').join('')+'<button aria-pressed="true" id="reset">恢复示例</button></div></div>'+note('直角实线几何示意　·　虚线为中心路径，小圆点为端点位置。此示例不模拟生产渲染的抗锯齿、锐角和曲线。');document.querySelectorAll('input').forEach(el=>el.oninput=draw);document.querySelector('#reset').onclick=()=>show(2);draw()}
+}
+function draw(){
+const [h,w,o]=[...document.querySelectorAll('input')].map((el,i)=>{el.previousElementSibling.textContent=el.value+(i===2?' %':' px');return +el.value});
+const a=204-w/2,b=204+w/2,c=96-h/2,d=96+h/2;
+document.querySelectorAll('svg').forEach((svg,i)=>{
+const paths=i?['M32 '+c+'H'+b+'L'+a+' '+d+'H32Z','M'+b+' '+c+'V268H'+a+'V'+d+'Z']:['M32 '+c+'H204V'+d+'H32Z','M'+a+' 96H'+b+'V268H'+a+'Z'];
+svg.innerHTML=paths.map((p,k)=>'<path d="'+p+'" fill="'+['#eb4965','#5343d2'][k]+'" opacity="'+o/100+'"/>').join('')+'<path d="M32 96H204V268" fill="none" stroke="#302544" stroke-dasharray="4 4"/><circle cx="204" cy="96" r="4" stroke="#302544" fill="white"/>'})}
+buttons.forEach((b,i)=>b.onclick=()=>show(i));show(location.hash==='#demo'?2:location.hash==='#current'?0:1)
+</script></html>

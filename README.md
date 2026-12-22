@@ -1,34 +1,54 @@
 # Radial
 
-Radial 是 Windows 科研矢量绘图软件。按 R 调用随手环，在画布上绘制路径、曲线、几何形状，或放置物理、数学及化学元件。一个 `.radial` 工程包含多个独立的无限画板。支持图层与嵌套编组、路径连接与节点编辑、闭合图形布尔运算、精确变换与阵列、几何约束、本机元件库、LaTeX 数学公式，以及 SVG、PDF、PNG、JPG 导出。
+[简体中文](README.zh-CN.md) · [Design archive](docs/design/README.md) · [License](LICENSE)
 
-## 使用与开发
+Radial is a Windows vector editor for scientific figures. Combine reusable physics, mathematics and chemistry components with editable paths and LaTeX labels. Keep related diagrams on separate infinite boards in one project.
 
-- 本地发布包从 `release/Radial.exe` 启动。保留同目录的 Qt 运行库与资源，并按构建手册部署公式依赖。
-- 初次从源码构建，按[构建与验收手册](docs/04-构建与验收.md)准备 Qt、MinGW、CMake、Ninja 与 Node.js，再运行 `build.ps1`。
-- 按 Ctrl+, 打开设置。按 Ctrl+K 搜索元件。工程菜单提供示例，另存为可建立自己的工程文件。
+![Early Radial design showing a prism and the component ring](docs/design/随手环-新版工作区.png)
 
-## 0.3.0 · 工程名与 AI 操作
+*Early interaction concept. In the current editor the rings open on demand.*
 
-双击左上角工程名即可编辑，Enter 或在其他位置单击提交。工程名与文件路径分别保存。
+## Draw a figure
 
-任意支持启动本地进程并读写 JSON 的助手都可以使用 CLI。启动 Radial 后，先运行 `release\radial.cmd help` 获取命令和参数，再运行 `release\radial.cmd info` 检查当前工程。首选图形命令，视图和工具可通过工作区命令调整。截图、坐标与完整示例见 [CLI 协议手册](docs/03-CLI协议手册.md)。命令直接作用于当前工程。独立作图建议使用单独的管道和草稿目录。
+1. Press **Ctrl+K** to find a component, then place it on the canvas. For a drawing tool, tap **R** once and hold it on the next press.
+2. Choose a line, arrow or curve. Add points and press **Enter** or right-click to finish. Press **Tab** to switch between whole-object and segment editing.
+3. Adjust stroke, fill and layers in the sidebar. Export the whole drawing, a rectangle or selected objects as SVG, PDF, PNG or JPG.
 
-## 技术文档
+| Ring | Gesture | Use |
+| --- | --- | --- |
+| Tools | Hold R | Select, cut or add text |
+| Components | Tap R once, then hold R | Draw paths or browse scientific components |
+| Objects | Tap R twice, then hold R | Modify the selection |
 
-| 要找的内容 | 入口 |
-|---|---|
-| 工作区、快捷键、三环、图层与实时交互 | [产品与交互规范](docs/01-产品与交互规范.md) |
-| 模块职责、工程 JSON、坐标、渲染、历史与恢复 | [架构与数据模型](docs/02-架构与数据模型.md) |
-| 命名管道、命令、参数与返回值 | [CLI 协议手册](docs/03-CLI协议手册.md) |
-| 环境、发布包、测试、调试、已知限制 | [构建与验收](docs/04-构建与验收.md) |
-| 色彩、字体、共享控件与界面审查 | [界面风格与组件规范](docs/05-界面风格与组件规范.md) |
-| 整体与分段编辑、描边、四类曲线、文件兼容 | [线与节点编辑](docs/06-线与节点编辑.md) |
-| 右下角提示、输入与操作反馈 | [全局情境操作提示](docs/08-全局情境操作提示.md) |
-| 架构升级、验证记录与剩余边界 | [Radial Architecture 1.0](docs/07-Radial第一次正式架构升级.md) |
-| 早期桌面版本的问题与修复记录 | [桌面审查记录](docs/桌面审查与修复.md) |
+Move toward a sector and release R to choose it. You can also click a ring in the bottom bar to keep it open. Press Esc to dismiss it. Projects use `.radial`. Older `.trace` projects are supported.
 
-[设计资料索引](docs/design/README.md)收录原型、设计规范与截图。发布行为以编号技术文档、源码与验收为依据。
-## 旧版本兼容
+## Build on Windows x64
 
-新建工程默认使用 `.radial`。旧 `.trace` 工程可直接打开并原位保存，另存为可切换扩展名。保留 `trace.cmd`、`Trace.Editor`、原偏好和草稿目录。应用内标志跟随主题，Windows 图标使用固定的紫色三重环。
+Install Qt 6.8.3 for MinGW 64-bit and its matching MinGW 13.1 toolchain. Put CMake 3.21+, Ninja and Node.js with npm on PATH. Run these commands from the repository root in PowerShell, adjusting the Qt path to your installation.
+
+```powershell
+npm ci
+.\build.ps1 -QtRoot "C:\Qt\6.8.3\mingw_64"
+.\release\Radial.exe
+```
+
+Keep the deployed Qt libraries and assets beside the executable. Formula rendering uses MathJax from the project’s Node dependencies. Before moving the release directory elsewhere, copy both package manifests into it and run `npm --prefix release ci --omit=dev`.
+
+## Automate the open project
+
+With Radial running, use the local CLI from the project root.
+
+```powershell
+.\release\radial.cmd help
+.\release\radial.cmd info
+```
+
+Editing commands change the **live desktop project**. Use a separate project for experiments. If the editor replies `USER_BUSY`, wait for the edit to finish and read the state again before making changes.
+
+## Documentation
+
+The technical guides are in Chinese. Start with [interaction](docs/01-产品与交互规范.md), [architecture](docs/07-Radial第一次正式架构升级.md), [CLI protocol](docs/03-CLI协议手册.md) or [build and verification](docs/04-构建与验收.md). The design archive includes proposals and earlier prototypes.
+
+## License
+
+Original project material is licensed under [MIT + NO CLAUDE (MITNC-1.0)](LICENSE), with exclusions defined in the [upstream text](https://github.com/the-shop/mitnc). Third-party materials retain their own terms. See the [bundled font licenses](assets/fonts/).
